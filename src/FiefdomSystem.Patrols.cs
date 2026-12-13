@@ -456,7 +456,7 @@ public sealed partial class FiefdomSystem
                 string name = _residents[id].Name;
                 if ((from is not null && PatrolAway(world, from, town)) || (to is not null && PatrolAway(world, to, town)))
                 {
-                    world.Post($"{name} cannot change patrols while a patrol they would leave or join is out on the road.");
+                    PostFactionMessage(world, town.Owner, $"{name} cannot change patrols while a patrol they would leave or join is out on the road.");
                     return true;
                 }
                 if (from is not null)
@@ -678,7 +678,7 @@ public sealed partial class FiefdomSystem
 
         _patrolSquads.Clear();
         foreach (var squad in world.Squads.All)
-            if (!squad.Dead && squad.Faction == world.Player.Faction && squad.ModTags.TryGetValue(ModId, out string? tag)
+            if (!squad.Dead && IsHumanFaction(world, squad.Faction) && squad.ModTags.TryGetValue(ModId, out string? tag)
                 && ParseRoadTag(tag) is { Patrol: true } at && FindPatrol(at.Town, at.Number) is { } owner)
                 _patrolSquads[owner] = squad.Id;
 

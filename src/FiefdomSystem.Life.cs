@@ -181,7 +181,7 @@ public sealed partial class FiefdomSystem
             // and the Holy Nation Outlaws stand at 0): they pick the fight through their own packages, so the fight is what shows them.
             // Road patrols out on their roads come home when the town is raided, captain or none, so the town watches for threats then too.
             bool watch = captain || (_aggro is not null && PatrolsOut(state.Key));
-            int playerFaction = world.Player.Faction;
+            int playerFaction = town.Owner;
             for (int i = 0; i < table.Next.Length; i++)
             {
                 if (!table.Next[i].Alive || table.Cold(i) is not { } cold || cold.Medical is { Dead: true }) continue;
@@ -320,7 +320,7 @@ public sealed partial class FiefdomSystem
         float bestD2 = float.MaxValue;
         foreach (var site in world.Buildings.All)
         {
-            if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != world.Player.Faction) continue;
+            if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != town.Owner) continue;
             if (!GateRecords.Contains(site.Record) || TownOf(world, site) != town.Number) continue;
             float d2 = Vector3.DistanceSquared(site.Position, threat);
             if (d2 < bestD2)

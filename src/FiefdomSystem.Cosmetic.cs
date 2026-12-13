@@ -51,7 +51,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     static bool CanBeCosmeticPost(World world, BuildSite site)
     {
-        if (!site.Complete || site.Owner != world.Player.Faction) return false;
+        if (!site.Complete || !IsHumanFaction(world, site.Owner)) return false;
         if (!CosmeticRecords.Contains(site.Record)) return false;
         if (world.Machines.Find(site.Id) is not null) return false;
         if (world.Fixtures.Find(site.Id) is { Kind: FixtureKind.Bed or FixtureKind.Cage }) return false;

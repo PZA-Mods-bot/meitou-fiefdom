@@ -239,9 +239,8 @@ public sealed partial class FiefdomSystem
             string name = _residents.TryGetValue(id, out var r) ? r.Name : cold.Name;
             Log($"{name}: worked {shifts} shift(s) today, owed {owed}, hunger {cold.Medical?.Hunger ?? 0:0.00}{(pay.Unpaid > 0 ? $", unpaid {pay.Unpaid} day(s)" : "")}");
 
-            if (owed > 0 && world.Player.Money >= owed)
+            if (owed > 0 && TrySpendTownMoney(world, holder.Town, owed))
             {
-                world.Player.Money -= owed;
                 long takeHome = DockFineFromWage(world, id, owed);
                 if (world.Squads.Find(cold.SquadId) is { OwnPurse: true } home) home.Money += takeHome;
                 if (pay.Unpaid > 0) TownOf(holder.Town).Tell(world.GameHours, $"{name} was paid and is back at work");
@@ -268,7 +267,7 @@ public sealed partial class FiefdomSystem
                 else if (StoppedUnpaid(id, pay.Unpaid))
                 {
                     TownOf(holder.Town).Tell(world.GameHours, $"{name} went unpaid and stopped working");
-                    Log($"{name}: unpaid ({pay.Unpaid} day(s)), owed {owed}, player has {world.Player.Money}");
+                    Log($"{name}: unpaid ({pay.Unpaid} day(s)), owed {owed}, faction has {TownMoney(world, holder.Town)}");
                 }
             }
         }
@@ -282,7 +281,7 @@ public sealed partial class FiefdomSystem
         PayGuards(world);
         PayCustomJobs(world);
         foreach (var id in _pay.Keys.Where(k => !HasRole(k)).ToList()) _pay.Remove(id);
-        foreach (var (town, (paid, unpaid)) in _lastBill) Log($"wages for {town}: {paid} cats paid, {unpaid} unpaid, player has {world.Player.Money}");
+        foreach (var (town, (paid, unpaid)) in _lastBill) Log($"wages for {town}: {paid} cats paid, {unpaid} unpaid, faction has {TownMoney(world, town)}");
         _dirty = true;
     }
 
@@ -298,9 +297,8 @@ public sealed partial class FiefdomSystem
         if (owed <= 0) { pay.Unpaid = 0; return true; }
 
         var bill = _lastBill.GetValueOrDefault(townKey);
-        if (world.Player.Money >= owed)
+        if (TrySpendTownMoney(world, townKey, owed))
         {
-            world.Player.Money -= owed;
             long takeHome = DockFineFromWage(world, id, owed);
             if (squad is { OwnPurse: true }) squad.Money += takeHome;
             pay.Unpaid = 0;
@@ -632,7 +630,7 @@ public sealed partial class FiefdomSystem
     {
         foreach (var m in world.Machines.All)
         {
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || site.Owner != world.Player.Faction || TownOf(world, site) != town) continue;
+            if (world.Buildings.Find(m.Site) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
             if (m.Data.Function == ObjectRanges.TurretFunction) yield return new WorkPost(site, PostKind.Turret, 1);
             else if (m.Data.Function == ShopCounterFunction && m.Storage is not null) yield return new WorkPost(site, PostKind.Counter, 1);
             else if (m.Data.Operable) yield return new WorkPost(site, PostKind.Machine, Math.Max(1, m.Data.MaxOperators), Cover: CoverOf(m.Data));
@@ -642,7 +640,7 @@ public sealed partial class FiefdomSystem
         {
             foreach (string siteId in _cosmeticPosts)
             {
-                if (world.Buildings.Find(siteId) is not { Complete: true } site || site.Owner != world.Player.Faction || TownOf(world, site) != town) continue;
+                if (world.Buildings.Find(siteId) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
                 yield return new WorkPost(site, PostKind.Cosmetic, 1);
             }
         }
@@ -653,7 +651,7 @@ public sealed partial class FiefdomSystem
         {
             foreach (var site in world.Buildings.All)
             {
-                if (!site.Complete || site.Owner != world.Player.Faction || TownOf(world, site) != town) continue;
+                if (!site.Complete || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
                 if (offers.Count > 0 && JobOffers.OnAny(site.Record))
                 {
                     foreach (var offer in offers)

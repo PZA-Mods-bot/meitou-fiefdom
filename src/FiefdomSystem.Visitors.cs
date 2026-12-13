@@ -52,7 +52,7 @@ public sealed partial class FiefdomSystem
         foreach (var holder in _holders.Values)
         {
             if (holder.Offer != 0 || !seen.Add(holder.Site)) continue;
-            if (world.Buildings.Find(holder.Site) is not { Complete: true } site || site.Owner != world.Player.Faction) continue;
+            if (world.Buildings.Find(holder.Site) is not { Complete: true } site || site.Owner != town.Owner) continue;
             if (!SellsToVisitors(world, town, site)) continue;
             if (ShopSquadOf(world, holder.Site) is not { Shop: { } shop } squad || LivingIn(world, squad) == 0) continue;
             yield return (site, squad, shop.Stock);
@@ -91,7 +91,7 @@ public sealed partial class FiefdomSystem
         foreach (var m in world.Machines.All)
         {
             if (m.Data.Function != ShopCounterFunction || m.Storage is not { } stock) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || site.Owner != world.Player.Faction) continue;
+            if (world.Buildings.Find(m.Site) is not { Complete: true } site || site.Owner != town.Owner) continue;
             if (!SellsToVisitors(world, town, site)) continue;
             yield return (site, stock);
         }
@@ -277,7 +277,7 @@ public sealed partial class FiefdomSystem
                                 ReportOrHideCrime(world, town, state, mlid, mc.Name, world.Characters.Next[ms].Position, CrimeKind.Skimming, skim);
                             }
                         }
-                        world.Player.Money += cut;
+                        AddTownMoney(world, town, cut);
                         merchantSquad.Money += price - cut;
                         playerCutTotal += cut;
                         RecordPlayerCut(state.Key, cut);
@@ -288,7 +288,7 @@ public sealed partial class FiefdomSystem
                     }
                     else
                     {
-                        world.Player.Money += price;
+                        AddTownMoney(world, town, price);
                         RecordDirectTaking(state.Key, price);
                         if (FiefdomApi.HasTownEventListeners)
                             EmitTownEvent(world, FiefdomTownEventKind.SaleMade, state.Key, town.Name, targetLastingId: BuyerLid(table, slot), detail: one.Name,
@@ -309,7 +309,7 @@ public sealed partial class FiefdomSystem
         state.Tell(world.GameHours, bought > 0
             ? $"visitors ({name}) bought {bought} item{(bought > 1 ? "s" : "")} for {spent} cats{cutNote}"
             : $"visitors ({name}) found nothing they could buy");
-        Log($"group {group.Serial}: bought {bought} for {spent}; purse now {squad.Money}, player has {world.Player.Money}");
+        Log($"group {group.Serial}: bought {bought} for {spent}; purse now {squad.Money}, faction has {TownMoney(world, state.Key)}");
     }
 
     /// <summary>
@@ -422,7 +422,7 @@ public sealed partial class FiefdomSystem
         if (paid > 0)
         {
             squad.Money -= paid;
-            world.Player.Money += paid;
+            AddTownMoney(world, state.Key, paid);
             RecordDirectTaking(state.Key, paid);
         }
         for (int i = 0; i < count; i++) world.GiveOrder(sleepers[i], TaskType.UseBed, site: freeBeds[i].Id);
@@ -553,7 +553,7 @@ public sealed partial class FiefdomSystem
         var list = new List<(BuildSite Site, bool Indoors)>();
         foreach (var site in world.Buildings.All)
         {
-            if (!site.Complete || site.Destroyed || site.Owner != world.Player.Faction) continue;
+            if (!site.Complete || site.Destroyed || site.Owner != town.Owner) continue;
             if (site.Parent is { } parentId)
             {
                 if (world.Buildings.Find(parentId) is not { Complete: true, Destroyed: false, Ruined: false, Public: true } parent) continue;

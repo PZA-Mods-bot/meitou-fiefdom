@@ -40,9 +40,24 @@ public sealed class FiefdomMod : IMod
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.StandPostRow, "Working at post");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.BeastHandlerRow, "Tending beasts");
         context.AddSystem(FiefdomSystem.ModId, FiefdomSystem.Create, SystemAnchor.End);
+        var viewCodec = new FiefdomViewCodec();
+        if (MpBridge.Available)
+        {
+            MpBridge.TryRegisterSnapshotExtra(context, FiefdomViewCodec.ExtraName, viewCodec);
+            FiefdomCommandCodecs.RegisterAll(context);
+            context.Log("multiplayer bridge active (networked commands, snapshot view, faction roles)");
+        }
+        else
+        {
+            context.Log("single-player MeitouClient build detected (multiplayer bridge inactive)");
+        }
         EngineHooks.RegisterSlaveInventoryAccess(context);
         context.AddUi(new FiefdomUi());
-        context.AddFrame(frame => FiefdomUi.UiScale = frame.UiScale);
+        context.AddFrame(frame =>
+        {
+            FiefdomUi.UiScale = frame.UiScale;
+            FiefdomViewCodec.SyncFromSnapshot(frame.Snapshot, viewCodec);
+        });
         AddConsoleRows(context);
         AddRow(context, "Fiefdom: bring settlers now", BringNow);
         AddRow(context, "Fiefdom: plan beds in homes (testing)", PlanBedsNow, hasField: true);
@@ -74,6 +89,34 @@ public sealed class FiefdomMod : IMod
         AddRow(context, "Fiefdom: set job title (testing)", SetTitleNow, hasField: true);
         AddRow(context, "Fiefdom: toggle cosmetic work post (testing)", CosmeticPostNow);
         AddRow(context, "Fiefdom: toggle enslave policy (testing)", EnslavePolicyNow);
+        AddRow(context, "Fiefdom: multiplayer status", _ =>
+        {
+            var v = FiefdomSystem.View;
+            var lv = FiefdomSystem.LocalViewer;
+            var first = v.Details.Values.OrderBy(t => t.Number).FirstOrDefault();
+            string tinfo = first is null ? "none" : $"{first.Name} (owner={first.OwnerFaction}, res={first.Residents}, autoCage={first.AutoCageHostiles}, allowMembers={first.AllowMembersManage})";
+            return $"Fiefdom: towns={v.Towns.Count}, seat={lv.SeatId}, faction={lv.Faction}, role={lv.Role}, mp={lv.IsMultiplayer}, town={tinfo}";
+        });
+        AddRow(context, "Fiefdom: toggle auto-cage hostiles (testing)", context =>
+        {
+            foreach (var town in FiefdomSystem.View.Details.Values.OrderBy(t => t.Number))
+            {
+                bool next = !town.AutoCageHostiles;
+                context.Enqueue(new SetAutoCageHostiles(town.Number, next) { Tick = context.Tick });
+                return $"{town.Name}: auto-cage hostiles {(next ? "ON" : "OFF")}.";
+            }
+            return "No Fiefdom town.";
+        });
+        AddRow(context, "Fiefdom: toggle member management (testing)", context =>
+        {
+            foreach (var town in FiefdomSystem.View.Details.Values.OrderBy(t => t.Number))
+            {
+                bool next = !town.AllowMembersManage;
+                context.Enqueue(new SetAllowMembersManage(town.Number, next) { Tick = context.Tick });
+                return $"{town.Name}: member management {(next ? "ON" : "OFF")}.";
+            }
+            return "No Fiefdom town.";
+        });
         AddRow(context, "Fiefdom: open hire talk with first resident (testing)", HireTalkNow);
         AddRow(context, "Fiefdom: hire first resident (testing)", HireResidentNow);
         AddRow(context, "Fiefdom: manage inventory of first resident (testing)", ManageInventoryNow);

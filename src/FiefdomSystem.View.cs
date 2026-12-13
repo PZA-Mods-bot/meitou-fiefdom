@@ -43,6 +43,27 @@ public sealed record FiefdomView(
         new Dictionary<CharacterId, int>(), new HashSet<CharacterId>(), [], new Dictionary<string, CounterShopView>(),
         new Dictionary<string, JobTitle>(), new HashSet<string>(), new HashSet<string>(), null, new Dictionary<CharacterId, int>(),
         new Dictionary<CharacterId, (int, bool)>(), new Dictionary<string, BedView>(), new HashSet<CharacterId>());
+
+    static readonly IReadOnlyDictionary<int, int> s_emptyOwners = new Dictionary<int, int>();
+    static readonly IReadOnlyDictionary<int, HireTalkView> s_emptyHireTalks = new Dictionary<int, HireTalkView>();
+    static readonly IReadOnlyDictionary<ulong, JobTitle> s_emptyCharTitles = new Dictionary<ulong, JobTitle>();
+    static readonly IReadOnlySet<CharacterId> s_emptyMapHidden = new HashSet<CharacterId>();
+
+    /// <summary>Owning faction index for each Fiefdom town number (for multiplayer faction filtering).</summary>
+    public IReadOnlyDictionary<int, int> TownOwners { get; init; } = s_emptyOwners;
+
+    /// <summary>Open hiring conversations keyed by player seat id (multiplayer per-seat isolation).</summary>
+    public IReadOnlyDictionary<int, HireTalkView> HireTalks { get; init; } = s_emptyHireTalks;
+
+    /// <summary>Active display titles by character lasting id, replicated so replica clients draw job titles too.</summary>
+    public IReadOnlyDictionary<ulong, JobTitle> CharTitles { get; init; } = s_emptyCharTitles;
+
+    /// <summary>Unselected Fiefdom town residents, animals, and slaves to hide on the world map when the setting is on.</summary>
+    public IReadOnlySet<CharacterId> MapHidden { get; init; } = s_emptyMapHidden;
+
+    /// <summary>The open hiring conversation for <paramref name="seatId"/>, or null when closed.</summary>
+    public HireTalkView? HireTalkFor(int seatId) =>
+        HireTalks.TryGetValue(seatId, out var talk) ? talk : seatId == 0 ? HireTalk : null;
 }
 
 /// <summary>
@@ -156,6 +177,15 @@ public sealed record TownView(
 {
     /// <summary>The town's lasting key, the one every <see cref="FiefdomApi"/> call and town event uses.</summary>
     public string Key { get; init; } = "";
+
+    /// <summary>Owning faction index of this town.</summary>
+    public int OwnerFaction { get; init; } = -1;
+
+    /// <summary>Whether regular faction Members (not just Owner and Leaders) may manage this town in multiplayer.</summary>
+    public bool AllowMembersManage { get; init; }
+
+    /// <summary>Whether guards and jailors automatically haul downed hostiles into free cages in this town.</summary>
+    public bool AutoCageHostiles { get; init; } = true;
 }
 
 /// <summary>
@@ -345,11 +375,13 @@ public sealed partial class FiefdomSystem
     FiefdomView BuildView(World world)
     {
         var towns = new HashSet<int>();
+        var townOwners = new Dictionary<int, int>();
         var details = new Dictionary<int, TownView>();
         var areas = new List<TownArea>();
         foreach (var (town, state) in LiveTowns(world))
         {
             towns.Add(town.Number);
+            townOwners[town.Number] = town.Owner;
             details[town.Number] = Detail(world, town, state);
             areas.Add(new TownArea(town.Number, town.Name, Centre(town), town.Radius));
         }
@@ -360,7 +392,7 @@ public sealed partial class FiefdomSystem
         var beds = new Dictionary<string, BedView>(StringComparer.Ordinal);
         foreach (var site in world.Buildings.All)
         {
-            if (site.Owner != world.Player.Faction) continue;
+            if (!IsHumanFaction(world, site.Owner)) continue;
             bool isCounter = CounterRecords.Contains(site.Record);
             bool isCosmetic = CanBeCosmeticPost(world, site);
             var bedFixture = site.Complete && !site.Destroyed && world.Fixtures.Find(site.Id + "@bed0") is { Kind: FixtureKind.Bed } bf ? bf : null;
@@ -387,10 +419,17 @@ public sealed partial class FiefdomSystem
         var inStorehouse = new HashSet<string>(StringComparer.Ordinal);
         var marks = EffectiveMarks(world, siteTown, inStorehouse);
         RebuildTitles(world);
+        var hireTalks = BuildHireTalkViews(world);
         return new FiefdomView(towns, siteTown, new Dictionary<string, BuildingRule>(_rules), marks, inStorehouse, Count(siteTown, marks), details,
             ResidentIds(world), ReclaimableIds(world), areas, shops, SnapshotTitles(),
-            new HashSet<string>(_cosmeticPosts, StringComparer.Ordinal), cosmeticEligible, BuildHireTalkView(world), SlaveIds(world), AnimalIds(world),
-            beds, SettleableIds(world));
+            new HashSet<string>(_cosmeticPosts, StringComparer.Ordinal), cosmeticEligible, hireTalks.GetValueOrDefault(0), SlaveIds(world), AnimalIds(world),
+            beds, SettleableIds(world))
+        {
+            TownOwners = townOwners,
+            HireTalks = hireTalks,
+            CharTitles = s_charTitles,
+            MapHidden = MapHiddenCharacters,
+        };
     }
 
     /// <summary>
@@ -404,7 +443,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         foreach (var squad in world.Squads.All)
         {
-            if (squad.Dead || squad.Independent || squad.Faction != world.Player.Faction) continue;
+            if (squad.Dead || squad.Independent || !IsHumanFaction(world, squad.Faction)) continue;
             if (squad.ModTags.ContainsKey(ModId)) continue;
             foreach (var c in squad.Members)
             {
@@ -553,7 +592,8 @@ public sealed partial class FiefdomSystem
             UniformNames(state.JobUniforms.GetValueOrDefault(SlaveUniformKey)),
             state.AnimalCap, animalLines, freeAnimals, VisitorDrawSummary(world, town), PrisonerLines(world, town, state),
             state.Law, CrimeActive || _crimes.Values.Any(c => c.Town == state.Key), CrimeLines(world, state), TownBedViews(world, town), BedEligibleResidentList(world, state),
-            TownCustomJobViews(world, state), TownCustomDutyOptionList(world, town), TownCustomJobBaselineList(world, town, state)) { Key = state.Key };
+            TownCustomJobViews(world, state), TownCustomDutyOptionList(world, town), TownCustomJobBaselineList(world, town, state))
+        { Key = state.Key, OwnerFaction = town.Owner, AllowMembersManage = state.AllowMembersManage, AutoCageHostiles = state.AutoCageHostiles };
     }
 
     CustomJobView MakeCustomJobView(World world, CustomJobDef def)
@@ -595,7 +635,7 @@ public sealed partial class FiefdomSystem
         }
         foreach (var gate in world.Buildings.All)
         {
-            if (gate.Owner != world.Player.Faction || !gate.Complete || gate.Destroyed || !GateRecords.Contains(gate.Record) || TownOf(world, gate) != town.Number) continue;
+            if (gate.Owner != town.Owner || !gate.Complete || gate.Destroyed || !GateRecords.Contains(gate.Record) || TownOf(world, gate) != town.Number) continue;
             var d = new CustomDuty(CustomDutyKind.GuardGate, gate.Id);
             list.Add(new CustomDutyOption(d.Kind, d.Site, 0, DutyLabel(world, d)));
         }
@@ -626,7 +666,7 @@ public sealed partial class FiefdomSystem
             new("steward", "Copy: Town Steward"),
         };
         foreach (var gate in world.Buildings.All)
-            if (gate.Owner == world.Player.Faction && gate.Complete && !gate.Destroyed && GateRecords.Contains(gate.Record) && TownOf(world, gate) == town.Number)
+            if (gate.Owner == town.Owner && gate.Complete && !gate.Destroyed && GateRecords.Contains(gate.Record) && TownOf(world, gate) == town.Number)
                 list.Add(new CustomJobBaseline("gate:" + gate.Id, $"Copy: Gate guard ({EngineHooks.SiteDisplayName(gate)})"));
         foreach (var p in PostsOf(world, town.Number))
         {
@@ -664,7 +704,7 @@ public sealed partial class FiefdomSystem
         var list = new List<BedView>();
         foreach (var site in world.Buildings.All)
         {
-            if (site.Owner != world.Player.Faction || !site.Complete || site.Destroyed) continue;
+            if (site.Owner != town.Owner || !site.Complete || site.Destroyed) continue;
             if (TownOf(world, site) != town.Number) continue;
             if (world.Fixtures.Find(site.Id + "@bed0") is not { Kind: FixtureKind.Bed } bed) continue;
             list.Add(MakeBedView(world, site, town.Number, bed));
@@ -1028,7 +1068,7 @@ public sealed partial class FiefdomSystem
             {
                 foreach (var site in world.Buildings.All)
                 {
-                    if (!site.Complete || site.Owner != world.Player.Faction || TownOf(world, site) != town.Number) continue;
+                    if (!site.Complete || site.Owner != town.Owner || TownOf(world, site) != town.Number) continue;
                     if (!offer.Buildings.Contains(site.Record)) continue;
                     string where = site.Parent is { } parent && world.Buildings.Find(parent) is { } outer ? EngineHooks.InBuildingPhrase(outer) : "outside";
                     string key = $"{AnimalOfferLine}{site.Id}|{offer.Type}";

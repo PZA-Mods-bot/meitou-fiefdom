@@ -147,13 +147,10 @@ public sealed partial class FiefdomSystem
 
         List<(PlayerTown Town, TownState State)>? towns = null;
         HashSet<int>? ours = null;
-        int player = world.Player.Faction;
         var table = world.Characters;
         foreach (var squad in world.Squads.All)
         {
-            if (squad.Dead || squad.Shop is not { Building: null } || squad.Faction < 0 || squad.Faction == player) continue;
-            if (_aggro.Relations.IsHostile(squad.Faction, player) || _aggro.Relations.AtWar(squad.Faction, player)
-                || _aggro.Relations.Get(squad.Faction, player) < 0) continue;
+            if (squad.Dead || squad.Shop is not { Building: null } || squad.Faction < 0 || IsHumanFaction(world, squad.Faction)) continue;
             if (!LeaderOf(world, squad, out int slot, out ulong lid) || lid == 0) continue;
             if (RecentlyTraded(world, squad, now)) continue;
 
@@ -178,6 +175,8 @@ public sealed partial class FiefdomSystem
             foreach (var (town, state) in towns)
             {
                 if (Vector2.DistanceSquared(at2, Centre(town)) > town.Radius * town.Radius) continue;
+                if (_aggro.Relations.IsHostile(squad.Faction, town.Owner) || _aggro.Relations.AtWar(squad.Faction, town.Owner)
+                    || _aggro.Relations.Get(squad.Faction, town.Owner) < 0) continue;
                 CaravanTrade(world, town, state, squad, lid);
                 break;
             }
@@ -241,7 +240,7 @@ public sealed partial class FiefdomSystem
 
         var market = TraderMarket(world);
         var terms = shop.Terms;
-        int player = world.Player.Faction;
+        int player = town.Owner;
         int cutPercent = Math.Clamp(FiefdomSettings.Current.PlayerSalesCutPercent, 0, 100);
         string name = CaravanName(world, caravan);
 
@@ -276,7 +275,7 @@ public sealed partial class FiefdomSystem
                 long cut = price * cutPercent / 100;
                 if (merchantLid != 0 && FiefdomApi.DecisionHooks.Length > 0) cut = DecideSaleSplit(world, state.Key, merchantLid, price, cut).Cut;
                 caravan.Money -= price;
-                world.Player.Money += cut;
+                AddTownMoney(world, town, cut);
                 merchant.Money += price - cut;
                 RecordPlayerCut(state.Key, cut);
                 counts[item.Record] -= moved;

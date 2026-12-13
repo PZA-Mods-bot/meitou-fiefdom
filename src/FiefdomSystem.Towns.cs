@@ -53,7 +53,7 @@ public sealed partial class FiefdomSystem
         for (int s = 0; s < table.HighWater; s++)
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } cold) continue;
-            if (world.Buildings.Find(cageId) is not { } site || site.Owner != world.Player.Faction || TownOf(world, site) != town.Number) continue;
+            if (world.Buildings.Find(cageId) is not { } site || site.Owner != town.Owner || TownOf(world, site) != town.Number) continue;
             ulong lid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
             var sentence = lid != 0 && _sentences.TryGetValue(lid, out var mark) ? mark.Sentence : Sentence.None;
             list.Add(new FiefdomPrisonerInfo(table.IdOf(s), lid, cold.Name, cageId, sentence));
@@ -189,7 +189,7 @@ public sealed partial class FiefdomSystem
             if (!useUp) inv.AddTo(Carried, one);
             buyerSquad.Money -= price;
             long cut = price * cutPercent / 100;
-            world.Player.Money += cut;
+            AddTownMoney(world, town, cut);
             merchantSquad.Money += price - cut;
             RecordPlayerCut(state.Key, cut);
             EmitTownEvent(world, FiefdomTownEventKind.SaleMade, state.Key, town.Name, actorLastingId: MerchantOf(world, siteId) ?? 0,

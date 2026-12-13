@@ -333,7 +333,7 @@ public sealed partial class FiefdomSystem
                 string name = _residents[id].Name;
                 if ((from is not null && CaravanAway(world, from, town)) || (to is not null && CaravanAway(world, to, town)))
                 {
-                    world.Post($"{name} cannot change caravans while a caravan they would leave or join is loading or on the road.");
+                    PostFactionMessage(world, town.Owner, $"{name} cannot change caravans while a caravan they would leave or join is loading or on the road.");
                     return true;
                 }
                 if (from is not null)
@@ -369,7 +369,7 @@ public sealed partial class FiefdomSystem
                 if (set.Number != 0 && to is null) return true;
                 if ((from is not null && CaravanAway(world, from, town)) || (to is not null && CaravanAway(world, to, town)))
                 {
-                    world.Post($"{rec.Name} cannot change caravans while a caravan it would leave or join is loading or on the road.");
+                    PostFactionMessage(world, town.Owner, $"{rec.Name} cannot change caravans while a caravan it would leave or join is loading or on the road.");
                     return true;
                 }
                 if (from is not null)

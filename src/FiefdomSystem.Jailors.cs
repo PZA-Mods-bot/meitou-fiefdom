@@ -121,7 +121,7 @@ public sealed partial class FiefdomSystem
         int count = 0;
         foreach (var site in world.Buildings.All)
         {
-            if (!site.Complete || site.Owner != world.Player.Faction || TownOf(world, site) != town) continue;
+            if (!site.Complete || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
             if (world.Fixtures.Find(site.Id) is { Kind: FixtureKind.Cage }) count++;
         }
         return count;
@@ -199,8 +199,9 @@ public sealed partial class FiefdomSystem
         if (!table.TryResolveNext(cmd.Character, out int slot) || table.Cold(slot) is not { } cold) return;
         ulong lid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
 
+        int ownerFaction = world.Buildings.FindTown(cmd.Town)?.Owner ?? world.Player.Faction;
         bool tracked = lid != 0 && _slaves.ContainsKey(lid);
-        bool ownedByPlayer = cold.SlaveState != 0 && cold.SlaveOwner == world.Player.Faction;
+        bool ownedByPlayer = cold.SlaveState != 0 && cold.SlaveOwner == ownerFaction;
         if (!tracked && !ownedByPlayer) return;
 
         string? townKey = null;
@@ -216,8 +217,8 @@ public sealed partial class FiefdomSystem
 
         ClearSlaveJobs(world, slot, cold);
         if (cold.IsImprisoned && cold.InWhat is { } cageId
-            && world.Buildings.Find(cageId) is { } cageSite && cageSite.Owner == world.Player.Faction)
-            world.Fixtures.Release(world, cmd.Character, world.Player.Faction, jailer: true);
+            && world.Buildings.Find(cageId) is { } cageSite && cageSite.Owner == ownerFaction)
+            world.Fixtures.Release(world, cmd.Character, ownerFaction, jailer: true);
         if (ownedByPlayer)
             FixtureRegistry.FreeSlave(world, slot, cold);
 
@@ -247,7 +248,7 @@ public sealed partial class FiefdomSystem
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: false, InSomething: HeldState.None, Medical: { Dead: false, Incapacitated: false, Blood: > 50 } } c) continue;
             if (!c.CarriedBy.IsNone || !c.Carrying.IsNone) continue;
-            if (SquadRegistry.IsAnimal(c) || c.SlaveOwner == world.Player.Faction) continue;
+            if (SquadRegistry.IsAnimal(c) || c.SlaveOwner == town.Owner) continue;
             float d2 = Vector3.DistanceSquared(table.Next[s].Position, cage.Position);
             if (d2 < bestD2) { bestD2 = d2; bestSlot = s; cid = table.IdOf(s); }
         }
@@ -456,8 +457,9 @@ public sealed partial class FiefdomSystem
                 continue;
             }
 
+            int slaveTownOwner = TownOwnerIndex(world, rec.Town);
             // Freed, laid low as ex-slave (state >= 3), or taken by another faction: drop from roster.
-            if (cold.SlaveState is 0 or >= 3 || cold.SlaveOwner != world.Player.Faction)
+            if (cold.SlaveState is 0 or >= 3 || cold.SlaveOwner != slaveTownOwner)
             {
                 ClearSlaveJobs(world, slot, cold);
                 _slaves.Remove(id);
@@ -520,7 +522,7 @@ public sealed partial class FiefdomSystem
             var state = TownOf(rec.Town);
             bool daytime = OnShift(Shift.Day, world.GameHours);
             bool able = cold.Medical is { Incapacitated: false } && cold.CarriedBy.IsNone && cold.Medical.Hunger >= Hungry;
-            bool wantWork = state.EnslavePrisoners && daytime && able;
+            bool wantWork = SlaveryAllowed(state) && daytime && able;
 
             if (wantWork)
             {
@@ -640,7 +642,8 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         Fixture? cage = rec.CageId.Length > 0 ? world.Fixtures.Find(rec.CageId) : null;
         if (cage is null || cage.Kind != FixtureKind.Cage || !FixtureRegistry.IsFree(table, cage)
-            || world.Buildings.Find(cage.Id) is not { Complete: true } csite || csite.Owner != world.Player.Faction || TownOf(world, csite) != town.Number)
+            || !CageAllowed(world, cage.Id)
+            || world.Buildings.Find(cage.Id) is not { Complete: true } csite || csite.Owner != town.Owner || TownOf(world, csite) != town.Number)
         {
             cage = FreeTownCage(world, town.Number);
             if (cage is not null) rec.CageId = cage.Id;
@@ -738,8 +741,8 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         foreach (var site in world.Buildings.All)
         {
-            if (!site.Complete || site.Owner != world.Player.Faction || TownOf(world, site) != town) continue;
-            if (world.Fixtures.Find(site.Id) is { Kind: FixtureKind.Cage } cage && FixtureRegistry.IsFree(table, cage) && !CageClaimedByGuard(site.Id) && !CageGivenUp(site.Id))
+            if (!site.Complete || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
+            if (world.Fixtures.Find(site.Id) is { Kind: FixtureKind.Cage } cage && FixtureRegistry.IsFree(table, cage) && CageAllowed(world, site.Id) && !CageClaimedByGuard(site.Id) && !CageGivenUp(site.Id))
                 return cage;
         }
         return null;
@@ -753,7 +756,7 @@ public sealed partial class FiefdomSystem
         var centre = Centre(town);
         float r2 = town.Radius * town.Radius;
         var table = world.Characters;
-        int playerFaction = world.Player.Faction;
+        int playerFaction = town.Owner;
         CharacterId best = CharacterId.None;
         float bestD2 = float.MaxValue;
 
@@ -793,9 +796,9 @@ public sealed partial class FiefdomSystem
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: true, InWhat: { } cageId } cold) continue;
             if (cold.Medical is { Dead: true } || SquadRegistry.IsAnimal(cold)) continue;
-            if (world.Buildings.Find(cageId) is not { Complete: true } site || site.Owner != world.Player.Faction || TownOf(world, site) != town)
+            if (world.Buildings.Find(cageId) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town || !CageAllowed(world, cageId))
                 continue;
-            bool alreadyTracked = cold.SlaveState == 1 && cold.SlaveOwner == world.Player.Faction
+            bool alreadyTracked = cold.SlaveState == 1 && cold.SlaveOwner == site.Owner
                 && !cold.LastingId.IsNone && _slaves.ContainsKey(cold.LastingId.Value);
             if (alreadyTracked || !SentencedToSlavery(cold)) continue;
 
@@ -811,7 +814,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     (CharacterId Slave, string CageId)? FindSlaveToRelease(World world, PlayerTown town, TownState state)
     {
-        if (!state.EnslavePrisoners || !OnShift(Shift.Day, world.GameHours)) return null;
+        if (!SlaveryAllowed(state) || !OnShift(Shift.Day, world.GameHours)) return null;
         if (KeepOrPickSlaveMachine(world, town.Number, 0, "") is null) return null;
 
         var table = world.Characters;
@@ -820,7 +823,7 @@ public sealed partial class FiefdomSystem
             if (rec.Town != state.Key) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int s) || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } cold) continue;
-            if (cold.SlaveState != 1 || cold.SlaveOwner != world.Player.Faction) continue;
+            if (cold.SlaveState != 1 || cold.SlaveOwner != TownOwnerIndex(world, state.Key)) continue;
             if (cold.Medical is not { Dead: false, Incapacitated: false } med || med.Hunger < Fed) continue;
             if (IsClaimedByOtherJailor(c)) continue;
             return (c, cageId);
@@ -841,7 +844,7 @@ public sealed partial class FiefdomSystem
             if (cold.Medical is not { Dead: false } med) continue;
             float hungerLimit = asked && !cold.LastingId.IsNone ? DecidePrisonerCare(world, townKey, jailorId, cold.LastingId.Value, Hungry) : Hungry;
             if (med.Hunger >= hungerLimit) continue;
-            if (world.Buildings.Find(cageId) is not { Complete: true } site || site.Owner != world.Player.Faction || TownOf(world, site) != town)
+            if (world.Buildings.Find(cageId) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town || !CageAllowed(world, cageId))
                 continue;
             if (cold.Inventory is null || HasFoodItem(cold.Inventory)) continue;
 
@@ -886,7 +889,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     JailorRound? PlanJailorRound(World world, PlayerTown town, TownState state, ulong jailorId = 0)
     {
-        if (FreeTownCage(world, town.Number) is { } freeCage)
+        if (AutoCagingAllowed(state) && FreeTownCage(world, town.Number) is { } freeCage)
         {
             var hostile = FindDownedHostile(world, town, state);
             if (!hostile.IsNone)
@@ -895,7 +898,7 @@ public sealed partial class FiefdomSystem
             }
         }
 
-        if (state.EnslavePrisoners && FindPrisonerToEnslave(world, town.Number) is { } toEnslave)
+        if (SlaveryAllowed(state) && FindPrisonerToEnslave(world, town.Number) is { } toEnslave)
             return new JailorRound { Task = JailorTask.EnslavePrisoner, Target = toEnslave.Prisoner, CageId = toEnslave.CageId };
 
         if (FindSlaveToRelease(world, town, state) is { } toRelease)
@@ -983,7 +986,8 @@ public sealed partial class FiefdomSystem
                 break;
 
             case JailorTask.EnslavePrisoner:
-                if (!state.EnslavePrisoners || !targetCold.IsImprisoned || !SentencedToSlavery(targetCold) || round.CageId is null
+                if (!SlaveryAllowed(state) || !targetCold.IsImprisoned || !SentencedToSlavery(targetCold) || round.CageId is null
+                    || !CageAllowed(world, round.CageId)
                     || world.Buildings.Find(round.CageId) is not { Complete: true } cageSite)
                 {
                     FinishJailorRound(world, id, slot);
@@ -1014,9 +1018,9 @@ public sealed partial class FiefdomSystem
                 break;
 
             case JailorTask.ReleaseSlaveToWork:
-                if (!state.EnslavePrisoners || !OnShift(Shift.Day, world.GameHours)
-                    || !targetCold.IsImprisoned || targetCold.SlaveState != 1 || targetCold.SlaveOwner != world.Player.Faction
-                    || round.CageId is null || world.Buildings.Find(round.CageId) is not { Complete: true } relCage)
+                if (!SlaveryAllowed(state) || !OnShift(Shift.Day, world.GameHours)
+                    || !targetCold.IsImprisoned || targetCold.SlaveState != 1 || targetCold.SlaveOwner != town.Owner
+                    || round.CageId is null || !CageAllowed(world, round.CageId) || world.Buildings.Find(round.CageId) is not { Complete: true } relCage)
                 {
                     FinishJailorRound(world, id, slot);
                     return;
@@ -1026,7 +1030,7 @@ public sealed partial class FiefdomSystem
                 float rd = Vector2.Distance(new Vector2(rpos.X, rpos.Z), new Vector2(relCage.Position.X, relCage.Position.Z));
                 if (rd <= 28f)
                 {
-                    if (world.Fixtures.Release(world, round.Target, world.Player.Faction, jailer: true))
+                    if (world.Fixtures.Release(world, round.Target, town.Owner, jailer: true))
                     {
                         if (cold.SquadId >= 0) targetCold.SlaveMaster = cold.SquadId;
                         state.Tell(world.GameHours, $"{cold.Name} let {targetCold.Name} out to work");
@@ -1064,7 +1068,7 @@ public sealed partial class FiefdomSystem
                 }
                 else
                 {
-                    if (targetCold.SlaveState != 1 || targetCold.SlaveOwner != world.Player.Faction)
+                    if (targetCold.SlaveState != 1 || targetCold.SlaveOwner != town.Owner)
                     {
                         FinishJailorRound(world, id, slot);
                         return;
@@ -1141,9 +1145,10 @@ public sealed partial class FiefdomSystem
     {
         strippedCount = 0;
         ulong lid = world.LastingIds.GetOrGive(cid).Value;
-        bool changed = target.SlaveState != 1 || target.SlaveOwner != world.Player.Faction || !_slaves.ContainsKey(lid);
+        int slaveOwner = TownOwnerIndex(world, townKey);
+        bool changed = target.SlaveState != 1 || target.SlaveOwner != slaveOwner || !_slaves.ContainsKey(lid);
 
-        FixtureRegistry.Enslave(world, target, world.Player.Faction, masterSquad >= 0 ? masterSquad : -1);
+        FixtureRegistry.Enslave(world, target, slaveOwner, masterSquad >= 0 ? masterSquad : -1);
         _slaves[lid] = new SlaveRecord { Town = townKey, Name = target.Name, CageId = cageId, WorkSite = "" };
         _slaveUnwatchedSince.Remove(lid);
         _dirty = true;

@@ -244,7 +244,8 @@ public sealed partial class FiefdomSystem : IChooserOwner
         var squad = ShopSquadOf(world, counter.Id);
         if (squad is null)
         {
-            squad = SquadManagement.NewSquad(world, _data.Db, counter.Position, "Fiefdom");
+            squad = MpBridge.NewSquad(world, town.Owner, _data.Db, counter.Position, "Fiefdom");
+            if (squad is null) return null;
             squad.Name = $"{town.Name} merchant";
             squad.ModTags[ModId] = ShopTag + counter.Id;
             List<SimCommand> ai = [new SetSquadAutonomy(squad.Id, true, Independent: true, Owner: ModId) { Tick = world.Tick }];
@@ -302,7 +303,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
         // Close any merchant shop squad that no longer has its merchant, returning any living resident to their home squad.
         foreach (var squad in world.Squads.All.ToList())
         {
-            if (squad.Dead || squad.Faction != world.Player.Faction || !squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
+            if (squad.Dead || !IsHumanFaction(world, squad.Faction) || !squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
             if (!tag.StartsWith(ShopTag, StringComparison.Ordinal)) continue;
 
             string counterId = tag[ShopTag.Length..];
@@ -437,7 +438,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
         foreach (var m in world.Machines.All)
         {
             if (!m.Data.IsStorage || m.Storage is not { } stock) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || site.Owner != world.Player.Faction || TownOf(world, site) != town) continue;
+            if (world.Buildings.Find(m.Site) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
             if (IsTownStock(site)) yield return (site, stock);
         }
     }
@@ -463,7 +464,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
         foreach (var m in world.Machines.All)
         {
             if (m.Inputs.Length == 0) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || site.Owner != world.Player.Faction || TownOf(world, site) != town) continue;
+            if (world.Buildings.Find(m.Site) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
 
             foreach (var input in m.Inputs)
             {
@@ -669,7 +670,8 @@ public sealed partial class FiefdomSystem : IChooserOwner
 
                     long cost = unitWholesale * units;
                     squad.Money -= cost;
-                    world.Player.Money += cost;
+                    if (world.Buildings.FindTown(town) is { } shopTown) AddTownMoney(world, shopTown, cost);
+                    else world.Player.Money += cost;
                     Carry(id, item.Record, units);
                     taken += units;
                     paid += cost;

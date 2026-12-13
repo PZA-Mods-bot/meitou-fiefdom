@@ -225,7 +225,7 @@ public sealed partial class FiefdomSystem
             inv.AddTo(Carried, one);
             guardSquad.Money -= price;
             long cut = price * cutPercent / 100;
-            world.Player.Money += cut;
+            AddTownMoney(world, town, cut);
             merchantSquad.Money += price - cut;
             RecordPlayerCut(townKey, cut);
             ReportSale(world, townKey, town.Name, counter.Id, cold, one.Name, price);
@@ -315,8 +315,8 @@ public sealed partial class FiefdomSystem
                 // Patch up living prisoners held in our town's cages and enslaved town workers so they do not bleed to death.
                 bool inTownCage = pc.IsImprisoned && pc.InWhat is { } cageId
                     && world.Buildings.Find(cageId) is { Complete: true } cageSite
-                    && cageSite.Owner == world.Player.Faction && TownOf(world, cageSite) == town.Number;
-                bool townSlave = !inTownCage && pc.SlaveState == 1 && pc.SlaveOwner == world.Player.Faction
+                    && cageSite.Owner == town.Owner && TownOf(world, cageSite) == town.Number;
+                bool townSlave = !inTownCage && pc.SlaveState == 1 && pc.SlaveOwner == town.Owner
                     && !pc.LastingId.IsNone && _slaves.TryGetValue(pc.LastingId.Value, out var sr) && sr.Town == key
                     && InTown(table.Next[s].Position, town);
                 if (!inTownCage && !townSlave) continue;
@@ -706,7 +706,7 @@ public sealed partial class FiefdomSystem
 
         foreach (var site in world.Buildings.All)
         {
-            if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != world.Player.Faction) continue;
+            if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != town.Owner) continue;
             if (IsBedForbidden(site.Id)) continue;
             if (!robot && !IsBedAllowedFor(site.Id, residentId)) continue;
             if (TownOf(world, site) != town.Number) continue;

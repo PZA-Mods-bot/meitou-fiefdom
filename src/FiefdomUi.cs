@@ -248,6 +248,7 @@ sealed class FiefdomUi : IUiExtension
         int town = context.Town.Number;
         if (!FiefdomSystem.View.Towns.Contains(town))
         {
+            if (!FiefdomSystem.LocalViewer.LeadsFaction) return [];
             const string makeTip = "Turn this outpost into a Fiefdom town. Nothing changes until you let residents live in a building and open it to settlers.";
             return [new UiTownLine("Fiefdom", "Make a town", makeTip, () => context.Enqueue(new SetTown(town, true) { Tick = context.Tick }))];
         }
@@ -286,7 +287,10 @@ sealed class FiefdomUi : IUiExtension
     {
         var building = context.Building;
         var view = FiefdomSystem.View;
-        if (!building.Owned || building.SiteId is not { } site || !view.SiteTown.ContainsKey(site)) return [];
+        if (!building.Owned || building.SiteId is not { } site || !view.SiteTown.TryGetValue(site, out int townNum)) return [];
+        if (view.Details.TryGetValue(townNum, out var townDetail)
+            && (!FiefdomSystem.LocalViewer.OwnsFaction(townDetail.OwnerFaction) || !FiefdomSystem.LocalViewer.CanManage(townDetail)))
+            return [];
 
         if (view.Shops.TryGetValue(site, out var shop)) return [ShopButton(shop)];
         if (view.Beds.TryGetValue(site, out var bed)) return BedButtons(context, bed);
@@ -417,16 +421,21 @@ sealed class FiefdomUi : IUiExtension
     {
         var target = context.Target;
         var view = FiefdomSystem.View;
+        var viewer = FiefdomSystem.LocalViewer;
+        bool CanManageTownNumber(int townNum) =>
+            view.Details.TryGetValue(townNum, out var tv) && viewer.OwnsFaction(tv.OwnerFaction) && viewer.CanManage(tv);
+        bool OwnsTownNumber(int townNum) =>
+            !view.Details.TryGetValue(townNum, out var tv) || viewer.OwnsFaction(tv.OwnerFaction);
+
         if (!target.IsPlayer)
         {
-            if (view.Slaves.TryGetValue(target.Id, out int slaveTown))
+            if (view.Slaves.TryGetValue(target.Id, out int slaveTown) && OwnsTownNumber(slaveTown))
             {
                 var sid = target.Id;
-                return
-                [
-                    new UiMenuVerb("Manage inventory", () => Send(new Meitou.Simulation.Carrying.OpenLootOrder([], sid) { Tick = 0 })),
-                    new UiMenuVerb("Free slave", () => Send(new FreeTownSlave(slaveTown, sid) { Tick = 0 })),
-                ];
+                var srows = new List<UiMenuVerb> { new("Manage inventory", () => Send(new Meitou.Simulation.Carrying.OpenLootOrder([], sid) { Tick = 0 })) };
+                if (CanManageTownNumber(slaveTown))
+                    srows.Add(new UiMenuVerb("Free slave", () => Send(new FreeTownSlave(slaveTown, sid) { Tick = 0 })));
+                return srows;
             }
             return [];
         }
@@ -434,23 +443,35 @@ sealed class FiefdomUi : IUiExtension
         var rows = new List<UiMenuVerb>();
         if (view.Animals.TryGetValue(target.Id, out var animalInfo))
         {
+            if (!OwnsTownNumber(animalInfo.Town)) return rows;
             var aid = target.Id;
             rows.Add(new UiMenuVerb("Manage inventory", () => Send(new Meitou.Simulation.Carrying.OpenLootOrder([], aid) { Tick = 0 })));
-            if (animalInfo.FromPlayer)
-                rows.Add(new UiMenuVerb("Rejoin squad", () => Send(new ReclaimAnimal(aid) { Tick = 0 })));
-            rows.Add(new UiMenuVerb("Evict from town", () => Send(new EvictAnimal(aid) { Tick = 0 })));
+            if (CanManageTownNumber(animalInfo.Town))
+            {
+                if (animalInfo.FromPlayer)
+                    rows.Add(new UiMenuVerb("Rejoin squad", () => Send(new ReclaimAnimal(aid) { Tick = 0 })));
+                rows.Add(new UiMenuVerb("Evict from town", () => Send(new EvictAnimal(aid) { Tick = 0 })));
+            }
             return rows;
         }
         if (view.Residents.TryGetValue(target.Id, out int home) && view.Details.TryGetValue(home, out var homeTown))
         {
+            if (!viewer.OwnsFaction(homeTown.OwnerFaction)) return rows;
             var tid = target.Id;
             rows.Add(new UiMenuVerb("Manage inventory", () => Send(new Meitou.Simulation.Carrying.OpenLootOrder([], tid) { Tick = 0 })));
-            var who = new Confirm(target.Id, target.Name, homeTown.Name);
-            rows.Add(new UiMenuVerb("Evict from town", () => s_confirm = who));
+            bool canManageHome = viewer.CanManage(homeTown);
+            if (canManageHome)
+            {
+                var who = new Confirm(target.Id, target.Name, homeTown.Name);
+                rows.Add(new UiMenuVerb("Evict from town", () => s_confirm = who));
+            }
             if (view.Reclaimable.Contains(target.Id))
             {
-                var rid = target.Id;
-                rows.Add(new UiMenuVerb("Rejoin squad", () => Send(new ReclaimResident(rid) { Tick = 0 })));
+                if (canManageHome)
+                {
+                    var rid = target.Id;
+                    rows.Add(new UiMenuVerb("Rejoin squad", () => Send(new ReclaimResident(rid) { Tick = 0 })));
+                }
             }
             else
             {
@@ -463,6 +484,7 @@ sealed class FiefdomUi : IUiExtension
         foreach (var area in view.Areas)
         {
             if (Vector2.Distance(at, area.Centre) > area.Radius) continue;
+            if (!CanManageTownNumber(area.Town)) continue;
 
             int town = area.Town;
             var id = target.Id;
@@ -506,17 +528,26 @@ sealed class FiefdomUi : IUiExtension
     /// </summary>
     static UiNode BuildHireTalk(UiFrameContext frame, Keys keys)
     {
-        if (FiefdomSystem.View.HireTalk is not { } talk) return new UiNode(keys.Node("hire-backdrop")) { Visible = false };
+        var viewer = FiefdomSystem.LocalViewer;
+        var view = FiefdomSystem.View;
+        if (view.HireTalkFor(viewer.SeatId) is not { } talk) return new UiNode(keys.Node("hire-backdrop")) { Visible = false };
+
+        bool canManage = !view.Residents.TryGetValue(talk.Resident, out int rTown)
+            || !view.Details.TryGetValue(rTown, out var tv)
+            || viewer.CanManage(tv);
+        bool canHire = canManage && talk.CanAfford;
 
         var sheet = new Sheet(keys, 560);
         sheet.Title("hire-title", $"{talk.Name} ({talk.Role})");
         sheet.Line("hire-line", $"\"{talk.Line}\"");
         if (talk.StatsSummary.Length > 0) sheet.Line("hire-stats", $"Skills: {talk.StatsSummary}", note: true);
-        sheet.Line("hire-money", $"Your money: {talk.PlayerMoney:N0} cats", note: true);
-        string acceptLabel = talk.Fee > 0
-            ? (talk.CanAfford ? $"1. Here is {talk.Fee:N0} cats. Welcome to the squad." : $"1. Need {talk.Fee:N0} cats to hire")
-            : "1. Welcome to the squad.";
-        sheet.Buttons(("hire-accept", acceptLabel, "hire-accept", talk.CanAfford));
+        sheet.Line("hire-money", $"Faction money: {talk.PlayerMoney:N0} cats", note: true);
+        string acceptLabel = !canManage
+            ? "1. Leader permission needed to hire"
+            : talk.Fee > 0
+                ? (talk.CanAfford ? $"1. Here is {talk.Fee:N0} cats. Welcome to the squad." : $"1. Need {talk.Fee:N0} cats to hire")
+                : "1. Welcome to the squad.";
+        sheet.Buttons(("hire-accept", acceptLabel, "hire-accept", canHire));
         sheet.Buttons(("hire-close", "2. Maybe another time.", "hire-close", false));
         return sheet.Centred(LayoutView(frame), "hire", keys.Do, "hire-close");
     }
@@ -835,8 +866,14 @@ sealed class FiefdomUi : IUiExtension
                 bool on = (town.TraderGoods & kind) == 0;
                 Send(new SetTraderGoods(town.Number, kind, on) { Tick = 0 });
                 break;
+            case "allow-members" when town is not null && FiefdomSystem.LocalViewer.LeadsFaction:
+                Send(new SetAllowMembersManage(town.Number, !town.AllowMembersManage) { Tick = 0 });
+                break;
+            case "auto-cage" when town is not null:
+                Send(new SetAutoCageHostiles(town.Number, !town.AutoCageHostiles) { Tick = 0 });
+                break;
             case "hire-accept":
-                if (FiefdomSystem.View.HireTalk is { CanAfford: true } openHire)
+                if (FiefdomSystem.View.HireTalkFor(FiefdomSystem.LocalViewer.SeatId) is { CanAfford: true } openHire)
                     Send(new HireResident(openHire.Resident) { Tick = 0 });
                 break;
             case "hire-close":
@@ -1080,7 +1117,8 @@ sealed class FiefdomUi : IUiExtension
         if (s_window is not { } window) return hidden;
 
         var fiefdom = FiefdomSystem.View;
-        if (!fiefdom.Towns.Contains(window.Town) || !fiefdom.Details.TryGetValue(window.Town, out var town))
+        if (!fiefdom.Towns.Contains(window.Town) || !fiefdom.Details.TryGetValue(window.Town, out var town)
+            || !FiefdomSystem.LocalViewer.OwnsFaction(town.OwnerFaction))
         {
             s_window = null;
             return hidden;
@@ -1128,9 +1166,12 @@ sealed class FiefdomUi : IUiExtension
         }
 
         float titleW = Math.Max(120f, headerW - pillRight - 16f);
+        string titleText = FiefdomSystem.LocalViewer.CanManage(town)
+            ? $"Fiefdom: {Esc(town.Name)}"
+            : $"Fiefdom: {Esc(town.Name)}  {HexDim}(Read-only)";
         header.Children.Add(new UiNode(keys.Node("window-title"), UiNodeKind.Label)
         {
-            Placement = P(titleW, headerH, 10f, 0f), Style = keys.TitleLeft, Text = $"Fiefdom: {Esc(town.Name)}",
+            Placement = P(titleW, headerH, 10f, 0f), Style = keys.TitleLeft, Text = titleText,
         });
 
         header.Children.Add(new UiNode(keys.Node("window-close"), UiNodeKind.Button)
@@ -3091,12 +3132,26 @@ sealed class FiefdomUi : IUiExtension
 
     static void BuildPoliciesTab(UiNode parent, float w, float h, Keys keys, TownView town)
     {
-        // Compact top card: Enslavement toggle + Slave uniform + Town Law policy
+        // Compact top card: Auto-cage toggle + Enslavement toggle + Slave uniform + Town Law policy + (multiplayer) Member management policy
         // The Town law row shows only while crime can happen (a mod supplies resident traits) or a caught case is still open.
         bool lawShown = town.LawShown;
-        float topH = lawShown ? 94f : 66f;
+        bool mpShown = FiefdomSystem.LocalViewer.IsMultiplayer;
+        float topH = 94f + (lawShown ? 28f : 0f) + (mpShown ? 28f : 0f);
         var top = new UiNode(keys.Node("pol-top")) { Placement = P(w, topH, 0f, 0f), Style = keys.Card };
-        var r1 = new UiNode(keys.Node("pol-r1")) { Placement = P(w - 12f, 26f, 6f, 6f), Style = keys.RowEven };
+        var r0 = new UiNode(keys.Node("pol-r0")) { Placement = P(w - 12f, 26f, 6f, 6f), Style = keys.RowEven };
+        r0.Children.Add(new UiNode(keys.Node("pol-cage-lbl"), UiNodeKind.Label)
+        {
+            Placement = P(new UiLength(-78f, 1f), 24f, 8f, 1f), Style = keys.Text,
+            Text = $"{HexBright}Auto-cage hostiles  {HexDim}· Guards and jailors haul downed hostiles into free town cages (off leaves cages free for you or other mods)",
+        });
+        r0.Children.Add(new UiNode(keys.Node("policy-auto-cage"), UiNodeKind.Button)
+        {
+            Placement = P(66f, 22f, Right: 4f, Top: 2f), Style = town.AutoCageHostiles ? keys.SmallChosen : keys.Small,
+            Text = town.AutoCageHostiles ? "On" : "Off", Action = keys.Do, Argument = "auto-cage",
+        });
+        top.Children.Add(r0);
+
+        var r1 = new UiNode(keys.Node("pol-r1")) { Placement = P(w - 12f, 26f, 6f, 34f), Style = keys.RowOdd };
         r1.Children.Add(new UiNode(keys.Node("pol-ens-lbl"), UiNodeKind.Label)
         {
             Placement = P(new UiLength(-78f, 1f), 24f, 8f, 1f), Style = keys.Text,
@@ -3109,7 +3164,7 @@ sealed class FiefdomUi : IUiExtension
         });
         top.Children.Add(r1);
 
-        var r2 = new UiNode(keys.Node("pol-r2")) { Placement = P(w - 12f, 26f, 6f, 34f), Style = keys.RowOdd };
+        var r2 = new UiNode(keys.Node("pol-r2")) { Placement = P(w - 12f, 26f, 6f, 62f), Style = keys.RowEven };
         bool hasSlaveUni = town.SlaveUniform.Length > 0;
         r2.Children.Add(new UiNode(keys.Node("policy-slave-uniform"), UiNodeKind.Label)
         {
@@ -3133,7 +3188,7 @@ sealed class FiefdomUi : IUiExtension
 
         if (lawShown)
         {
-            var r3 = new UiNode(keys.Node("pol-r3")) { Placement = P(w - 12f, 26f, 6f, 62f), Style = keys.RowEven };
+            var r3 = new UiNode(keys.Node("pol-r3")) { Placement = P(w - 12f, 26f, 6f, 90f), Style = keys.RowOdd };
             r3.Children.Add(new UiNode(keys.Node("policy-law-lbl"), UiNodeKind.Label)
             {
                 Placement = P(new UiLength(-316f, 1f), 24f, 8f, 1f), Style = keys.Text,
@@ -3151,6 +3206,26 @@ sealed class FiefdomUi : IUiExtension
                 });
             }
             top.Children.Add(r3);
+        }
+        if (mpShown)
+        {
+            float mpY = lawShown ? 118f : 90f;
+            bool leads = FiefdomSystem.LocalViewer.LeadsFaction;
+            var rMp = new UiNode(keys.Node("pol-mp")) { Placement = P(w - 12f, 26f, 6f, mpY), Style = lawShown ? keys.RowEven : keys.RowOdd };
+            rMp.Children.Add(new UiNode(keys.Node("policy-mp-lbl"), UiNodeKind.Label)
+            {
+                Placement = P(new UiLength(-118f, 1f), 24f, 8f, 1f), Style = keys.Text,
+                Text = $"{HexBright}Member management  {HexDim}· Owner and Leaders always manage; toggle to let regular Members edit this town",
+            });
+            rMp.Children.Add(new UiNode(keys.Node("policy-allow-members"), UiNodeKind.Button)
+            {
+                Placement = P(106f, 22f, Right: 4f, Top: 2f),
+                Style = town.AllowMembersManage ? keys.SmallChosen : keys.Small,
+                Text = town.AllowMembersManage ? "Members: On" : (leads ? "Leaders only" : "Locked"),
+                Action = leads ? keys.Do : "",
+                Argument = leads ? "allow-members" : "",
+            });
+            top.Children.Add(rMp);
         }
         parent.Children.Add(top);
 
@@ -3378,6 +3453,7 @@ sealed class FiefdomUi : IUiExtension
 
         foreach (var town in FiefdomSystem.View.Details.Values)
         {
+            if (!FiefdomSystem.LocalViewer.OwnsFaction(town.OwnerFaction) || !FiefdomSystem.LocalViewer.CanManage(town)) continue;
             if (town.Groups.FirstOrDefault(g => g.Waiting) is not { } group) continue;
 
             var sheet = new Sheet(keys, 640);

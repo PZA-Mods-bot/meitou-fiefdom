@@ -87,8 +87,8 @@ public sealed partial class FiefdomSystem
     internal bool LendSquad(World world, int squadId, int townNumber, LendRole role, LendTerms terms)
     {
         if (_ai is null || _player is null || _lent.ContainsKey(squadId)) return false;
-        if (world.Squads.Find(squadId) is not { Dead: false } squad || squad.Faction != world.Player.Faction) return false;
-        if (world.Buildings.FindTown(townNumber) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return false;
+        if (world.Squads.Find(squadId) is not { Dead: false } squad || !IsHumanFaction(world, squad.Faction)) return false;
+        if (world.Buildings.FindTown(townNumber) is not { } town || !IsFiefdom(world, town) || squad.Faction != town.Owner || KeyOf(town) is not { } key) return false;
 
         BuildSite? homeSite = null;
         if (role == LendRole.Guards)
@@ -269,8 +269,9 @@ public sealed partial class FiefdomSystem
         if (_loadedLent is null) return;
         _lent.Clear();
         var byKey = _loadedLent.ToDictionary(l => l.LentKey);
-        foreach (var squad in SquadManagement.PlayerSquads(world))
+        foreach (var squad in world.Squads.All)
         {
+            if (squad.Dead || !IsHumanFaction(world, squad.Faction)) continue;
             if (squad.Dead || !squad.ModTags.TryGetValue(LentTagKey, out string? tag) || !int.TryParse(tag, out int key)) continue;
             if (!byKey.TryGetValue(key, out var lent)) continue;
             _lent[squad.Id] = lent with { SquadId = squad.Id };

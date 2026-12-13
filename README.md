@@ -126,6 +126,13 @@ On the Settings screen's Mods page:
 | Settler combat stat cap (0 to turn off) | 20 | 0 to 100 |
 | Hide town residents on the world map (0.24.4+) | Off | On / Off |
 
+### Multiplayer (Shared Co-op and Free Clans)
+
+- Fiefdom supports multiplayer in both Shared Co-op and Free Clans modes (needs a MeitouClient nightly carrying pull request 2403 for remote client commands and snapshot extras).
+- In Free Clans mode, each human faction owns and runs its own Fiefdom towns independently: wages, shop cuts, inn fees, trader profits, town stock, storage filters, town slave inventory access, and the Fiefdom window are all scoped to the town's owning faction.
+- Inside a shared faction, town management follows MeitouClient's built-in faction roles: the faction Owner and any promoted Leaders have full management rights, while regular Members see the town window read-only by default (so teammates cannot accidentally evict residents, spend shared cats, or change town rules). An Owner or Leader can toggle **Member management** on the **Policies** tab per town if a co-op group wants everyone to edit it.
+- Character actions that move or assign player squad members (such as **Settle in town**, **Make guard captain**, or copying a uniform) also check MeitouClient's per-squad control list, so teammates cannot settle or hijack characters from squads they do not control. Major town actions log the acting player's name in Town News.
+
 ## Getting started
 
 1. Build a house with beds at one of your outposts, and a storage box.
@@ -141,7 +148,7 @@ On the Settings screen's Mods page:
 
 Or subscribe on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3843652260) and turn it on the same way.
 
-It needs MeitouClient 0.24.0 or newer (verified up through 0.26.2; custom building names, town slave inventory access, and world map hiding activate automatically on 0.24.4 or newer). Older builds lack what the mod is built on and refuse to load it.
+It needs MeitouClient 0.27.0 or newer. One build runs on both stable 0.27.0 (single-player) and 0.27.1+ multiplayer nightlies (multiplayer hooks activate automatically when present; full remote client commands and views need a nightly carrying pull request 2403). Older builds lack what the mod is built on and refuse to load it.
 
 ## Known limits
 

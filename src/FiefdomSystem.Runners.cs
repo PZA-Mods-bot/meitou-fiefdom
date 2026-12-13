@@ -185,7 +185,7 @@ public sealed partial class FiefdomSystem
                 if (pc.Medical is not { Dead: false } med || med.Hunger >= BringFoodBelow) continue;
                 if (pc.Inventory is not { } pinv || pinv.Items.Any(i => i.IsFood)) continue;
                 if (world.Buildings.Find(cageId) is not { Complete: true } cageSite
-                    || cageSite.Owner != world.Player.Faction || TownOf(world, cageSite) != town.Number) continue;
+                    || cageSite.Owner != town.Owner || TownOf(world, cageSite) != town.Number || !CageAllowed(world, cageId)) continue;
                 var cid = table.IdOf(s);
                 if (IsClaimedByOtherJailor(cid)) continue;
                 ulong pid = world.LastingIds.GetOrGive(cid).Value;
@@ -227,7 +227,7 @@ public sealed partial class FiefdomSystem
         foreach (var m in world.Machines.All)
         {
             if (!m.Data.IsStorage || m.Storage is not { } stock) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || site.Owner != world.Player.Faction) continue;
+            if (world.Buildings.Find(m.Site) is not { Complete: true } site || !IsHumanFaction(world, site.Owner)) continue;
             if (TownOf(world, site) != town || !IsTownStock(site)) continue;
             if (IsArmory(site)) continue;   // a guardhouse's armory holds the guard uniform only
 
@@ -257,7 +257,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     (int GroundId, string BoxId)? FindGroundItem(World world, PlayerTown town, Inventory inv, HashSet<int> claimed)
     {
-        int playerFaction = world.Player.Faction;
+        int playerFaction = town.Owner;
         foreach (var g in world.GroundItems.All)
         {
             if (claimed.Contains(g.Id)) continue;
@@ -392,7 +392,7 @@ public sealed partial class FiefdomSystem
             if (round.GroundId > 0)
             {
                 var g = world.GroundItems.Find(round.GroundId);
-                if (g is null || IsTidyJunk(g, world.Player.Faction) || !InTown(g.Position, town))
+                if (g is null || IsTidyJunk(g, town.Owner) || !InTown(g.Position, town))
                 {
                     _rounds.Remove(id);
                 }

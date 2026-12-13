@@ -148,7 +148,7 @@ public sealed partial class FiefdomSystem
         var list = new List<Squad>();
         foreach (var squad in world.Squads.All)
         {
-            if (squad.Dead || squad.Faction != world.Player.Faction || !squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
+            if (squad.Dead || squad.Faction != town.Owner || !squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
             if (!tag.StartsWith(GuardTag, StringComparison.Ordinal)) continue;
             string siteId = tag[GuardTag.Length..];
             if (world.Buildings.Find(siteId) is not { } site || TownOf(world, site) != town.Number) continue;
@@ -166,7 +166,7 @@ public sealed partial class FiefdomSystem
         var list = new List<BuildSite>();
         foreach (var site in world.Buildings.All)
         {
-            if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != world.Player.Faction) continue;
+            if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != town.Owner) continue;
             if (!GateRecords.Contains(site.Record) || TownOf(world, site) != town.Number) continue;
             list.Add(site);
         }
@@ -186,7 +186,7 @@ public sealed partial class FiefdomSystem
         bool guards = (rules & BuildingRule.Guards) != 0;
         if (guards && command.Living != Living.Guards && GuardSquadsOf(world, site.Id).Any(s => LivingIn(world, s) > 0))
         {
-            world.Post($"Guards still live in the {site.Name}: take them off in the Fiefdom window's Work tab first.");
+            PostFactionMessage(world, site.Owner, $"Guards still live in the {site.Name}: take them off in the Fiefdom window's Work tab first.");
             return;
         }
         // Residents away from the home's squad (a caravan's road squad, a shop's squad) still live there: changing the house under them would make
@@ -194,7 +194,7 @@ public sealed partial class FiefdomSystem
         if (command.Living != Living.Residents
             && (HomeSquadOf(world, site.Id) is { } home && LivingIn(world, home) > 0 || _residents.Values.Any(r => r.Home == site.Id)))
         {
-            world.Post($"Residents still live in the {site.Name}: it can change once they have moved out.");
+            PostFactionMessage(world, site.Owner, $"Residents still live in the {site.Name}: it can change once they have moved out.");
             return;
         }
 
@@ -238,7 +238,7 @@ public sealed partial class FiefdomSystem
         string tag = GuardTag + site;
         var list = new List<Squad>();
         foreach (var squad in world.Squads.All)
-            if (!squad.Dead && squad.Faction == world.Player.Faction && squad.ModTags.TryGetValue(ModId, out string? t) && t == tag) list.Add(squad);
+            if (!squad.Dead && IsHumanFaction(world, squad.Faction) && squad.ModTags.TryGetValue(ModId, out string? t) && t == tag) list.Add(squad);
         list.Sort(static (a, b) => a.Id.CompareTo(b.Id));
         return list;
     }
@@ -254,7 +254,7 @@ public sealed partial class FiefdomSystem
     static Squad? TaggedSquad(World world, string tag)
     {
         foreach (var squad in world.Squads.All)
-            if (!squad.Dead && squad.Faction == world.Player.Faction && squad.ModTags.TryGetValue(ModId, out string? t) && t == tag) return squad;
+            if (!squad.Dead && IsHumanFaction(world, squad.Faction) && squad.ModTags.TryGetValue(ModId, out string? t) && t == tag) return squad;
         return null;
     }
 
@@ -323,7 +323,8 @@ public sealed partial class FiefdomSystem
         if (GuardSquadOf(world, homeSite.Id) is { } known) return known;
         if (_ai is null || _player is null) return null;
 
-        var squad = SquadManagement.NewSquad(world, _data.Db, homeSite.Position, "Fiefdom");
+        var squad = MpBridge.NewSquad(world, town.Owner, _data.Db, homeSite.Position, "Fiefdom");
+        if (squad is null) return null;
         squad.Name = $"{town.Name} guards";
         squad.ModTags[ModId] = GuardTag + homeSite.Id;
         string package = PatrolPackage;
@@ -446,7 +447,7 @@ public sealed partial class FiefdomSystem
         var homeSite = PickGuardHome(world, town, r.Home, robot);
         if (homeSite is null)
         {
-            world.Post($"No home or guardhouse bed available for {r.Name}.");
+            PostFactionMessage(world, town.Owner, $"No home or guardhouse bed available for {r.Name}.");
             return;
         }
         if (GuardSquad(world, town, homeSite) is not { } squad) return;
@@ -504,7 +505,7 @@ public sealed partial class FiefdomSystem
             ?? (robot ? homes.OrderBy(h => h.Members).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0));
         if (home is null || HomeSquad(world, town, home) is not { } homeSquad)
         {
-            world.Post(robot
+            PostFactionMessage(world, town.Owner, robot
                 ? $"{r.Name} has no home to go back to: mark a building for residents first."
                 : $"{r.Name} has no free bed in a home to go back to: build a bed in a building residents live in.");
             return;
@@ -570,7 +571,7 @@ public sealed partial class FiefdomSystem
             else
             {
                 TownOf(r.Town).Tell(world.GameHours, $"guard {r.Name} went unpaid ({pay.Unpaid} day{(pay.Unpaid > 1 ? "s" : "")})");
-                Log($"{r.Name}: guard unpaid ({pay.Unpaid} day(s)), player has {world.Player.Money}");
+                Log($"{r.Name}: guard unpaid ({pay.Unpaid} day(s)), faction has {TownMoney(world, r.Town)}");
             }
         }
     }
@@ -742,7 +743,7 @@ public sealed partial class FiefdomSystem
             var waypoints = new List<(string Id, Vector3 Pos)>();
             foreach (var site in world.Buildings.All)
             {
-                if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != world.Player.Faction) continue;
+                if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != town.Owner) continue;
                 if (!RuleRecords.Contains(site.Record) && !GateRecords.Contains(site.Record)) continue;
                 if (TownOf(world, site) != town.Number) continue;
                 waypoints.Add((site.Id, site.Position));
@@ -1202,7 +1203,7 @@ public sealed partial class FiefdomSystem
             {
                 if (m.Data.Function != TownBuildings.CorpseDisposalFunction) continue;
                 if (world.Buildings.Find(m.Site) is not { Complete: true, Destroyed: false } fsite) continue;
-                if (fsite.Owner != world.Player.Faction || TownOf(world, fsite) != town.Number) continue;
+                if (fsite.Owner != town.Owner || TownOf(world, fsite) != town.Number) continue;
                 furnaceId = fsite.Id;
                 break;
             }
@@ -1237,7 +1238,7 @@ public sealed partial class FiefdomSystem
             var corpses = new List<(CharacterId Id, Vector3 Pos, string Name, Fixture? Cage)>();
             foreach (var f in world.Fixtures.All)
             {
-                if (f.Kind != FixtureKind.Cage || f.Owner != world.Player.Faction || f.Occupant.IsNone) continue;
+                if (f.Kind != FixtureKind.Cage || f.Owner != town.Owner || f.Occupant.IsNone) continue;
                 if (claimed.Contains(f.Occupant) || _corpseRetry.ContainsKey(f.Occupant) || ReachGivenUp(f.Occupant, f.Position) || CorpseCarryGivenUp(f.Occupant, f.Position)) continue;
                 if (world.Buildings.Find(f.Id) is not { Complete: true } csite || TownOf(world, csite) != town.Number) continue;
                 if (!table.TryResolveNext(f.Occupant, out int s) || !table.Next[s].Alive) continue;

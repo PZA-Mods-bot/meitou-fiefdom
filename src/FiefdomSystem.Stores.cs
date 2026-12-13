@@ -127,9 +127,25 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<World, FiefdomSystem> s_byWorld = new();
 
     /// <summary>
-    /// Live enslaved town workers' <see cref="CharacterId"/>s in this world, for lock-free reads by the inventory access hook.
+    /// Live enslaved town workers' <see cref="CharacterId"/>s mapped to their owning faction index, for lock-free reads by the inventory access hook.
     /// </summary>
-    volatile HashSet<CharacterId> _townSlaveIds = [];
+    volatile Dictionary<CharacterId, int> _townSlaveOwners = [];
+
+    /// <summary>
+    /// Grants free inventory access to managed Fiefdom town slaves for characters of the slave's owning faction only (so rival clans in Free Clans
+    /// mode cannot loot another faction's town slaves without theft).
+    /// </summary>
+    public Meitou.Simulation.Carrying.InventoryAccess Access(World world, in Meitou.Simulation.Carrying.InventoryAccessAsk ask)
+    {
+        var map = _townSlaveOwners;
+        if (map.Count > 0 && map.TryGetValue(ask.Target, out int ownerFaction))
+        {
+            if (ask.Opener.IsNone) return new Meitou.Simulation.Carrying.InventoryAccess(true, true);
+            if (world.Characters.TryResolveNext(ask.Opener, out int oSlot) && world.Characters.Cold(oSlot) is { } oCold && oCold.Faction == ownerFaction)
+                return new Meitou.Simulation.Carrying.InventoryAccess(true, true);
+        }
+        return ask.Access;
+    }
 
     /// <summary>
     /// Whether <paramref name="target"/> is currently a managed Fiefdom town slave in <paramref name="world"/> (lock-free, safe on any thread).
@@ -137,8 +153,8 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     public static bool IsTownSlave(World world, CharacterId target)
     {
         if (!s_byWorld.TryGetValue(world, out var sys)) return false;
-        var set = sys._townSlaveIds;
-        return set.Count > 0 && set.Contains(target);
+        var map = sys._townSlaveOwners;
+        return map.Count > 0 && map.ContainsKey(target);
     }
 
     /// <summary>
@@ -208,14 +224,15 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
         s_byWorld.AddOrUpdate(world, this);
         if (_slaves.Count == 0)
         {
-            if (_townSlaveIds.Count > 0) _townSlaveIds = [];
+            if (_townSlaveOwners.Count > 0) _townSlaveOwners = [];
         }
         else
         {
-            var slaveSet = new HashSet<CharacterId>();
-            foreach (ulong id in _slaves.Keys)
-                if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) slaveSet.Add(c);
-            _townSlaveIds = slaveSet;
+            var slaveOwners = new Dictionary<CharacterId, int>();
+            foreach (var (id, rec) in _slaves)
+                if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c)
+                    slaveOwners[c] = TownOwnerIndex(world, rec.Town);
+            _townSlaveOwners = slaveOwners;
         }
 
         if (_residents.Count == 0 && _animals.Count == 0 && _slaves.Count == 0)
@@ -281,7 +298,7 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
         var towns = new Dictionary<int, int>();
         foreach (var squad in world.Squads.All)
         {
-            if (squad.Dead || squad.Faction != world.Player.Faction || !squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
+            if (squad.Dead || !IsHumanFaction(world, squad.Faction) || !squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
             if (tag.StartsWith(AnimalTag, StringComparison.Ordinal))
             {
                 string townKey = tag[AnimalTag.Length..];
@@ -322,7 +339,7 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
         foreach (var m in world.Machines.All)
         {
             if (!m.Data.IsStorage || m.Storage is null) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || site.Owner != world.Player.Faction) continue;
+            if (world.Buildings.Find(m.Site) is not { Complete: true } site || !IsHumanFaction(world, site.Owner)) continue;
 
             boxes[site.Id] = IsTownStock(site) ? TownOf(world, site) : 0;
             if (!IsArmory(site) && (m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != FcsRecordType.Item))

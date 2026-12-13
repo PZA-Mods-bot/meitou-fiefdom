@@ -169,10 +169,10 @@ public sealed partial class FiefdomSystem
                 ApplySetUniform(world, town, state, CharacterId.None, now);
                 return;
             }
-            var src = !from.IsNone ? from : world.Player.Selection.Count > 0 ? world.Player.Selection[0] : CharacterId.None;
+            var src = !from.IsNone ? from : MpBridge.FirstSelectedForSeat(world, null);
             if (src.IsNone)
             {
-                world.Post("Select one of your characters wearing the outfit you want to use as a uniform.");
+                PostFactionMessage(world, town.Owner, "Select one of your characters wearing the outfit you want to use as a uniform.");
                 return;
             }
             ApplySetUniform(world, town, state, src, now, requireInTown: false);
@@ -188,10 +188,10 @@ public sealed partial class FiefdomSystem
             return;
         }
 
-        var source = !from.IsNone ? from : world.Player.Selection.Count > 0 ? world.Player.Selection[0] : CharacterId.None;
+        var source = !from.IsNone ? from : MpBridge.FirstSelectedForSeat(world, null);
         if (source.IsNone)
         {
-            world.Post("Select one of your characters wearing the outfit you want to use as a uniform.");
+            PostFactionMessage(world, town.Owner, "Select one of your characters wearing the outfit you want to use as a uniform.");
             return;
         }
         var table = world.Characters;
@@ -205,7 +205,7 @@ public sealed partial class FiefdomSystem
         if (!isSlave && ReadyWeapon(inv) is { } weapon) entries.Add($"{WeaponSlot}|{weapon.Record}");
         if (entries.Count == 0)
         {
-            world.Post(isSlave
+            PostFactionMessage(world, town.Owner, isSlave
                 ? $"{cold.Name} wears no clothing or armour for the slave uniform (slaves are not issued weapons)."
                 : $"{cold.Name} wears no armour or weapon to make a uniform of.");
             return;
@@ -283,7 +283,7 @@ public sealed partial class FiefdomSystem
         if (ReadyWeapon(inv) is { } weapon) entries.Add($"{WeaponSlot}|{weapon.Record}");
         if (entries.Count == 0)
         {
-            world.Post($"{cold.Name} wears no armour or weapon to make a uniform of.");
+            PostFactionMessage(world, town.Owner, $"{cold.Name} wears no armour or weapon to make a uniform of.");
             return;
         }
         entries.Sort(StringComparer.Ordinal);
@@ -308,7 +308,7 @@ public sealed partial class FiefdomSystem
         foreach (var m in world.Machines.All)
         {
             if (!m.Data.IsStorage || m.Storage is not { } stock) continue;
-            if (world.Buildings.Find(m.Site) is { Complete: true } site && site.Parent == house.Id && site.Owner == world.Player.Faction)
+            if (world.Buildings.Find(m.Site) is { Complete: true } site && site.Parent == house.Id && site.Owner == house.Owner)
                 found.Add((site.Id, stock));
         }
         found.Sort((a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
@@ -481,7 +481,7 @@ public sealed partial class FiefdomSystem
             payer.Money -= bought.Price;
             int cutPercent = Math.Clamp(FiefdomSettings.Current.PlayerSalesCutPercent, 0, 100);
             long cut = bought.Price * cutPercent / 100;
-            world.Player.Money += cut;
+            AddTownMoney(world, town, cut);
             bought.Merchant.Money += bought.Price - cut;
             ReportSale(world, state.Key, town.Name, bought.Counter, cold, one.Name, bought.Price);
             RecordPlayerCut(state.Key, cut);
@@ -639,7 +639,7 @@ public sealed partial class FiefdomSystem
                     var c = world.LastingIds.Find(new LastingId(slaveId));
                     if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
                     if (table.Cold(slot) is not { IsPlayer: false, Medical.Dead: false, Inventory: { } inv } cold) continue;
-                    if (cold.SlaveState != 1 || cold.SlaveOwner != world.Player.Faction) continue;
+                    if (cold.SlaveState != 1 || cold.SlaveOwner != town.Owner) continue;
                     if (cold.InCombat || cold.Medical.Incapacitated || table.Next[slot].Task == (byte)CharacterTask.Sleep) continue;
                     if (!InTown(table.Next[slot].Position, town)) continue;
 
@@ -774,7 +774,7 @@ public sealed partial class FiefdomSystem
             payer.Money -= bought.Price;
             int cutPercent = Math.Clamp(FiefdomSettings.Current.PlayerSalesCutPercent, 0, 100);
             long cut = bought.Price * cutPercent / 100;
-            world.Player.Money += cut;
+            AddTownMoney(world, town, cut);
             bought.Merchant.Money += bought.Price - cut;
             ReportSale(world, state.Key, town.Name, bought.Counter, cold, one.Name, bought.Price);
             RecordPlayerCut(state.Key, cut);

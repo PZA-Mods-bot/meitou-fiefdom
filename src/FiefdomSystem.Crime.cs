@@ -286,7 +286,7 @@ public sealed partial class FiefdomSystem
             long bribe = Math.Min(300, psq.Money);
             psq.Money -= bribe;
             gsq.Money += bribe;
-            world.Fixtures.Release(world, prisonerId, world.Player.Faction, jailer: true);
+            world.Fixtures.Release(world, prisonerId, town.Owner, jailer: true);
             Log($"{town.Name}: corrupt {cold.Name} took {bribe}c to let prisoner {pc.Name} slip out of {cageId}");
             ReportOrHideCrime(world, town, state, lid, cold.Name, pos, CrimeKind.AidingEscape, bribe);
             return true;
@@ -566,12 +566,12 @@ public sealed partial class FiefdomSystem
                 {
                     paidNow = Math.Min(total, sq.Money);
                     sq.Money -= paidNow;
-                    world.Player.Money += paidNow;
+                    AddTownMoney(world, town, paidNow);
                 }
                 long rem = total - paidNow;
                 if (rem > 0) _fineOwed[rec.Culprit] = _fineOwed.GetValueOrDefault(rec.Culprit) + rem;
                 if (rec.Caged && cold is { IsImprisoned: true })
-                    world.Fixtures.Release(world, cid, world.Player.Faction, jailer: true);
+                    world.Fixtures.Release(world, cid, town.Owner, jailer: true);
                 _crimes.Remove(rec.Serial);
                 string note = rem > 0 ? $"{paidNow}c paid, {rem}c docked from future wages" : $"{paidNow}c paid";
                 state.Tell(world.GameHours, $"{rec.CulpritName} was fined {total}c ({note}; {actor})");
@@ -596,7 +596,7 @@ public sealed partial class FiefdomSystem
                     break;
                 }
                 if (rec.Caged && cold is { IsImprisoned: true })
-                    world.Fixtures.Release(world, cid, world.Player.Faction, jailer: true);
+                    world.Fixtures.Release(world, cid, town.Owner, jailer: true);
                 StripAllRoles(world, state, rec.Culprit);
                 if (live) Evict(world, cid);
                 _crimes.Remove(rec.Serial);
@@ -643,7 +643,7 @@ public sealed partial class FiefdomSystem
 
             case CrimeAction.Release:
                 if (live && cold is { IsImprisoned: true })
-                    world.Fixtures.Release(world, cid, world.Player.Faction, jailer: true);
+                    world.Fixtures.Release(world, cid, town.Owner, jailer: true);
                 _crimes.Remove(rec.Serial);
                 state.Tell(world.GameHours, $"{rec.CulpritName} was released from the cage ({actor})");
                 EmitTownEvent(world, FiefdomTownEventKind.CrimeSentenced, state.Key, town.Name, actorLastingId: rec.Culprit, detail: "released");
@@ -746,7 +746,8 @@ public sealed partial class FiefdomSystem
         owed -= dock;
         if (owed <= 0) _fineOwed.Remove(lid);
         else _fineOwed[lid] = owed;
-        world.Player.Money += dock;
+        if (_residents.TryGetValue(lid, out var res)) AddTownMoney(world, res.Town, dock);
+        else world.Player.Money += dock;
         return wage - dock;
     }
 

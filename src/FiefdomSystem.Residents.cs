@@ -51,7 +51,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         foreach (var squad in world.Squads.All)
         {
-            if (squad.Dead || squad.Faction != world.Player.Faction || !squad.OwnPurse) continue;
+            if (squad.Dead || !IsHumanFaction(world, squad.Faction) || !squad.OwnPurse) continue;
             if (!squad.ModTags.TryGetValue(ModId, out string? tag) || !tag.StartsWith(HomeTag, StringComparison.Ordinal)) continue;
             if (_lent.TryGetValue(squad.Id, out var lent) && !lent.FiefdomPaysWages) continue;
 

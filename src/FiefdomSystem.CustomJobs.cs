@@ -744,7 +744,7 @@ public sealed partial class FiefdomSystem
         {
             var stops = new List<Vector3>();
             foreach (var site in world.Buildings.All)
-                if (site.Owner == world.Player.Faction && site.Complete && !site.Destroyed && TownOf(world, site) == town.Number
+                if (site.Owner == town.Owner && site.Complete && !site.Destroyed && TownOf(world, site) == town.Number
                     && (RuleRecords.Contains(site.Record) || GateRecords.Contains(site.Record)))
                     stops.Add(site.Position);
             if (stops.Count > 0)

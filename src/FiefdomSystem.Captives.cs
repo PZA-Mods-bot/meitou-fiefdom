@@ -287,7 +287,6 @@ public sealed partial class FiefdomSystem
             if (world.Tick - seen > FoughtMemoryTicks || !table.IsAlive(cid)) _foughtTown.Remove(cid);
 
         var combat = _combat;
-        int playerFaction = world.Player.Faction;
         var claimedCages = new HashSet<string>(StringComparer.Ordinal);
         foreach (var j in _captiveJobs.Values) if (j.CageId is not null) claimedCages.Add(j.CageId);
         foreach (var r in _jailorRounds.Values) if (r.CageId is not null) claimedCages.Add(r.CageId);
@@ -295,6 +294,7 @@ public sealed partial class FiefdomSystem
         var live = LiveTowns(world);
         foreach (var (town, state) in live)
         {
+            int playerFaction = town.Owner;
             var centre = Centre(town);
             float r2 = town.Radius * town.Radius;
             float reach = town.Radius + CaptiveReach, reach2 = reach * reach;
@@ -364,7 +364,8 @@ public sealed partial class FiefdomSystem
             {
                 if (!site.Complete || site.Owner != playerFaction || TownOf(world, site) != town.Number || claimedCages.Contains(site.Id)
                     || CageGivenUp(site.Id)) continue;
-                if (world.Fixtures.Find(site.Id) is { Kind: FixtureKind.Cage } cage && FixtureRegistry.IsFree(table, cage)) cages.Add(site.Id);
+                if (world.Fixtures.Find(site.Id) is { Kind: FixtureKind.Cage } cage && FixtureRegistry.IsFree(table, cage)
+                    && AutoCagingAllowed(state) && CageAllowed(world, site.Id)) cages.Add(site.Id);
             }
 
             // A guard still carrying a living captive (after a reload, or a hand-off from a fight) carries on to a cage. Only Fiefdom's own hauls give
@@ -597,15 +598,16 @@ public sealed partial class FiefdomSystem
                 if (town is not null)
                     foreach (var site in world.Buildings.All)
                     {
-                        if (!site.Complete || site.Owner != world.Player.Faction || TownOf(world, site) != town.Number) continue;
+                        if (!site.Complete || site.Owner != town.Owner || TownOf(world, site) != town.Number) continue;
                         if (world.Fixtures.Find(site.Id) is { Kind: FixtureKind.Cage } c && FixtureRegistry.IsFree(table, c)
+                            && AutoCagingAllowed(TownOf(KeyOf(town)!)) && CageAllowed(world, site.Id)
                             && !CageGivenUp(site.Id) && !_captiveJobs.Values.Any(j => j != job && j.CageId == site.Id)
                             && !_jailorRounds.Values.Any(r => r.CageId == site.Id)) { cage = c; break; }
                     }
                 if (cage is null)
                 {
                     var at = table.Next[slot].Position;
-                    if (town is not null && InTown(at, town) && MayCarryOut(target, world.Player.Faction) && !_noCarryOut.Contains(job.Target)
+                    if (town is not null && InTown(at, town) && MayCarryOut(target, town.Owner) && !_noCarryOut.Contains(job.Target)
                         && DumpPointFor(town, at, LiveTowns(world), out var outPoint))
                     {
                         Log($"{town.Name}: {cold.Name} found no free cage for {job.TargetName}; carrying them out of town");

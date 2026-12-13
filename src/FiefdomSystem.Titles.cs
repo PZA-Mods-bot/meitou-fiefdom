@@ -95,6 +95,24 @@ public sealed partial class FiefdomSystem
     internal static void BindTextRefresh(Action refresh) => s_refreshText = refresh;
 
     /// <summary>
+    /// Replaces <see cref="s_charTitles"/> on a replica client from the replicated <see cref="FiefdomView.CharTitles"/> and refreshes shown text
+    /// when the mapping changed.
+    /// </summary>
+    internal static void SyncReplicaTitles(IReadOnlyDictionary<ulong, JobTitle> titles)
+    {
+        var current = s_charTitles;
+        if (current.Count == titles.Count)
+        {
+            bool same = true;
+            foreach (var (k, v) in titles)
+                if (!current.TryGetValue(k, out var existing) || existing != v) { same = false; break; }
+            if (same) return;
+        }
+        s_charTitles = titles is Dictionary<ulong, JobTitle> d ? d : new Dictionary<ulong, JobTitle>(titles);
+        s_refreshText?.Invoke();
+    }
+
+    /// <summary>
     /// Display-only hook registered with <c>registration.AddText</c>. Prepends and/or appends a character's job title without modifying their saved
     /// name. Runs on any thread and touches only the immutable <see cref="s_charTitles"/> snapshot.
     /// </summary>

@@ -38,9 +38,9 @@ public sealed partial class FiefdomSystem
     #region Hiring townspeople through dialogue
 
     /// <summary>
-    /// Currently open hiring conversation (the resident's lasting id, 0 when closed; not saved).
+    /// Currently open hiring conversations per player seat (seat id -> resident lasting id; not saved).
     /// </summary>
-    ulong _hireTalkId;
+    readonly Dictionary<int, ulong> _hireTalkBySeat = [];
 
     static readonly StatsEnumerated[] HireStats =
     [
@@ -140,7 +140,9 @@ public sealed partial class FiefdomSystem
 
     void ApplyStartHireTalk(World world, StartHireTalk cmd)
     {
-        if (!CanHireTownsperson(world, cmd.Resident, out int rSlot, out var rCold, out _)) return;
+        if (!CanHireTownsperson(world, cmd.Resident, out int rSlot, out var rCold, out var resident)) return;
+        var seat = SeatOf(world, cmd);
+        if (TownOwnerIndex(world, resident.Town) != seat.FactionIndex) return;
 
         // If the talker is alive and far away, walk closer while opening.
         if (!cmd.Talker.IsNone && world.Characters.TryResolveNext(cmd.Talker, out int tSlot) && world.Characters.Next[tSlot].Alive)
@@ -151,7 +153,7 @@ public sealed partial class FiefdomSystem
                 MovementSystem.GoTo(world.Characters, tSlot, new Vector2(b.X, b.Z), (byte)SpeedMode.Walk);
         }
 
-        _hireTalkId = rCold.LastingId.Value;
+        _hireTalkBySeat[seat.Id] = rCold.LastingId.Value;
         _dirty = true;
         View = Build(world);
     }
@@ -159,35 +161,41 @@ public sealed partial class FiefdomSystem
     void ApplyHireResident(World world, HireResident cmd)
     {
         if (_player is null || _ai is null) return;
+        var seat = SeatOf(world, cmd);
         if (!CanHireTownsperson(world, cmd.Resident, out int slot, out var cold, out var resident))
         {
-            _hireTalkId = 0;
+            _hireTalkBySeat.Remove(seat.Id);
             _dirty = true;
             return;
         }
 
+        int townOwner = TownOwnerIndex(world, resident.Town);
+        if (seat.FactionIndex != townOwner || !IsHumanFaction(world, townOwner)) return;
+
         long fee = HireFeeOf(cold);
-        if (world.Player.Money < fee)
+        if (MpBridge.GetMoney(world, townOwner) < fee)
         {
-            world.Post($"You need {fee:N0} cats to hire {resident.Name}.");
+            PostFactionMessage(world, townOwner, $"You need {fee:N0} cats to hire {resident.Name}.");
             return;
         }
 
         var limits = GameConstants.FromDatabase(_data.Db);
-        if (SquadManagement.CappedHeads(world) >= limits.MaxFactionSize)
+        if (MpBridge.CappedHeads(world, townOwner) >= limits.MaxFactionSize)
         {
-            world.Post("Your faction is at its maximum size.");
+            PostFactionMessage(world, townOwner, "Your faction is at its maximum size.");
             return;
         }
 
         int maxSquad = limits.MaxSquadSize;
-        var active = world.Squads.Find(world.Player.Squad);
-        var target = active is { Independent: false, Dead: false } && active.Faction == world.Player.Faction && active.Members.Count < maxSquad
+        bool MayUseSquad(Squad s) => !s.Dead && !s.Independent && s.Faction == townOwner && s.Members.Count < maxSquad
+            && seat.MayControl(s.Id);
+        var active = world.Squads.Find(seat.Squad);
+        var target = active is not null && MayUseSquad(active)
             ? active
-            : SquadManagement.LedSquads(world).FirstOrDefault(s => s.Members.Count < maxSquad);
+            : MpBridge.LedSquads(world, townOwner).FirstOrDefault(MayUseSquad);
         if (target is null)
         {
-            world.Post("All of your squads are full.");
+            PostFactionMessage(world, townOwner, "All of your controllable squads are full.");
             return;
         }
 
@@ -196,7 +204,7 @@ public sealed partial class FiefdomSystem
         string homeSite = resident.Home;
         if (!MoveTo(world, cmd.Resident, target))
         {
-            world.Post($"{resident.Name} could not join {target.Name}.");
+            PostFactionMessage(world, townOwner, $"{resident.Name} could not join {target.Name}.");
             return;
         }
 
@@ -213,11 +221,12 @@ public sealed partial class FiefdomSystem
         _carrying.Remove(id);
         _shareOwed.Remove(id);
 
-        world.Player.Money -= fee;
+        MpBridge.AddMoney(world, townOwner, -fee);
         _residents.Remove(id);
         ClearGuardTracking(world, id);
-        _hireTalkId = 0;
-        TownOf(resident.Town).Tell(world.GameHours, $"{resident.Name} was hired into your squad for {fee:N0} cats");
+        foreach (int sId in _hireTalkBySeat.Where(kv => kv.Value == id).Select(kv => kv.Key).ToList())
+            _hireTalkBySeat.Remove(sId);
+        TownOf(resident.Town).Tell(world.GameHours, $"{ActorPrefix(world, cmd)}{resident.Name} was hired into {target.Name} for {fee:N0} cats");
         Log($"{resident.Town}: {resident.Name} hired into player squad {target.Name} ({target.Id}) for {fee} cats");
         world.Bark(cmd.Resident, "Glad to be aboard!");
         RebuildTitles(world);
@@ -225,28 +234,40 @@ public sealed partial class FiefdomSystem
         View = Build(world);
     }
 
-    void ApplyCloseHireTalk(World world)
+    void ApplyCloseHireTalk(World world, CloseHireTalk cmd)
     {
-        if (_hireTalkId == 0) return;
-        _hireTalkId = 0;
+        var seat = SeatOf(world, cmd);
+        if (!_hireTalkBySeat.Remove(seat.Id)) return;
         _dirty = true;
         View = Build(world);
     }
 
-    HireTalkView? BuildHireTalkView(World world)
+    IReadOnlyDictionary<int, HireTalkView> BuildHireTalkViews(World world)
     {
-        if (_hireTalkId == 0) return null;
-        var c = world.LastingIds.Find(new LastingId(_hireTalkId));
-        if (c.IsNone || !CanHireTownsperson(world, c, out int slot, out var cold, out var resident))
+        if (_hireTalkBySeat.Count == 0) return EmptyHireTalks;
+        var map = new Dictionary<int, HireTalkView>(_hireTalkBySeat.Count);
+        List<int>? drop = null;
+        foreach (var (seatId, lastingId) in _hireTalkBySeat)
         {
-            _hireTalkId = 0;
-            return null;
+            var c = world.LastingIds.Find(new LastingId(lastingId));
+            if (c.IsNone || !CanHireTownsperson(world, c, out int slot, out var cold, out var resident))
+            {
+                (drop ??= []).Add(seatId);
+                continue;
+            }
+            int townOwner = TownOwnerIndex(world, resident.Town);
+            long money = MpBridge.GetMoney(world, townOwner);
+            long fee = HireFeeOf(cold);
+            string role = RoleLabelOf(world, lastingId);
+            string line = HireLineOf(world, slot, cold, role, fee);
+            map[seatId] = new HireTalkView(c, resident.Name, role, line, HireStatsSummary(cold), fee, money);
         }
-        long fee = HireFeeOf(cold);
-        string role = RoleLabelOf(world, _hireTalkId);
-        string line = HireLineOf(world, slot, cold, role, fee);
-        return new HireTalkView(c, resident.Name, role, line, HireStatsSummary(cold), fee, world.Player.Money);
+        if (drop is not null)
+            foreach (int seatId in drop) _hireTalkBySeat.Remove(seatId);
+        return map;
     }
+
+    static readonly IReadOnlyDictionary<int, HireTalkView> EmptyHireTalks = new Dictionary<int, HireTalkView>();
 
     #endregion
 }

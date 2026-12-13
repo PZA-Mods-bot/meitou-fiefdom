@@ -229,7 +229,7 @@ public sealed partial class FiefdomSystem
     {
         var centre = Centre(town);
         var list = new List<(string Id, string Name, Vector3 Pos, float Distance)>();
-        int playerFaction = world.Player.Faction;
+        int playerFaction = town.Owner;
 
         foreach (var site in _data.Sites)
         {
@@ -271,9 +271,9 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Checks whether destination town <paramref name="destId"/>'s faction is currently hostile to the player.
     /// </summary>
-    bool IsTradeDestinationHostile(World world, string destId)
+    bool IsTradeDestinationHostile(World world, string destId, int playerFaction = -1)
     {
-        int playerFaction = world.Player.Faction;
+        if (playerFaction < 0) playerFaction = world.Player.Faction;
         foreach (var site in _data.Sites)
         {
             string id = !string.IsNullOrEmpty(site.InstanceId) ? site.InstanceId : site.Town.Id;
@@ -938,7 +938,7 @@ public sealed partial class FiefdomSystem
                 for (int s = 0; s < table.HighWater; s++)
                 {
                     if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, Medical: { Dead: false, Incapacitated: false } } other) continue;
-                    bool isCaptor = other.Faction == tc.SlaveOwner || AggroSystem.IsEnemy(_data.Relations, world.Player.Faction, other.Faction);
+                    bool isCaptor = other.Faction == tc.SlaveOwner || AggroSystem.IsEnemy(_data.Relations, town.Owner, other.Faction);
                     if (!isCaptor) continue;
                     float d2 = Vector3.DistanceSquared(table.Next[s].Position, tpos);
                     if (d2 < bestD2)
@@ -1646,7 +1646,7 @@ public sealed partial class FiefdomSystem
 
         var market = TraderMarket(world);
         var table = world.Characters;
-        int playerFaction = world.Player.Faction;
+        int playerFaction = cold.Faction >= 0 ? cold.Faction : world.Player.Faction;
         int totalShops = 0;
         (string BuildingId, string ShopName, Vector3 Pos, Trader Terms, long Score)? best = null;
         float bestDistSq = float.MaxValue;
@@ -1920,7 +1920,7 @@ public sealed partial class FiefdomSystem
                     }
                 }
             }
-            world.Player.Money += proceeds;
+            AddTownMoney(world, state.Key, proceeds);
             RecordTraderProfit(state.Key, proceeds);
             trip.TripProceeds += proceeds;
             trip.TripSoldUnits += soldUnits;

@@ -273,7 +273,7 @@ public sealed partial class FiefdomSystem
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: true, InWhat: { } cageId } cold) continue;
             if (cold.Medical is { Dead: true } || SquadRegistry.IsAnimal(cold)) continue;
-            if (world.Buildings.Find(cageId) is not { Complete: true } site || site.Owner != world.Player.Faction) continue;
+            if (world.Buildings.Find(cageId) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || !CageAllowed(world, cageId)) continue;
             int town = TownOf(world, site);
             if (town <= 0) continue;
             _caged.Add((s, town, cageId));
@@ -348,11 +348,12 @@ public sealed partial class FiefdomSystem
         }
 
         // 2. A prisoner in one of the town's cages with no sentence.
+        if (StewardSentencingAllowed)
         foreach (var (s, townNumber, cageId) in _caged)
         {
             if (townNumber != town.Number || table.Cold(s) is not { } pc) continue;
             if (!pc.LastingId.IsNone && (_sentences.ContainsKey(pc.LastingId.Value) || _slaves.ContainsKey(pc.LastingId.Value))) continue;
-            if (pc.SlaveState != 0 && pc.SlaveOwner == world.Player.Faction) continue;
+            if (pc.SlaveState != 0 && pc.SlaveOwner == town.Owner) continue;
             if (world.Buildings.Find(cageId) is not { } cage) continue;
             return Duty(current, id, DutyKind.Prisoner, 0, table.IdOf(s), cage.Position, StewardCageReach);
         }
@@ -466,7 +467,7 @@ public sealed partial class FiefdomSystem
         if (_sentences.ContainsKey(lid)) return;
 
         ulong stewardLid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
-        bool enemy = CageableHostile(cid, pc, state, world.Player.Faction);
+        bool enemy = CageableHostile(cid, pc, state, town.Owner);
         var theirs = world.Squads.Find(pc.SquadId);
         long purse = theirs?.Money ?? 0;
         ulong sentenceRoll = Rng.Hash(world.Seed, lid, RollPurpose, 0x5E47);
@@ -485,7 +486,7 @@ public sealed partial class FiefdomSystem
         switch (ruling.Sentence)
         {
             case Sentence.Free:
-                sentenced = world.Fixtures.Release(world, cid, world.Player.Faction, jailer: true);
+                sentenced = world.Fixtures.Release(world, cid, town.Owner, jailer: true);
                 if (sentenced)
                 {
                     state.Tell(world.GameHours, ruling.Bribe > 0 ? $"steward {cold.Name} let {pc.Name} go" : $"steward {cold.Name} let {pc.Name} go free");
@@ -550,7 +551,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         if (!table.TryResolveNext(set.Character, out int slot) || table.Cold(slot) is not { IsPlayer: false, IsImprisoned: true, InWhat: { } cageId } cold)
             return true;
-        if (world.Buildings.Find(cageId) is not { } cage || cage.Owner != world.Player.Faction || TownOf(world, cage) != town.Number) return true;
+        if (world.Buildings.Find(cageId) is not { } cage || cage.Owner != town.Owner || TownOf(world, cage) != town.Number) return true;
         var state = TownOf(key);
         ulong lid = world.LastingIds.GetOrGive(set.Character).Value;
         switch (set.Sentence)
@@ -561,7 +562,7 @@ public sealed partial class FiefdomSystem
                 break;
             case Sentence.Free:
                 _sentences.Remove(lid);
-                if (world.Fixtures.Release(world, set.Character, world.Player.Faction, jailer: true))
+                if (world.Fixtures.Release(world, set.Character, town.Owner, jailer: true))
                 {
                     state.Tell(world.GameHours, $"{cold.Name} was let go");
                     EmitTownEvent(world, FiefdomTownEventKind.PrisonerReleased, state.Key, town.Name, targetLastingId: lid);
@@ -651,14 +652,14 @@ public sealed partial class FiefdomSystem
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: true, InWhat: { } cageId } cold) continue;
             if (cold.Medical is { Dead: true } || SquadRegistry.IsAnimal(cold)) continue;
-            if (world.Buildings.Find(cageId) is not { Complete: true } site || site.Owner != world.Player.Faction || TownOf(world, site) != town.Number)
+            if (world.Buildings.Find(cageId) is not { Complete: true } site || site.Owner != town.Owner || TownOf(world, site) != town.Number || !CageAllowed(world, cageId))
                 continue;
             if (!cold.LastingId.IsNone && _slaves.ContainsKey(cold.LastingId.Value)) continue;
-            if (cold.SlaveState != 0 && cold.SlaveOwner == world.Player.Faction) continue;
+            if (cold.SlaveState != 0 && cold.SlaveOwner == town.Owner) continue;
             var mark = !cold.LastingId.IsNone && _sentences.TryGetValue(cold.LastingId.Value, out var m) ? m : default;
             string faction = cold.Faction >= 0 && cold.Faction < _data.Factions.Count ? _data.Factions[cold.Faction].Name : "";
             var cid = table.IdOf(s);
-            list.Add(new PrisonerLine(cid, cold.Name, faction, CageableHostile(cid, cold, state, world.Player.Faction), mark.Sentence,
+            list.Add(new PrisonerLine(cid, cold.Name, faction, CageableHostile(cid, cold, state, town.Owner), mark.Sentence,
                 mark.ByPlayer));
         }
         return list;

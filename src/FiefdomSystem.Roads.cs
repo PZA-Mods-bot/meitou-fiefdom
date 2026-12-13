@@ -123,7 +123,7 @@ public sealed partial class FiefdomSystem
         // Every road squad with anyone in it, its caravan on the road, at home or deleted.
         _roadSquads.Clear();
         foreach (var squad in world.Squads.All)
-            if (!squad.Dead && squad.Members.Count > 0 && squad.Faction == world.Player.Faction
+            if (!squad.Dead && squad.Members.Count > 0 && IsHumanFaction(world, squad.Faction)
                 && squad.ModTags.TryGetValue(ModId, out string? tag) && ParseRoadTag(tag) is not null)
                 _roadSquads.Add(squad);
         foreach (var road in _roadSquads)
@@ -150,7 +150,8 @@ public sealed partial class FiefdomSystem
     Squad? MakeRoadSquad(World world, PlayerTown town, TownGroup c, Vector3 at)
     {
         if (_ai is null || _player is null) return null;
-        var squad = SquadManagement.NewSquad(world, _data.Db, at, "Fiefdom");
+        var squad = MpBridge.NewSquad(world, town.Owner, _data.Db, at, "Fiefdom");
+        if (squad is null) return null;
         squad.Name = $"{town.Name} {c.Label}";
         squad.ModTags[ModId] = RoadTagOf(c);
         List<SimCommand> ai = [new SetSquadAutonomy(squad.Id, true, Independent: true, Owner: ModId) { Tick = world.Tick }];
@@ -275,7 +276,7 @@ public sealed partial class FiefdomSystem
     {
         string home = HomeTag + site, guards = GuardTag + site;
         foreach (var squad in world.Squads.All)
-            if (!squad.Dead && squad.Faction == world.Player.Faction && !_lent.ContainsKey(squad.Id)
+            if (!squad.Dead && IsHumanFaction(world, squad.Faction) && !_lent.ContainsKey(squad.Id)
                 && squad.ModTags.TryGetValue(ModId, out string? t) && (t == home || t == guards)) return squad;
         return null;
     }

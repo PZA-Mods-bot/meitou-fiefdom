@@ -89,6 +89,18 @@ public sealed class TownState
     public SortedDictionary<string, List<string>> JobUniforms { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Whether regular faction Members (not just the faction Owner and Leaders) may manage this town in multiplayer (default false; saved in
+    /// format 35).
+    /// </summary>
+    public bool AllowMembersManage { get; set; }
+
+    /// <summary>
+    /// Whether town guards and jailors automatically haul downed hostiles into free cages in town (default true; saved in format 35). Switching
+    /// this off leaves corpse disposal intact while keeping cages free for the player or other prisoner mods.
+    /// </summary>
+    public bool AutoCageHostiles { get; set; } = true;
+
+    /// <summary>
     /// The game hour the next group is due (NaN: not worked out yet).
     /// </summary>
     public double NextArrival { get; set; } = double.NaN;
@@ -231,6 +243,8 @@ public sealed class TownState
             w.Write(at);
         }
         w.Write(NextCaravan);
+        w.Write(AllowMembersManage);
+        w.Write(AutoCageHostiles);
     }
 
     /// <summary>
@@ -286,6 +300,11 @@ public sealed class TownState
             for (int n = r.ReadInt32(); n > 0; n--) town.SeenFactions[r.ReadString()] = r.ReadDouble();
         }
         if (version >= 34) town.NextCaravan = r.ReadDouble();
+        if (version >= 35)
+        {
+            town.AllowMembersManage = r.ReadBoolean();
+            town.AutoCageHostiles = r.ReadBoolean();
+        }
         return town;
     }
 
@@ -323,6 +342,8 @@ public sealed class TownState
         foreach (string faction in AttackFactions) h.Add(Meitou.Simulation.Rng.StableHash(faction) + 3);
         h.Add(SeenFactions.Count);
         h.Add(EnslavePrisoners ? 1 : 0);
+        h.Add(AllowMembersManage ? 1 : 0);
+        h.Add(AutoCageHostiles ? 1 : 0);
         h.Add(Meitou.Simulation.Rng.StableHash(TraderDestination));
         h.Add((int)TraderGoods);
     }

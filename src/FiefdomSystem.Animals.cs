@@ -180,12 +180,13 @@ public sealed partial class FiefdomSystem
     {
         string tag = AnimalTag + state.Key;
         foreach (var sq in world.Squads.All)
-            if (!sq.Dead && sq.Faction == world.Player.Faction && sq.ModTags.GetValueOrDefault(ModId) == tag)
+            if (!sq.Dead && sq.Faction == town.Owner && sq.ModTags.GetValueOrDefault(ModId) == tag)
                 return sq;
         if (_ai is null || _player is null) return null;
 
         var center = Centre(town);
-        var created = SquadManagement.NewSquad(world, _data.Db, new Vector3(center.X, 0f, center.Y), "Fiefdom");
+        var created = MpBridge.NewSquad(world, town.Owner, _data.Db, new Vector3(center.X, 0f, center.Y), "Fiefdom");
+        if (created is null) return null;
         created.Name = $"{town.Name} animals";
         created.ModTags[ModId] = tag;
         _ai.Inputs(world, [new SetSquadAutonomy(created.Id, true, Independent: true, Owner: ModId) { Tick = world.Tick }]);
@@ -212,7 +213,7 @@ public sealed partial class FiefdomSystem
                 return true;
 
             case ReclaimAnimal reclaim:
-                ApplyReclaimAnimal(world, reclaim.Animal);
+                ApplyReclaimAnimal(world, reclaim.Animal, reclaim);
                 return true;
 
             case EvictAnimal evict:
@@ -280,12 +281,12 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>Settles one of the player's own animals standing in <paramref name="town"/> into the town's animal squad.</summary>
-    void SettleAnimal(World world, PlayerTown town, TownState state, CharacterId character)
+    void SettleAnimal(World world, PlayerTown town, TownState state, CharacterId character, SimCommand? source = null)
     {
         var table = world.Characters;
         if (_player is null || !table.TryResolveNext(character, out int slot) || !table.Next[slot].Alive) return;
         if (table.Cold(slot) is not { IsPlayer: true, DiedTick: < 0, IsImprisoned: false } cold || !SquadRegistry.IsAnimal(cold)) return;
-        if (world.Squads.Find(cold.SquadId) is not { Independent: false, Dead: false } fromSquad || fromSquad.Faction != world.Player.Faction) return;
+        if (world.Squads.Find(cold.SquadId) is not { Independent: false, Dead: false } fromSquad || fromSquad.Faction != town.Owner) return;
 
         ulong id = world.LastingIds.GetOrGive(character).Value;
         if (_animals.ContainsKey(id)) return;
@@ -297,21 +298,21 @@ public sealed partial class FiefdomSystem
         for (int i = 0; i < table.Next.Length; i++)
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0 } other) continue;
-            if (world.Squads.Find(other.SquadId) is { Independent: false, Dead: false } s && s.Faction == world.Player.Faction) controllable++;
+            if (world.Squads.Find(other.SquadId) is { Independent: false, Dead: false } s && s.Faction == town.Owner) controllable++;
         }
         if (controllable <= 1)
         {
-            world.Post("You cannot settle your last controllable squad member.");
+            PostFactionMessage(world, town.Owner, "You cannot settle your last controllable squad member.");
             return;
         }
         if (state.AnimalCap <= 0)
         {
-            world.Post($"{town.Name}'s Animal cap is 0: raise it on the Settlers tab to settle animals.");
+            PostFactionMessage(world, town.Owner, $"{town.Name}'s Animal cap is 0: raise it on the Settlers tab to settle animals.");
             return;
         }
         if (AnimalsOf(state.Key) >= state.AnimalCap)
         {
-            world.Post($"{town.Name} is at its animal cap ({state.AnimalCap}).");
+            PostFactionMessage(world, town.Owner, $"{town.Name} is at its animal cap ({state.AnimalCap}).");
             return;
         }
 
@@ -321,21 +322,22 @@ public sealed partial class FiefdomSystem
                 _production.Inputs(world, [new RemoveJob(character, i) { Tick = world.Tick }]);
         TaskStart.End(world, slot, TaskEnd.Stopped);
         cold.Orders |= CharacterOrders.Jobs;
-        world.Player.Selection.Remove(character);
+        MpBridge.RemoveFromSelections(world, town.Owner, character);
 
         if (!MoveTo(world, character, squad))
         {
-            world.Post($"{cold.Name} could not move into {town.Name}'s animals.");
+            PostFactionMessage(world, town.Owner, $"{cold.Name} could not move into {town.Name}'s animals.");
             return;
         }
 
         _animals[id] = new TownAnimal { Town = state.Key, Name = cold.Name, Role = AnimalRole.Free, FromPlayer = true };
-        state.Tell(world.GameHours, $"{cold.Name} settled in {town.Name}");
+        string actor = source is not null ? ActorPrefix(world, source) : "";
+        state.Tell(world.GameHours, $"{actor}{cold.Name} settled in {town.Name}");
         Log($"{town.Name}: animal {cold.Name} settled from player squad (robot={IsRoboticAnimal(cold)}, backpack={HasBackpack(cold)})");
         _dirty = true;
     }
 
-    void ApplyReclaimAnimal(World world, CharacterId animal)
+    void ApplyReclaimAnimal(World world, CharacterId animal, SimCommand? source = null)
     {
         var table = world.Characters;
         if (_player is null || !table.TryResolveNext(animal, out int slot) || !table.Next[slot].Alive) return;
@@ -343,18 +345,24 @@ public sealed partial class FiefdomSystem
         ulong id = cold.LastingId.Value;
         if (!_animals.TryGetValue(id, out var rec) || !rec.FromPlayer) return;
 
+        int ownerIndex = TownOwnerIndex(world, rec.Town);
+        if (!IsHumanFaction(world, ownerIndex)) return;
+        var seat = SeatOf(world, source);
+
         var limits = Meitou.Data.Gameplay.GameConstants.FromDatabase(_data.Db);
-        if (SquadManagement.CappedHeads(world) >= limits.MaxFactionSize)
+        if (MpBridge.CappedHeads(world, ownerIndex) >= limits.MaxFactionSize)
         {
-            world.Post("Your faction is at its maximum size.");
+            PostFactionMessage(world, ownerIndex, "Your faction is at its maximum size.");
             return;
         }
         int maxSquad = limits.MaxSquadSize;
-        var active = world.Squads.Find(world.Player.Squad);
-        var target = active is { Independent: false, Dead: false } && active.Faction == world.Player.Faction && active.Members.Count < maxSquad
+        bool MayUseSquad(Squad s) => !s.Dead && !s.Independent && s.Faction == ownerIndex && s.Members.Count < maxSquad
+            && seat.MayControl(s.Id);
+        var active = world.Squads.Find(seat.Squad);
+        var target = active is not null && MayUseSquad(active)
             ? active
-            : SquadManagement.LedSquads(world).FirstOrDefault(s => s.Members.Count < maxSquad);
-        if (target is null) { world.Post("All of your squads are full."); return; }
+            : MpBridge.LedSquads(world, ownerIndex).FirstOrDefault(MayUseSquad);
+        if (target is null) { PostFactionMessage(world, ownerIndex, "All of your controllable squads are full."); return; }
 
         ClearAnimalJobs(world, slot, cold);
         if (!MoveTo(world, animal, target)) return;
@@ -362,7 +370,8 @@ public sealed partial class FiefdomSystem
         _animals.Remove(id);
         _packManifests.Remove(id);
         _animalTrainedTick.Remove(id);
-        TownOf(rec.Town).Tell(world.GameHours, $"{cold.Name} rejoined your squad");
+        string actor = source is not null ? ActorPrefix(world, source) : "";
+        TownOf(rec.Town).Tell(world.GameHours, $"{actor}{cold.Name} rejoined {target.Name}");
         Log($"{rec.Town}: animal {cold.Name} reclaimed into player squad {target.Name}");
         _dirty = true;
     }
@@ -447,7 +456,7 @@ public sealed partial class FiefdomSystem
     void ApplySpawnTestAnimal(World world, SpawnTestAnimal cmd)
     {
         if (world.Buildings.FindTown(cmd.Town) is not { } town || !IsFiefdom(world, town)) return;
-        var playerSquad = world.Squads.All.FirstOrDefault(s => !s.Dead && !s.Independent && s.Faction == world.Player.Faction);
+        var playerSquad = world.Squads.All.FirstOrDefault(s => !s.Dead && !s.Independent && s.Faction == town.Owner);
         if (playerSquad is null) return;
         var table = world.Characters;
         CharacterId picked = CharacterId.None;

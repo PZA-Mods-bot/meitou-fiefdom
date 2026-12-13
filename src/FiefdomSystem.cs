@@ -40,7 +40,7 @@ public sealed record SetMark(string Site, StorageMark Mark) : SimCommand;
 /// their way, and the residents (keyed by lasting id), all in the mod's own save data. It takes the interface's commands in its serial input
 /// step, checks each against the world, runs the settlers in its slow step, and publishes <see cref="View"/> for the interface.
 /// </summary>
-public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, IModSaveData, IWorldReady, IStateHashed, ICharacterDeathObserver
+public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, IModSaveData, IWorldReady, IStateHashed, ICharacterDeathObserver, ISnapshotSource, Meitou.Simulation.Carrying.IInventoryAccessFilter
 {
     #region State
 
@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// The save data's format number. Each format adds to the one before and older ones still load; FEATURES.md "How it is built" lists what
     /// each adds.
     /// </summary>
-    const int SaveVersion = 34;
+    const int SaveVersion = 35;
 
     /// <summary>
     /// How often, in ticks, the view is rebuilt when nothing the system knows of has changed.
@@ -198,12 +198,20 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
         _hookWorld = world;
+        s_byWorld.AddOrUpdate(world, this);
         foreach (var command in commands)
         {
+            if (MpBridge.CommandSeat(command) > 0 && !AllowCommand(world, command)) continue;
             switch (command)
             {
                 case SetTown t:
                     Apply(world, t);
+                    break;
+                case SetAllowMembersManage am:
+                    ApplySetAllowMembersManage(world, am);
+                    break;
+                case SetAutoCageHostiles ac:
+                    ApplySetAutoCageHostiles(world, ac);
                     break;
                 case SetRule p:
                     Apply(world, p);
@@ -238,8 +246,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
                 case HireResident hr:
                     ApplyHireResident(world, hr);
                     break;
-                case CloseHireTalk:
-                    ApplyCloseHireTalk(world);
+                case CloseHireTalk cht:
+                    ApplyCloseHireTalk(world, cht);
                     break;
                 default:
                     if (!ApplyCrimeCommand(world, command) && !ApplyBedCommand(world, command) && !ApplyActionCommand(world, command))
@@ -274,13 +282,14 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// </summary>
     void Apply(World world, SetTown command)
     {
-        if (world.Buildings.FindTown(command.Town) is not { } town || town.Owner != world.Player.Faction) return;
+        if (world.Buildings.FindTown(command.Town) is not { } town || !IsHumanFaction(world, town.Owner)) return;
+        if (MpBridge.CommandSeat(command) > 0 && SeatOf(world, command).FactionIndex != town.Owner) return;
 
         string key = KeyOf(town) ?? NewKey();
         bool was = IsFiefdom(world, town);
         town.ModTags[ModId] = (command.On ? OnPrefix : OffPrefix) + key;
         if (!command.On && was) ReturnLentForTown(world, key, "town turned off");
-        if (command.On != was) TownOf(key).Tell(world.GameHours, command.On ? "became a Fiefdom town" : "stopped being a Fiefdom town");
+        if (command.On != was) TownOf(key).Tell(world.GameHours, $"{ActorPrefix(world, command)}{(command.On ? "became a Fiefdom town" : "stopped being a Fiefdom town")}");
         _dirty = true;
     }
 
@@ -315,9 +324,9 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// </summary>
     static BuildSite? OwnedInTown(World world, string id)
     {
-        if (world.Buildings.Find(id) is not { } site || site.Owner != world.Player.Faction) return null;
-
-        return IsFiefdom(world, TownOf(world, site)) ? site : null;
+        if (world.Buildings.Find(id) is not { } site) return null;
+        if (world.Buildings.FindTown(TownOf(world, site)) is not { } town || !IsFiefdom(world, town)) return null;
+        return site.Owner == town.Owner ? site : null;
     }
 
     /// <summary>
@@ -339,7 +348,12 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// Whether the outpost is the player's and a Fiefdom town.
     /// </summary>
     static bool IsFiefdom(World world, PlayerTown town) =>
-        town.Owner == world.Player.Faction && town.ModTags.TryGetValue(ModId, out string? tag) && tag.StartsWith(OnPrefix, StringComparison.Ordinal);
+        IsHumanFaction(world, town.Owner) && town.ModTags.TryGetValue(ModId, out string? tag) && tag.StartsWith(OnPrefix, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Publishes <see cref="View"/> into <see cref="WorldSnapshot.Extras"/> so a multiplayer server replicates it to replica clients.
+    /// </summary>
+    public object? Publish(World world) => View;
 
     /// <summary>
     /// The town's key from its tag (on or off), or null when it has none.
@@ -498,6 +512,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _hookWorld = world;
         _brokenDecisions.Clear();
         _brokenCrime.Clear();
+        _brokenCageFilters.Clear();
         _testingThieves.Clear();
         FiefdomApi.UnregisterCrime(TestingCrimeId);
         _reportedRoles.Clear();
@@ -526,7 +541,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _caravanReturnWalk.Clear();
         _bedHealing.Clear();
         _bedHealingReloadPending = true;
-        _hireTalkId = 0;
+        _hireTalkBySeat.Clear();
         _caravanLook = 0;
         _reattach = true;
         ReattachLent(world);
@@ -792,7 +807,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _lastFight.Clear();
         _slaves.Clear();
         _slaveUnwatchedSince.Clear();
-        _townSlaveIds = [];
+        _townSlaveOwners = [];
         MapHiddenCharacters = [];
         _animals.Clear();
         _handlers.Clear();
@@ -826,7 +841,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _directTakingsToday.Clear();
         _traderProfitToday.Clear();
         _yesterdayTakings.Clear();
-        _hireTalkId = 0;
+        _hireTalkBySeat.Clear();
         _loadedLent = null;
         _nextLentKey = 1;
         _adoptJobs = false;

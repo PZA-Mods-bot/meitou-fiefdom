@@ -1,0 +1,414 @@
+using Meitou.Simulation;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Factions;
+
+namespace Fiefdom;
+
+/// <summary>
+/// Switches whether regular faction Members (in addition to the faction Owner and Leaders) may manage a Fiefdom town in multiplayer. Only the
+/// faction Owner or a Leader may change this policy.
+/// </summary>
+public sealed record SetAllowMembersManage(int Town, bool Allow) : SettlerCommand;
+
+/// <summary>
+/// Switches whether guards and jailors automatically haul downed hostiles into free cages in a Fiefdom town.
+/// </summary>
+public sealed record SetAutoCageHostiles(int Town, bool On) : SettlerCommand;
+
+/// <summary>
+/// Snapshot of the local client's multiplayer standing, refreshed each frame from <see cref="WorldSnapshot"/> via <see cref="MpBridge"/> on both
+/// host and replica clients (always <see cref="SinglePlayer"/> on non-multiplayer builds).
+/// </summary>
+/// <param name="Role">0 = Member, 1 = Leader, 2 = Owner.</param>
+public readonly record struct ViewerStanding(int SeatId, int Faction, byte Mode, byte Role, int PresentPlayers)
+{
+    public static readonly ViewerStanding SinglePlayer = new(0, -1, 0, 2, 1);
+
+    /// <summary>Whether the session has more than one seat (multiplayer).</summary>
+    public bool IsMultiplayer => SeatId > 0 || PresentPlayers > 1;
+
+    /// <summary>Whether this viewer leads their faction (Owner or Leader, or local single-player seat 0).</summary>
+    public bool LeadsFaction => SeatId == 0 || Role != 0;
+
+    /// <summary>Whether this viewer may manage a town owned by their faction.</summary>
+    public bool CanManage(TownView town) => LeadsFaction || town.AllowMembersManage;
+
+    /// <summary>Whether this viewer owns or belongs to the faction that owns <paramref name="ownerFaction"/>.</summary>
+    public bool OwnsFaction(int ownerFaction) => Faction < 0 || ownerFaction == Faction;
+}
+
+public sealed partial class FiefdomSystem
+{
+    #region Multiplayer faction helpers and permissions
+
+    /// <summary>
+    /// The local interface's current viewer standing, updated each frame from <see cref="WorldSnapshot"/>.
+    /// </summary>
+    public static ViewerStanding LocalViewer { get; set; } = ViewerStanding.SinglePlayer;
+
+    /// <summary>
+    /// Updates <see cref="LocalViewer"/> from the current <see cref="WorldSnapshot"/> (called on the UI thread every frame).
+    /// </summary>
+    internal static void SyncLocalViewer(WorldSnapshot snapshot) => LocalViewer = MpBridge.ReadViewer(snapshot);
+
+    /// <summary>
+    /// Whether <paramref name="factionIndex"/> belongs to any living human faction in <paramref name="world"/>.
+    /// </summary>
+    internal static bool IsHumanFaction(World world, int factionIndex) => MpBridge.IsHumanFaction(world, factionIndex);
+
+    /// <summary>
+    /// Posts a HUD notification message to the players of <paramref name="factionIndex"/> only (never broadcasting across rival clans).
+    /// </summary>
+    internal static void PostFactionMessage(World world, int factionIndex, string message) =>
+        MpBridge.PostMessage(world, factionIndex, message);
+
+    /// <summary>
+    /// The owning faction index of the town identified by <paramref name="townKey"/>, or <see cref="PlayerState.Faction"/> as a safe fallback when
+    /// the town is not currently loaded.
+    /// </summary>
+    internal static int TownOwnerIndex(World world, string townKey)
+    {
+        foreach (var town in world.Buildings.Towns)
+            if (KeyOf(town) == townKey) return town.Owner;
+        return world.Player.Faction;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="delta"/> cats to the owning faction's purse for <paramref name="townKey"/>.
+    /// </summary>
+    internal static void AddTownMoney(World world, string townKey, long delta) =>
+        MpBridge.AddMoney(world, TownOwnerIndex(world, townKey), delta);
+
+    /// <summary>
+    /// Adds <paramref name="delta"/> cats to <paramref name="town"/>'s owning faction purse.
+    /// </summary>
+    internal static void AddTownMoney(World world, PlayerTown town, long delta) =>
+        MpBridge.AddMoney(world, town.Owner, delta);
+
+    /// <summary>
+    /// Spends <paramref name="amount"/> cats from <paramref name="townKey"/>'s owning faction purse when it can afford it; returns true if paid.
+    /// </summary>
+    internal static bool TrySpendTownMoney(World world, string townKey, long amount) =>
+        MpBridge.TrySpendMoney(world, TownOwnerIndex(world, townKey), amount);
+
+    /// <summary>
+    /// Current cats in <paramref name="townKey"/>'s owning faction purse.
+    /// </summary>
+    internal static long TownMoney(World world, string townKey) =>
+        MpBridge.GetMoney(world, TownOwnerIndex(world, townKey));
+
+    /// <summary>
+    /// The seat info for <paramref name="command"/>, falling back to seat 0 when unknown.
+    /// </summary>
+    internal static MpBridge.SeatInfo SeatOf(World world, SimCommand? command) =>
+        MpBridge.SeatOfOrHost(world, command);
+
+    /// <summary>
+    /// A short prefix naming the acting player in multiplayer (<c>"Alice: "</c>), or empty in single-player, for Town News accountability.
+    /// </summary>
+    internal static string ActorPrefix(World world, SimCommand command)
+    {
+        if (MpBridge.SeatCount(world) <= 1) return "";
+        var seat = MpBridge.TrySeatOf(world, command);
+        return seat is null || seat.Value.Id == 0 ? "" : $"{seat.Value.Name}: ";
+    }
+
+    /// <summary>
+    /// Whether <paramref name="command"/>'s sending seat belongs to <paramref name="ownerFaction"/> and has permission to manage a town (Owner or
+    /// Leader, or Member when <paramref name="allowMembers"/> is true). Seat 0 (local single-player / server-internal) is always allowed for its own
+    /// faction.
+    /// </summary>
+    internal static bool SeatCanManage(World world, SimCommand command, int ownerFaction, bool allowMembers)
+    {
+        if (MpBridge.TrySeatOf(world, command) is not { } seat) return false;
+        if (!seat.FactionExists || seat.FactionIndex != ownerFaction) return false;
+        if (seat.Id == 0) return true;
+        return seat.Leads || allowMembers;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="command"/>'s sending seat may control <paramref name="character"/>'s squad (checked for player-controlled characters
+    /// so a teammate cannot settle, appoint, or move someone from a squad they do not control).
+    /// </summary>
+    internal static bool SeatMayControlCharacter(World world, SimCommand command, CharacterId character)
+    {
+        if (MpBridge.TrySeatOf(world, command) is not { } seat) return false;
+        if (!world.Characters.TryResolveNext(character, out int slot) || world.Characters.Cold(slot) is not { } cold) return false;
+        if (cold.Faction != seat.FactionIndex) return false;
+        if (seat.Id == 0) return true;
+        if (world.Squads.Find(cold.SquadId) is { Independent: true }) return true;
+        return seat.MayControl(cold.SquadId);
+    }
+
+    /// <summary>
+    /// Static entry point for <c>ModContext.RegisterCommand</c>'s admission predicate: routes to the world's <see cref="FiefdomSystem"/> instance.
+    /// </summary>
+    internal static bool AllowForWorld(World world, SimCommand command) =>
+        s_byWorld.TryGetValue(world, out var sys) && sys.AllowCommand(world, command);
+
+    /// <summary>
+    /// Whether <paramref name="command"/>'s sending seat is allowed to execute <paramref name="command"/> against <paramref name="world"/>. Used as
+    /// both the network <c>RegisterCommand</c> admission check and the server-side guard in <see cref="ApplyCommands"/>.
+    /// </summary>
+    internal bool AllowCommand(World world, SimCommand command)
+    {
+        if (MpBridge.TrySeatOf(world, command) is not { FactionExists: true } seat) return false;
+        if (seat.Id == 0) return true;
+
+        bool leads = seat.Leads;
+
+        // Role-restricted leadership policy: only Owner or Leader may change member management permissions or turn a town on/off.
+        switch (command)
+        {
+            case SetAllowMembersManage am:
+                return TownOwnedBySeat(world, am.Town, seat) && leads;
+
+            case SetTown st:
+                return TownOwnedBySeat(world, st.Town, seat) && leads;
+
+            case SetRule sr:
+                return SiteManageableBySeat(world, sr.Site, seat);
+            case SetMark sm:
+                return SiteManageableBySeat(world, sm.Site, seat);
+            case SetLiving sl:
+                return SiteManageableBySeat(world, sl.Site, seat);
+            case SetDuty sd:
+                return SiteManageableBySeat(world, sd.Site, seat);
+            case SetSells ss:
+                return SiteManageableBySeat(world, ss.Site, seat);
+            case SetBuySurplus sb:
+                return SiteManageableBySeat(world, sb.Site, seat);
+            case SetCosmeticPost scp:
+                return SiteManageableBySeat(world, scp.Site, seat);
+            case SetBedForbidden sbf:
+                return SiteManageableBySeat(world, sbf.Site, seat);
+            case ToggleBedOwner tbo:
+                return SiteManageableBySeat(world, tbo.Site, seat);
+            case ClearBedOwners cbo:
+                return SiteManageableBySeat(world, cbo.Site, seat);
+
+            // Per-character town commands: check the resident's / animal's / slave's town.
+            case EvictResident er:
+                return ResidentManageableBySeat(world, er.Character, seat);
+            case ReclaimResident rr:
+                return ResidentManageableBySeat(world, rr.Character, seat);
+            case ReleaseGuard rg:
+                return ResidentManageableBySeat(world, rg.Character, seat);
+            case ClearPost cp:
+                return ResidentManageableBySeat(world, cp.Character, seat);
+            case SetShift sh:
+                return ResidentManageableBySeat(world, sh.Character, seat);
+            case ReclaimAnimal ra:
+                return AnimalManageableBySeat(world, ra.Animal, seat);
+            case EvictAnimal ea:
+                return AnimalManageableBySeat(world, ea.Animal, seat);
+
+            // Character-targeting commands that also take a player-controlled character: verify squad control too.
+            case SettleMember smem:
+                return TownManageableBySeat(world, smem.Town, seat) && SeatMayControlCharacter(world, command, smem.Character);
+            case AppointSteward ast:
+                return TownManageableBySeat(world, ast.Town, seat) && (ast.Character.IsNone || SeatMayControlCharacter(world, command, ast.Character));
+            case AppointCaptain acap:
+                return TownManageableBySeat(world, acap.Town, seat) && (acap.Character.IsNone || SeatMayControlCharacter(world, command, acap.Character));
+            case SetUniform su:
+                return TownManageableBySeat(world, su.Town, seat) && (su.From.IsNone || SeatMayControlCharacter(world, command, su.From));
+            case SetJobUniform sju:
+                return TownManageableBySeat(world, sju.Town, seat) && (sju.Clear || sju.From.IsNone || SeatMayControlCharacter(world, command, sju.From));
+
+            // Hiring: talking is open to any faction member (to inspect); actually spending faction money to hire requires management permission.
+            case StartHireTalk ht:
+                return ResidentFactionMatchesSeat(world, ht.Resident, seat);
+            case CloseHireTalk:
+                return true;
+            case HireResident hr:
+                return ResidentManageableBySeat(world, hr.Resident, seat);
+
+            // Settler arrival groups (keyed by serial).
+            case AnswerGroup ag:
+                return _groups.TryGetValue(ag.Serial, out var grp) && TownKeyManageableBySeat(world, grp.Town, seat);
+
+            // Job titles: shared across the faction's towns (leader or any town allowing members).
+            case SetJobTitle:
+                return leads || AnyOwnedTownAllowsMembers(world, seat.FactionIndex);
+
+            // Custom job commands keyed by job id.
+            case CreateCustomJob ccj:
+                return TownManageableBySeat(world, ccj.Town, seat);
+            case RenameCustomJob rcj:
+                return CustomJobManageableBySeat(world, rcj.JobId, seat);
+            case SetCustomJobCapacity scjc:
+                return CustomJobManageableBySeat(world, scjc.JobId, seat);
+            case SetCustomJobGuardClass scjg:
+                return CustomJobManageableBySeat(world, scjg.JobId, seat);
+            case SetCustomJobStewardFills scjs:
+                return CustomJobManageableBySeat(world, scjs.JobId, seat);
+            case AddCustomJobDuty acjd:
+                return CustomJobManageableBySeat(world, acjd.JobId, seat);
+            case RemoveCustomJobDuty rcjd:
+                return CustomJobManageableBySeat(world, rcjd.JobId, seat);
+            case MoveCustomJobDuty mcjd:
+                return CustomJobManageableBySeat(world, mcjd.JobId, seat);
+            case DeleteCustomJob dcj:
+                return CustomJobManageableBySeat(world, dcj.JobId, seat);
+            case AddCustomJobWorker acjw:
+                return TownManageableBySeat(world, acjw.Town, seat);
+            case RemoveCustomJobWorker rcjw:
+                return TownManageableBySeat(world, rcjw.Town, seat);
+
+            // Town-numbered commands.
+            case SetOpen c: return TownManageableBySeat(world, c.Town, seat);
+            case SetCap c: return TownManageableBySeat(world, c.Town, seat);
+            case SetPace c: return TownManageableBySeat(world, c.Town, seat);
+            case SetAllowHarmed c: return TownManageableBySeat(world, c.Town, seat);
+            case SetRaceBlocked c: return TownManageableBySeat(world, c.Town, seat);
+            case SetAttackOnSight c: return TownManageableBySeat(world, c.Town, seat);
+            case SetFactionAttack c: return TownManageableBySeat(world, c.Town, seat);
+            case SetEnslavePolicy c: return TownManageableBySeat(world, c.Town, seat);
+            case SetAutoCageHostiles c: return TownManageableBySeat(world, c.Town, seat);
+            case FreeTownSlave c: return TownManageableBySeat(world, c.Town, seat);
+            case SetSentence c: return TownManageableBySeat(world, c.Town, seat);
+            case SetLawPolicy c: return TownManageableBySeat(world, c.Town, seat);
+            case ResolveCrime c: return TownManageableBySeat(world, c.Town, seat);
+            case SetTraderDestination c: return TownManageableBySeat(world, c.Town, seat);
+            case SetTraderGoods c: return TownManageableBySeat(world, c.Town, seat);
+            case SetAnimalCap c: return TownManageableBySeat(world, c.Town, seat);
+            case SetAnimalRole c: return TownManageableBySeat(world, c.Town, seat);
+            case SetGuardCaravan c: return TownManageableBySeat(world, c.Town, seat);
+            case ArrangeCaravans c: return TownManageableBySeat(world, c.Town, seat);
+            case SetCaravanApproved c: return TownManageableBySeat(world, c.Town, seat);
+            case SetAnimalCaravan c: return TownManageableBySeat(world, c.Town, seat);
+            case SetPatrolRoad c: return TownManageableBySeat(world, c.Town, seat);
+            case SetRoadGuardPatrol c: return TownManageableBySeat(world, c.Town, seat);
+            case ArrangePatrols c: return TownManageableBySeat(world, c.Town, seat);
+            case SetPatrolsDefend c: return TownManageableBySeat(world, c.Town, seat);
+            case AddWorker c: return TownManageableBySeat(world, c.Town, seat);
+            case RemoveWorker c: return TownManageableBySeat(world, c.Town, seat);
+            case SetLineHours c: return TownManageableBySeat(world, c.Town, seat);
+            case PutIdleToWork c: return TownManageableBySeat(world, c.Town, seat);
+            case AssignPost c: return TownManageableBySeat(world, c.Town, seat);
+
+            // Debug / testing / external mod API commands: never allowed from a regular remote player seat.
+            default:
+                return false;
+        }
+    }
+
+    static bool TownOwnedBySeat(World world, int townNumber, MpBridge.SeatInfo seat) =>
+        world.Buildings.FindTown(townNumber) is { } town && town.Owner == seat.FactionIndex;
+
+    bool TownManageableBySeat(World world, int townNumber, MpBridge.SeatInfo seat)
+    {
+        if (world.Buildings.FindTown(townNumber) is not { } town || !IsFiefdom(world, town)) return false;
+        if (town.Owner != seat.FactionIndex) return false;
+        if (seat.Leads) return true;
+        return KeyOf(town) is { } key && _towns.TryGetValue(key, out var state) && state.AllowMembersManage;
+    }
+
+    bool TownKeyManageableBySeat(World world, string townKey, MpBridge.SeatInfo seat)
+    {
+        foreach (var town in world.Buildings.Towns)
+            if (KeyOf(town) == townKey) return TownManageableBySeat(world, town.Number, seat);
+        return false;
+    }
+
+    bool SiteManageableBySeat(World world, string siteId, MpBridge.SeatInfo seat)
+    {
+        if (world.Buildings.Find(siteId) is not { } site || site.Owner != seat.FactionIndex) return false;
+        return TownManageableBySeat(world, TownOf(world, site), seat);
+    }
+
+    bool ResidentFactionMatchesSeat(World world, CharacterId character, MpBridge.SeatInfo seat)
+    {
+        if (!world.Characters.TryResolveNext(character, out int slot) || world.Characters.Cold(slot) is not { LastingId.IsNone: false } cold) return false;
+        return _residents.TryGetValue(cold.LastingId.Value, out var res) && TownOwnerIndex(world, res.Town) == seat.FactionIndex;
+    }
+
+    bool ResidentManageableBySeat(World world, CharacterId character, MpBridge.SeatInfo seat)
+    {
+        if (!world.Characters.TryResolveNext(character, out int slot) || world.Characters.Cold(slot) is not { LastingId.IsNone: false } cold) return false;
+        return _residents.TryGetValue(cold.LastingId.Value, out var res) && TownKeyManageableBySeat(world, res.Town, seat);
+    }
+
+    bool AnimalManageableBySeat(World world, CharacterId animal, MpBridge.SeatInfo seat)
+    {
+        if (!world.Characters.TryResolveNext(animal, out int slot) || world.Characters.Cold(slot) is not { LastingId.IsNone: false } cold) return false;
+        return _animals.TryGetValue(cold.LastingId.Value, out var a) && TownKeyManageableBySeat(world, a.Town, seat);
+    }
+
+    bool CustomJobManageableBySeat(World world, string jobId, MpBridge.SeatInfo seat) =>
+        _customJobs.TryGetValue(jobId, out var job) && TownKeyManageableBySeat(world, job.Town, seat);
+
+    bool AnyOwnedTownAllowsMembers(World world, int factionIndex)
+    {
+        foreach (var town in world.Buildings.Towns)
+            if (town.Owner == factionIndex && IsFiefdom(world, town) && KeyOf(town) is { } key
+                && _towns.TryGetValue(key, out var state) && state.AllowMembersManage)
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Applies <see cref="SetAllowMembersManage"/> to a Fiefdom town.
+    /// </summary>
+    void ApplySetAllowMembersManage(World world, SetAllowMembersManage command)
+    {
+        if (world.Buildings.FindTown(command.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        var state = TownOf(key);
+        if (state.AllowMembersManage == command.Allow) return;
+        state.AllowMembersManage = command.Allow;
+        state.Tell(world.GameHours, $"{ActorPrefix(world, command)}member town management {(command.Allow ? "allowed" : "restricted to leaders")}");
+        _dirty = true;
+    }
+
+    /// <summary>
+    /// Applies <see cref="SetAutoCageHostiles"/> to a Fiefdom town.
+    /// </summary>
+    void ApplySetAutoCageHostiles(World world, SetAutoCageHostiles command)
+    {
+        if (world.Buildings.FindTown(command.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        var state = TownOf(key);
+        if (state.AutoCageHostiles == command.On) return;
+        state.AutoCageHostiles = command.On;
+        state.Tell(world.GameHours, $"{ActorPrefix(world, command)}auto-caging hostiles {(command.On ? "enabled" : "disabled")}");
+        _dirty = true;
+    }
+
+    /// <summary>
+    /// Cage filters that threw in this world (disabled for the rest of the world so a faulty companion mod never breaks Fiefdom).
+    /// </summary>
+    readonly HashSet<string> _brokenCageFilters = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether Fiefdom may use cage building <paramref name="cageSiteId"/> (picking it for a captive, or sentencing, enslaving, releasing, or
+    /// feeding its occupant). Fast no-op when no external cage filter is registered.
+    /// </summary>
+    internal bool CageAllowed(World world, string cageSiteId)
+    {
+        if (!FiefdomApi.HasCageFilters || string.IsNullOrEmpty(cageSiteId)) return true;
+        foreach (var (id, allows) in FiefdomApi.SnapshotCageFilters())
+        {
+            if (_brokenCageFilters.Contains(id)) continue;
+            try
+            {
+                if (!allows(world, cageSiteId)) return false;
+            }
+            catch (Exception e)
+            {
+                _brokenCageFilters.Add(id);
+                Log($"cage filter '{id}' threw and was disabled for this world: {e.Message}");
+            }
+        }
+        return true;
+    }
+
+    /// <summary>Whether guards and jailors may automatically haul downed hostiles into cages in <paramref name="state"/>.</summary>
+    internal static bool AutoCagingAllowed(TownState state) => state.AutoCageHostiles && !FiefdomApi.IsAutoCagingSuppressed;
+
+    /// <summary>Whether town stewards may automatically sentence caged prisoners.</summary>
+    internal static bool StewardSentencingAllowed => !FiefdomApi.IsStewardSentencingSuppressed;
+
+    /// <summary>Whether jailors may enslave and work caged prisoners in <paramref name="state"/>.</summary>
+    internal static bool SlaveryAllowed(TownState state) => state.EnslavePrisoners && !FiefdomApi.IsSlaverySuppressed;
+
+    #endregion
+}

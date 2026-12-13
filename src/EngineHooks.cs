@@ -50,25 +50,11 @@ public static class EngineHooks
     }
 
     /// <summary>
-    /// Registers the town-slave inventory access system when the running MeitouClient supplies <c>Meitou.Simulation.Carrying.IInventoryAccessFilter</c>.
+    /// Town-slave inventory access is implemented directly on <see cref="FiefdomSystem"/> (<see cref="Meitou.Simulation.Carrying.IInventoryAccessFilter"/>).
     /// </summary>
     public static void RegisterSlaveInventoryAccess(ModContext context)
     {
-        try
-        {
-            var type = GetOrBuildSlaveAccessType();
-            if (type is null)
-            {
-                context.Log("this game has no inventory access hook: town slave inventory waits for MeitouClient 0.24.4+");
-                return;
-            }
-            context.AddSystem("fiefdom.slave-inventory", _ => (ITickSystem)Activator.CreateInstance(type)!, SystemAnchor.End);
-            context.Log("town slave inventory access hook active (Inventory row, no theft)");
-        }
-        catch (Exception e)
-        {
-            context.Log($"could not bind inventory access hook: {e.Message}");
-        }
+        context.Log("town slave inventory access hook active (faction-scoped Inventory row, no theft)");
     }
 
     /// <summary>

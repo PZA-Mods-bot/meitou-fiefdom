@@ -521,4 +521,106 @@ public static partial class FiefdomApi
     {
         lock (s_gate) return [.. s_behaviorProviders];
     }
+
+    #region Cage filters and prisoner management control
+
+    static readonly List<(string Id, Func<World, string, bool> Allows)> s_cageFilters = [];
+    static volatile bool s_hasCageFilters;
+
+    readonly record struct PrisonerSuppression(string Id, bool AutoCaging, bool StewardSentencing, bool Slavery);
+    static readonly List<PrisonerSuppression> s_prisonerControls = [];
+    static volatile bool s_suppressAutoCaging;
+    static volatile bool s_suppressStewardSentencing;
+    static volatile bool s_suppressSlavery;
+
+    /// <summary>
+    /// Registers a filter deciding whether Fiefdom may use a cage building (<paramref name="allows"/> receives the world and the cage's building
+    /// site id; returning false keeps Fiefdom's guards, jailors, steward, and porters from putting anyone in that cage or sentencing, enslaving,
+    /// releasing, or feeding its occupant). Safe to call via reflection with no compile-time reference to Fiefdom.
+    /// </summary>
+    public static void RegisterCageFilter(string id, Func<World, string, bool> allows)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Filter id is required.", nameof(id));
+        ArgumentNullException.ThrowIfNull(allows);
+        lock (s_gate)
+        {
+            s_cageFilters.RemoveAll(f => string.Equals(f.Id, id, StringComparison.Ordinal));
+            s_cageFilters.Add((id, allows));
+            s_cageFilters.Sort((a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
+            s_hasCageFilters = s_cageFilters.Count > 0;
+        }
+    }
+
+    /// <summary>
+    /// Unregisters a previously registered cage filter.
+    /// </summary>
+    public static bool UnregisterCageFilter(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return false;
+        lock (s_gate)
+        {
+            int removed = s_cageFilters.RemoveAll(f => string.Equals(f.Id, id, StringComparison.Ordinal));
+            s_hasCageFilters = s_cageFilters.Count > 0;
+            return removed > 0;
+        }
+    }
+
+    /// <summary>
+    /// Registers mod-level suppression flags for Fiefdom's automatic prisoner handling: <paramref name="suppressAutoCaging"/> stops guards and
+    /// jailors from hauling downed hostiles into cages; <paramref name="suppressStewardSentencing"/> stops stewards from sentencing caged
+    /// prisoners; <paramref name="suppressSlavery"/> stops jailors from enslaving or releasing town slaves. Re-registering the same
+    /// <paramref name="id"/> replaces its flags. Safe to call via reflection.
+    /// </summary>
+    public static void RegisterPrisonerControl(string id, bool suppressAutoCaging = false, bool suppressStewardSentencing = false,
+        bool suppressSlavery = false)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Control id is required.", nameof(id));
+        lock (s_gate)
+        {
+            s_prisonerControls.RemoveAll(c => string.Equals(c.Id, id, StringComparison.Ordinal));
+            if (suppressAutoCaging || suppressStewardSentencing || suppressSlavery)
+                s_prisonerControls.Add(new PrisonerSuppression(id, suppressAutoCaging, suppressStewardSentencing, suppressSlavery));
+            RefreshPrisonerSuppressions();
+        }
+    }
+
+    /// <summary>
+    /// Unregisters a previously registered prisoner control entry.
+    /// </summary>
+    public static bool UnregisterPrisonerControl(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return false;
+        lock (s_gate)
+        {
+            int removed = s_prisonerControls.RemoveAll(c => string.Equals(c.Id, id, StringComparison.Ordinal));
+            RefreshPrisonerSuppressions();
+            return removed > 0;
+        }
+    }
+
+    static void RefreshPrisonerSuppressions()
+    {
+        bool auto = false, steward = false, slavery = false;
+        foreach (var c in s_prisonerControls)
+        {
+            auto |= c.AutoCaging;
+            steward |= c.StewardSentencing;
+            slavery |= c.Slavery;
+        }
+        s_suppressAutoCaging = auto;
+        s_suppressStewardSentencing = steward;
+        s_suppressSlavery = slavery;
+    }
+
+    internal static bool HasCageFilters => s_hasCageFilters;
+    internal static bool IsAutoCagingSuppressed => s_suppressAutoCaging;
+    internal static bool IsStewardSentencingSuppressed => s_suppressStewardSentencing;
+    internal static bool IsSlaverySuppressed => s_suppressSlavery;
+
+    internal static (string Id, Func<World, string, bool> Allows)[] SnapshotCageFilters()
+    {
+        lock (s_gate) return [.. s_cageFilters];
+    }
+
+    #endregion
 }

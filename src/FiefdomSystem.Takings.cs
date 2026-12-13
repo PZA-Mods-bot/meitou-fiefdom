@@ -125,9 +125,14 @@ public sealed partial class FiefdomSystem : ITradeObserver
             if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } squad) continue;
 
             long cats = owed / 100;
-            if (cats == 0 || world.Player.Money < cats) continue;
+            if (cats == 0) continue;
+            if (_residents.TryGetValue(id, out var resident))
+            {
+                if (!TrySpendTownMoney(world, resident.Town, cats)) continue;
+            }
+            else if (world.Player.Money >= cats) world.Player.Money -= cats;
+            else continue;
 
-            world.Player.Money -= cats;
             squad.Money += cats;
             _shareOwed[id] = owed - cats * 100;
             if (_shareOwed[id] < 100) _shareOwed.Remove(id);
