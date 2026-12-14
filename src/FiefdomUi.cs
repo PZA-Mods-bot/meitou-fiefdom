@@ -805,6 +805,9 @@ sealed class FiefdomUi : IUiExtension
             case "reclaim" when town is not null && Pick(town.People, Number(value)) is { FromPlayer: true } settled:
                 Send(new ReclaimResident(settled.Id) { Tick = 0 });
                 break;
+            case "char-title" when town is not null && Pick(town.People, Number(value)) is { } person:
+                FiefdomSystem.OpenCustomTitleEditor(person.Id);
+                break;
             case "enslave" when town is not null:
                 Send(new SetEnslavePolicy(town.Number, !town.EnslavePrisoners) { Tick = 0 });
                 break;
@@ -2581,16 +2584,27 @@ sealed class FiefdomUi : IUiExtension
                 {
                     Placement = P(new UiLength(0f, 0.34f), 24f, 8f, 1f), Style = keys.Text, Text = $"{HexBright}{Esc(p.Name)}",
                 });
+                bool hasTitleHook = FiefdomSystem.HasCustomTitleEditor;
+                float rightOffset = 8f + (p.FromPlayer ? 84f : 0f) + (hasTitleHook ? 52f : 0f);
                 row.Children.Add(new UiNode(keys.Node($"res-post-{i}"), UiNodeKind.Label)
                 {
-                    Placement = P(new UiLength(-166f, 0.66f), 24f, new UiLength(8f, 0.34f), 1f), Style = keys.Text,
+                    Placement = P(new UiLength(-(rightOffset + 74f), 0.66f), 24f, new UiLength(8f, 0.34f), 1f), Style = keys.Text,
                     Text = working ? $"{HexInk}{Esc(p.Post)}" : $"{HexDim}No post",
                 });
                 row.Children.Add(new UiNode(keys.Node($"res-state-{i}"), UiNodeKind.Label)
                 {
-                    Placement = P(68f, 24f, Right: p.FromPlayer ? 92f : 8f, Top: 1f), Style = keys.RightText,
+                    Placement = P(68f, 24f, Right: rightOffset, Top: 1f), Style = keys.RightText,
                     Text = working ? $"{HexGood}Working" : $"{HexGold}Idle",
                 });
+                if (hasTitleHook)
+                {
+                    row.Children.Add(new UiNode(keys.Node($"res-title-{i}"), UiNodeKind.Button)
+                    {
+                        Placement = P(48f, 20f, Right: p.FromPlayer ? 90f : 4f, Top: 3f), Style = keys.Small, Text = "Title",
+                        Tooltip = "Open Unintrusive Character Titles for this resident",
+                        Action = keys.Do, Argument = $"char-title:{i}",
+                    });
+                }
                 if (p.FromPlayer)
                 {
                     row.Children.Add(new UiNode(keys.Node($"res-reclaim-{i}"), UiNodeKind.Button)

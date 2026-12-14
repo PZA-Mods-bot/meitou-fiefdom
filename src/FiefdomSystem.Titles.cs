@@ -25,17 +25,35 @@ public readonly record struct JobTitle(string Before, string After)
         if (before.Length == 0 && after.Length == 0) return name;
 
         string result = name;
-        if (before.Length > 0)
+        if (before.Length > 0 && !AlreadyStartsWithTitle(result, before))
         {
             char last = before[^1];
             result = last is '-' or '\'' ? $"{before}{result}" : $"{before} {result}";
         }
-        if (after.Length > 0)
+        if (after.Length > 0 && !AlreadyEndsWithTitle(result, after))
         {
             char first = after[0];
             result = first is ',' or '.' or ':' or ';' or '\'' or '-' ? $"{result}{after}" : $"{result} {after}";
         }
         return result;
+    }
+
+    static bool IsBoundaryChar(char c) => char.IsWhiteSpace(c) || c is '-' or '\'' or ',' or '.' or ':' or ';';
+
+    static bool AlreadyStartsWithTitle(string name, string prefix)
+    {
+        var span = name.AsSpan().TrimStart();
+        var token = prefix.AsSpan();
+        if (span.Length < token.Length || !span.StartsWith(token, StringComparison.OrdinalIgnoreCase)) return false;
+        return span.Length == token.Length || IsBoundaryChar(span[token.Length]);
+    }
+
+    static bool AlreadyEndsWithTitle(string name, string suffix)
+    {
+        var span = name.AsSpan().TrimEnd();
+        var token = suffix.AsSpan();
+        if (span.Length < token.Length || !span.EndsWith(token, StringComparison.OrdinalIgnoreCase)) return false;
+        return span.Length == token.Length || IsBoundaryChar(span[span.Length - token.Length - 1]);
     }
 
     /// <summary>
@@ -112,6 +130,57 @@ public sealed partial class FiefdomSystem
         s_refreshText?.Invoke();
     }
 
+    static volatile Func<ulong, bool>? s_extSuppress;
+    static volatile Func<CharacterId, bool>? s_extOpenEditor;
+    static volatile bool s_extSuppressChecked;
+
+    static void ResolveExternalTitleBridge()
+    {
+        if (s_extSuppressChecked) return;
+        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            var t = asm.GetType("UnintrusiveCharacterTitles.TitlesMod");
+            if (t is null) continue;
+            var mSup = t.GetMethod("ShouldSuppressExternalTitle", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, [typeof(ulong)]);
+            if (mSup is not null) s_extSuppress = mSup.CreateDelegate<Func<ulong, bool>>();
+            var mOpen = t.GetMethod("OpenEditorForCharacterId", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, [typeof(CharacterId)]);
+            if (mOpen is not null) s_extOpenEditor = mOpen.CreateDelegate<Func<CharacterId, bool>>();
+            break;
+        }
+        s_extSuppressChecked = true;
+    }
+
+    /// <summary>
+    /// Whether Unintrusive Character Titles is loaded and exposes its per-character editor hook.
+    /// </summary>
+    internal static bool HasCustomTitleEditor
+    {
+        get
+        {
+            ResolveExternalTitleBridge();
+            return s_extOpenEditor is not null;
+        }
+    }
+
+    /// <summary>
+    /// Opens Unintrusive Character Titles focused on <paramref name="characterId"/> when available.
+    /// </summary>
+    internal static bool OpenCustomTitleEditor(CharacterId characterId)
+    {
+        ResolveExternalTitleBridge();
+        return s_extOpenEditor is { } open && open(characterId);
+    }
+
+    /// <summary>
+    /// Optional zero-dependency bridge to Unintrusive Character Titles (<c>TitlesMod.ShouldSuppressExternalTitle</c>): returns true when a
+    /// character has opted to hide Fiefdom job titles so only their custom title shows.
+    /// </summary>
+    static bool SuppressedByCustomTitle(ulong lastingId)
+    {
+        ResolveExternalTitleBridge();
+        return s_extSuppress is { } check && check(lastingId);
+    }
+
     /// <summary>
     /// Display-only hook registered with <c>registration.AddText</c>. Prepends and/or appends a character's job title without modifying their saved
     /// name. Runs on any thread and touches only the immutable <see cref="s_charTitles"/> snapshot.
@@ -133,6 +202,7 @@ public sealed partial class FiefdomSystem
             return null;
         }
         if (!map.TryGetValue(context.Character, out var title) || title.IsEmpty) return null;
+        if (SuppressedByCustomTitle(context.Character)) return null;
         return title.Format(context.Text);
     }
 
