@@ -59,6 +59,8 @@ public sealed partial class FiefdomSystem
         public string? CageId;
         /// <summary>Set instead of <see cref="CageId"/> when no cage is left: carry the captive out of town to this point.</summary>
         public Vector3? Dump;
+        /// <summary>True when <see cref="Dump"/> is outside a finished wall gate rather than past the town radius.</summary>
+        public bool ViaGate;
         public bool PickedUp;
         /// <summary>The put-in-cage order, or the walk to <see cref="Dump"/>, has been given.</summary>
         public bool CagingSent;
@@ -68,13 +70,18 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Where a captive lying at <paramref name="from"/> inside <paramref name="town"/> is carried out to: straight out from the town's centre, past
-    /// its edge by <see cref="CarryOutPast"/>, and further out in steps of that while the point lies inside another of the player's towns, so two
-    /// towns never hand the same captive back and forth. Never past <see cref="CaptiveReach"/>, so the town can still fetch the captive for a cage
-    /// later. False when no such point is found.
+    /// Where a captive lying at <paramref name="from"/> inside <paramref name="town"/> is carried out to: just outside the nearest finished wall gate
+    /// when the town has one (matching Kenshi's gate-exit throw-out behavior), otherwise straight out from the town's centre past its edge by
+    /// <see cref="CarryOutPast"/> (stepping further while inside another live town, up to <see cref="CaptiveReach"/>).
     /// </summary>
-    static bool DumpPointFor(PlayerTown town, Vector3 from, List<(PlayerTown Town, TownState State)> live, out Vector3 dump)
+    bool DumpPointFor(World world, PlayerTown town, Vector3 from, List<(PlayerTown Town, TownState State)> live, out Vector3 dump, out bool viaGate)
     {
+        if (TryGateDropPoint(world, town, from, out dump))
+        {
+            viaGate = true;
+            return true;
+        }
+        viaGate = false;
         var centre = Centre(town);
         var dir = new Vector2(from.X - centre.X, from.Z - centre.Y);
         dir = dir.LengthSquared() < 1f ? new Vector2(1f, 0f) : Vector2.Normalize(dir);
@@ -377,12 +384,13 @@ public sealed partial class FiefdomSystem
                 if (cages.Count == 0)
                 {
                     var at = table.Next[slot].Position;
-                    if (InTown(at, town) && MayCarryOut(body, playerFaction) && !_noCarryOut.Contains(cold.Carrying) && DumpPointFor(town, at, live, out var dump))
+                    if (InTown(at, town) && MayCarryOut(body, playerFaction) && !_noCarryOut.Contains(cold.Carrying)
+                        && DumpPointFor(world, town, at, live, out var dump, out bool viaGate))
                     {
-                        Log($"{town.Name}: {cold.Name} is still carrying {body.Name}; carrying them out of town");
+                        Log($"{town.Name}: {cold.Name} is still carrying {body.Name}; carrying them {(viaGate ? "outside the gate" : "out of town")}");
                         _captiveJobs[id] = new CaptiveJob
                         {
-                            Town = state.Key, Target = cold.Carrying, TargetName = body.Name, Dump = dump, PickedUp = true, WalkLimit = world.Tick + WalkTicks(0),
+                            Town = state.Key, Target = cold.Carrying, TargetName = body.Name, Dump = dump, ViaGate = viaGate, PickedUp = true, WalkLimit = world.Tick + WalkTicks(0),
                         };
                     }
                     else
@@ -415,13 +423,15 @@ public sealed partial class FiefdomSystem
                 if (workers.Count == 0) break;
                 string? cageId = null;
                 Vector3? dump = null;
+                bool viaGate = false;
                 if (cages.Count > 0)
                 {
                     cageId = cages[0];
                     cages.RemoveAt(0);
                     claimedCages.Add(cageId);
                 }
-                else if (captive.Inside && captive.MayCarryOut && DumpPointFor(town, captive.Pos, live, out var d)) dump = d;
+                else if (captive.Inside && captive.MayCarryOut && !IsOutsideGate(world, town, captive.Pos)
+                    && DumpPointFor(world, town, captive.Pos, live, out var d, out viaGate)) dump = d;
                 else continue;
 
                 int best = 0;
@@ -437,7 +447,7 @@ public sealed partial class FiefdomSystem
                 }
                 _captiveJobs[w.Id] = new CaptiveJob
                 {
-                    Town = state.Key, Target = captive.Id, TargetName = captive.Name, CageId = cageId, Dump = dump,
+                    Town = state.Key, Target = captive.Id, TargetName = captive.Name, CageId = cageId, Dump = dump, ViaGate = viaGate,
                     WalkLimit = world.Tick + WalkTicks(Vector3.Distance(w.Pos, captive.Pos)),
                 };
                 world.Commands.Enqueue(new PickUpOrder([w.C], captive.Id) { Tick = world.Tick + 1 });
@@ -541,13 +551,20 @@ public sealed partial class FiefdomSystem
             return;
         }
 
-        if (job.Dump is not null && job.PickedUp && target.CarriedBy.IsNone && FindTown(world, job.Town) is { } outOf
-            && !InAnyTown(table.Next[ts].Position, LiveTowns(world)))
+        if (job.Dump is { } doneDump && job.PickedUp && target.CarriedBy.IsNone && FindTown(world, job.Town) is { } outOf)
         {
-            TownOf(job.Town).Tell(world.GameHours, $"{cold.Name} carried {target.Name} out of town (no free cage)");
-            Log($"{outOf.Name}: guard {cold.Name} carried {target.Name} out of town");
-            _captiveJobs.Remove(guardId);
-            return;
+            var tsPos = table.Next[ts].Position;
+            bool carriedOut = job.ViaGate
+                ? (Vector2.DistanceSquared(new(tsPos.X, tsPos.Z), new(doneDump.X, doneDump.Z)) <= 60f * 60f || IsOutsideGate(world, outOf, tsPos))
+                : !InAnyTown(tsPos, LiveTowns(world));
+            if (carriedOut)
+            {
+                if (job.ViaGate) _noCarryOut.Add(job.Target);
+                TownOf(job.Town).Tell(world.GameHours, $"{cold.Name} carried {target.Name} {(job.ViaGate ? "outside the gate" : "out of town")} (no free cage)");
+                Log($"{outOf.Name}: guard {cold.Name} carried {target.Name} {(job.ViaGate ? "outside the gate" : "out of town")}");
+                _captiveJobs.Remove(guardId);
+                return;
+            }
         }
 
         if (cold.Carrying == job.Target)
@@ -562,7 +579,8 @@ public sealed partial class FiefdomSystem
                 var at = table.Next[slot].Position;
                 if (world.Tick > job.WalkLimit)
                 {
-                    if (InAnyTown(at, LiveTowns(world)))
+                    bool alreadyOut = job.ViaGate && FindTown(world, job.Town) is { } vt && IsOutsideGate(world, vt, at);
+                    if (!alreadyOut && InAnyTown(at, LiveTowns(world)))
                     {
                         Log($"{TownName(world, job.Town)}: {cold.Name} gave up carrying {job.TargetName} out of town (walk too long); put down, left for a cage");
                         _noCarryOut.Add(job.Target);
@@ -571,7 +589,7 @@ public sealed partial class FiefdomSystem
                     }
                     else if (!job.Dropping)
                     {
-                        // Already out of every town: set down here, and the next step reports it as carried out.
+                        // Already out of the town (or past the gate): set down here, and the next step reports it as carried out.
                         if (world.GiveOrder(gc, TaskType.PutDownObject, point: at).Verdict != OrderVerdict.Run) _carry?.LetGo(world, slot);
                         job.Dropping = true;
                     }
@@ -608,11 +626,12 @@ public sealed partial class FiefdomSystem
                 {
                     var at = table.Next[slot].Position;
                     if (town is not null && InTown(at, town) && MayCarryOut(target, town.Owner) && !_noCarryOut.Contains(job.Target)
-                        && DumpPointFor(town, at, LiveTowns(world), out var outPoint))
+                        && DumpPointFor(world, town, at, LiveTowns(world), out var outPoint, out bool viaGate))
                     {
-                        Log($"{town.Name}: {cold.Name} found no free cage for {job.TargetName}; carrying them out of town");
+                        Log($"{town.Name}: {cold.Name} found no free cage for {job.TargetName}; carrying them {(viaGate ? "outside the gate" : "out of town")}");
                         job.CageId = null;
                         job.Dump = outPoint;
+                        job.ViaGate = viaGate;
                         job.CagingSent = false;
                         if (world.GiveOrder(gc, TaskType.MoveCusOrdered, point: outPoint).Verdict == OrderVerdict.Run)
                         {

@@ -634,7 +634,15 @@ public sealed partial class FiefdomSystem
     /// Computes the four symmetric flanking posts on the town side (inside) of <paramref name="gate"/> and the outward facing direction
     /// (away from the town centre): front-left, front-right, rear-left, rear-right, leaving the centre roadway clear and never crossing the leaf.
     /// </summary>
-    static (Vector3[] Spots, Vector2 OutDir) GateFlankSpots(World world, PlayerTown town, BuildSite gate)
+    /// <summary>
+    /// Distance past a finished wall gate's outer face where ejected captives and corpses are dropped (matching Kenshi's gate-exit drop zone).
+    /// </summary>
+    const float GateDropOutside = 75f;
+
+    /// <summary>
+    /// Extracts the door-leaf centre, outward unit horizontal vector (pointing away from the town centre), and door half-width for a finished gate.
+    /// </summary>
+    static (Vector3 DoorPos, Vector2 OutDir, float HalfWidth) GateDoorFrame(World world, PlayerTown town, BuildSite gate)
     {
         Fixture? door = null;
         foreach (var f in world.Fixtures.OfBuilding(gate.Id))
@@ -658,14 +666,74 @@ public sealed partial class FiefdomSystem
         outDir = outDir.LengthSquared() > 1e-4f ? Vector2.Normalize(outDir) : Vector2.UnitY;
         var fromTown = new Vector2(doorPos.X, doorPos.Z) - Centre(town);
         if (fromTown.LengthSquared() > 1f && Vector2.Dot(outDir, fromTown) < 0) outDir = -outDir;
+        return (doorPos, outDir, halfWidth);
+    }
 
+    /// <summary>
+    /// Returns a drop point <see cref="GateDropOutside"/> units outside the nearest finished wall gate of <paramref name="town"/>.
+    /// Returns false when the town has no finished wall gates so callers fall back to outside the town radius.
+    /// </summary>
+    bool TryGateDropPoint(World world, PlayerTown town, Vector3 from, out Vector3 drop)
+    {
+        BuildSite? nearest = null;
+        float bestDist2 = float.MaxValue;
+        foreach (var gate in FinishedGates(world, town))
+        {
+            float d2 = Vector2.DistanceSquared(new(from.X, from.Z), new(gate.Position.X, gate.Position.Z));
+            if (d2 < bestDist2)
+            {
+                bestDist2 = d2;
+                nearest = gate;
+            }
+        }
+        if (nearest is null)
+        {
+            drop = default;
+            return false;
+        }
+        var (doorPos, outDir, _) = GateDoorFrame(world, town, nearest);
+        drop = doorPos + new Vector3(outDir.X, 0f, outDir.Y) * GateDropOutside;
+        return true;
+    }
+
+    /// <summary>
+    /// True when <paramref name="town"/> has finished wall gates and <paramref name="pos"/> already lies in the outer drop zone past its nearest gate
+    /// (so guards do not walk back out the gate to re-eject someone already dropped outside it).
+    /// </summary>
+    bool IsOutsideGate(World world, PlayerTown town, Vector3 pos)
+    {
+        BuildSite? nearest = null;
+        float bestDist2 = float.MaxValue;
+        foreach (var gate in FinishedGates(world, town))
+        {
+            float d2 = Vector2.DistanceSquared(new(pos.X, pos.Z), new(gate.Position.X, gate.Position.Z));
+            if (d2 < bestDist2)
+            {
+                bestDist2 = d2;
+                nearest = gate;
+            }
+        }
+        if (nearest is null) return false;
+        var (doorPos, outDir, _) = GateDoorFrame(world, town, nearest);
+        var rel = new Vector2(pos.X - doorPos.X, pos.Z - doorPos.Z);
+        float forward = Vector2.Dot(rel, outDir);
+        return forward >= 35f && rel.LengthSquared() <= 180f * 180f;
+    }
+
+    /// <summary>
+    /// Computes four flanking gate-guard positions on the flat interior apron past the gate ramp (facing out, away from the town centre):
+    /// front-left, front-right, rear-left, rear-right, clearing both Level 1 gates and raised Level 2+ gate side piers and ramps.
+    /// </summary>
+    static (Vector3[] Spots, Vector2 OutDir) GateFlankSpots(World world, PlayerTown town, BuildSite gate)
+    {
+        var (doorPos, outDir, halfWidth) = GateDoorFrame(world, town, gate);
         var inVec = new Vector3(-outDir.X, 0f, -outDir.Y);
         var rightVec = new Vector3(-outDir.Y, 0f, outDir.X);
         var spots = new Vector3[GuardsPerGate];
-        spots[0] = doorPos + inVec * 18f - rightVec * (halfWidth + 8f);
-        spots[1] = doorPos + inVec * 18f + rightVec * (halfWidth + 8f);
-        spots[2] = doorPos + inVec * 30f - rightVec * (halfWidth + 14f);
-        spots[3] = doorPos + inVec * 30f + rightVec * (halfWidth + 14f);
+        spots[0] = doorPos + inVec * 44f - rightVec * (halfWidth + 6f);
+        spots[1] = doorPos + inVec * 44f + rightVec * (halfWidth + 6f);
+        spots[2] = doorPos + inVec * 56f - rightVec * (halfWidth + 12f);
+        spots[3] = doorPos + inVec * 56f + rightVec * (halfWidth + 12f);
         return (spots, outDir);
     }
 
@@ -1063,24 +1131,84 @@ public sealed partial class FiefdomSystem
         public string CorpseName = "";
         public string? FurnaceId;
         public Vector3 DumpPoint;
+        public bool ViaGate;
         public bool PickedUp;
         public long WalkLimit;
     }
 
     readonly Dictionary<ulong, CorpseJob> _corpseJobs = [];
     readonly Dictionary<CharacterId, long> _corpseRetry = [];
+    /// <summary>Corpses already dropped outside a town gate (when no furnace exists) so guards do not walk back out to re-fetch them.</summary>
+    readonly HashSet<CharacterId> _dumpedCorpses = [];
+
+    /// <summary>
+    /// Every tick while corpse hauls run: the tick a guard lifts a corpse, immediately issues the walk order to the furnace or drop point
+    /// before the guard package's own Putting down goal can drop it. Also completes the feed or drop on the exact arrival tick.
+    /// </summary>
+    void CatchCorpsePickups(World world)
+    {
+        var table = world.Characters;
+        List<ulong>? finished = null;
+        foreach (var (guardId, job) in _corpseJobs)
+        {
+            var gc = world.LastingIds.Find(new LastingId(guardId));
+            if (gc.IsNone || !table.TryResolveNext(gc, out int slot) || !table.Next[slot].Alive
+                || table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold
+                || cold.Carrying != job.Corpse) continue;
+
+            var pos = table.Next[slot].Position;
+            if (!job.PickedUp)
+            {
+                Vector3 dest = job.FurnaceId is { } f0 && world.Buildings.Find(f0) is { Complete: true, Destroyed: false } fs0
+                    ? fs0.Position : job.DumpPoint;
+                if (world.GiveOrder(gc, TaskType.MoveCusOrdered, point: dest).Verdict != OrderVerdict.Run) continue;
+                job.PickedUp = true;
+                job.WalkLimit = world.Tick + 3600;
+                continue;
+            }
+
+            if (job.FurnaceId is { } fid && world.Buildings.Find(fid) is { Complete: true, Destroyed: false } furnace)
+            {
+                if (Vector2.Distance(new(pos.X, pos.Z), new(furnace.Position.X, furnace.Position.Z)) <= 32f)
+                {
+                    if (_carry is not null
+                        && CorpseDisposal.Feed(world, _carry, slot, furnace.Position, "Incinerated"))
+                    {
+                        Log($"{cold.Name}: incinerated corpse {job.CorpseName} in {furnace.Name}");
+                    }
+                    else
+                    {
+                        world.GiveOrder(gc, TaskType.PutDownObject, point: pos);
+                    }
+                    (finished ??= []).Add(guardId);
+                }
+            }
+            else if (Vector2.Distance(new(pos.X, pos.Z), new(job.DumpPoint.X, job.DumpPoint.Z)) <= 36f)
+            {
+                var put = world.GiveOrder(gc, TaskType.PutDownObject, point: pos);
+                if (put.Verdict != OrderVerdict.Run) _carry?.LetGo(world, slot);
+                if (job.ViaGate) _dumpedCorpses.Add(job.Corpse);
+                Log($"{cold.Name}: dumped corpse {job.CorpseName} {(job.ViaGate ? "outside the gate" : "outside town")}");
+                (finished ??= []).Add(guardId);
+            }
+        }
+        if (finished is not null)
+            foreach (var id in finished) _corpseJobs.Remove(id);
+    }
 
     /// <summary>
     /// Town guards (and free jailors) clear dead bodies from town cages and off the ground inside town: into a complete Corpse Furnace when the
-    /// town has one, otherwise carried outside the town perimeter and dropped so they decay normally.
+    /// town has one, otherwise carried outside the nearest wall gate (or outside the town perimeter when no gate exists) so they decay normally.
     /// </summary>
     void StepCorpseDisposal(World world)
     {
         var table = world.Characters;
 
-        // Prune expired retries.
+        // Prune expired retries and decayed dumped corpses.
         foreach (var (cid, until) in _corpseRetry.ToList())
             if (until <= world.Tick || !table.IsAlive(cid)) _corpseRetry.Remove(cid);
+        if (_dumpedCorpses.Count > 0)
+            _dumpedCorpses.RemoveWhere(cid => !table.IsAlive(cid));
 
         // Advance active corpse disposal jobs.
         foreach (var (guardId, job) in _corpseJobs.ToList())
@@ -1168,7 +1296,8 @@ public sealed partial class FiefdomSystem
                 {
                     var put = world.GiveOrder(gc, TaskType.PutDownObject, point: pos);
                     if (put.Verdict != OrderVerdict.Run) _carry?.LetGo(world, slot);
-                    Log($"{cold.Name}: dumped corpse {job.CorpseName} outside town");
+                    if (job.ViaGate) _dumpedCorpses.Add(job.Corpse);
+                    Log($"{cold.Name}: dumped corpse {job.CorpseName} {(job.ViaGate ? "outside the gate" : "outside town")}");
                     _corpseJobs.Remove(guardId);
                     continue;
                 }
@@ -1219,15 +1348,20 @@ public sealed partial class FiefdomSystem
                 if (cold.Carrying.IsNone || !table.TryResolveNext(cold.Carrying, out int bs) || !table.Next[bs].Alive) continue;
                 if (table.Cold(bs) is not { Medical.Dead: true } deadBody) continue;
                 var at = table.Next[slot].Position;
-                Vector2 dir = new Vector2(at.X - centre.X, at.Z - centre.Y);
-                dir = dir.LengthSquared() < 1f ? new Vector2(1f, 0f) : Vector2.Normalize(dir);
-                var dump = new Vector3(centre.X + dir.X * (town.Radius + 130f), at.Y, centre.Y + dir.Y * (town.Radius + 130f));
+                bool viaGate = TryGateDropPoint(world, town, at, out var dump);
+                if (!viaGate)
+                {
+                    Vector2 dir = new Vector2(at.X - centre.X, at.Z - centre.Y);
+                    dir = dir.LengthSquared() < 1f ? new Vector2(1f, 0f) : Vector2.Normalize(dir);
+                    dump = new Vector3(centre.X + dir.X * (town.Radius + 130f), at.Y, centre.Y + dir.Y * (town.Radius + 130f));
+                }
                 _corpseJobs[id] = new CorpseJob
                 {
                     Corpse = cold.Carrying,
                     CorpseName = deadBody.Name,
                     FurnaceId = furnaceId,
                     DumpPoint = dump,
+                    ViaGate = viaGate,
                     PickedUp = true,
                     WalkLimit = world.Tick + 3600,
                 };
@@ -1255,6 +1389,7 @@ public sealed partial class FiefdomSystem
                 var cid = table.IdOf(s);
                 var pos = table.Next[s].Position;
                 if (claimed.Contains(cid) || _corpseRetry.ContainsKey(cid) || ReachGivenUp(cid, pos) || CorpseCarryGivenUp(cid, pos)) continue;
+                if (furnaceId is null && (_dumpedCorpses.Contains(cid) || IsOutsideGate(world, town, pos))) continue;
                 if (Vector2.DistanceSquared(new(pos.X, pos.Z), centre) > r2) continue;
                 corpses.Add((cid, pos, body.Name, null));
                 claimed.Add(cid);
@@ -1293,25 +1428,28 @@ public sealed partial class FiefdomSystem
                 // Unlock our own cage if locked so LiftOut succeeds on the dead prisoner.
                 if (corpse.Cage is { Lock.Locked: true } lockedCage) lockedCage.Lock.Locked = false;
 
-                // Dump point outside town when no Corpse Furnace exists.
-                Vector2 dir = new Vector2(corpse.Pos.X - centre.X, corpse.Pos.Z - centre.Y);
-                if (dir.LengthSquared() < 1f) dir = new Vector2(1f, 0f);
-                else dir = Vector2.Normalize(dir);
-                float dx = centre.X + dir.X * (town.Radius + 130f);
-                float dz = centre.Y + dir.Y * (town.Radius + 130f);
-                float dy = corpse.Pos.Y;
+                // Dump point outside the nearest finished gate (or outside town radius when no gate exists) when no Corpse Furnace is built.
+                bool viaGate = TryGateDropPoint(world, town, corpse.Pos, out var dump);
+                if (!viaGate)
+                {
+                    Vector2 dir = new Vector2(corpse.Pos.X - centre.X, corpse.Pos.Z - centre.Y);
+                    if (dir.LengthSquared() < 1f) dir = new Vector2(1f, 0f);
+                    else dir = Vector2.Normalize(dir);
+                    dump = new Vector3(centre.X + dir.X * (town.Radius + 130f), corpse.Pos.Y, centre.Y + dir.Y * (town.Radius + 130f));
+                }
 
                 _corpseJobs[w.Id] = new CorpseJob
                 {
                     Corpse = corpse.Id,
                     CorpseName = corpse.Name,
                     FurnaceId = furnaceId,
-                    DumpPoint = new Vector3(dx, dy, dz),
+                    DumpPoint = dump,
+                    ViaGate = viaGate,
                     PickedUp = false,
                     WalkLimit = world.Tick + 1800,
                 };
                 world.Commands.Enqueue(new PickUpOrder([w.C], corpse.Id) { Tick = world.Tick + 1 });
-                Log($"{town.Name}: {_residents[w.Id].Name} sent to dispose of corpse {corpse.Name} ({(furnaceId is not null ? "corpse furnace" : "outside town")})");
+                Log($"{town.Name}: {_residents[w.Id].Name} sent to dispose of corpse {corpse.Name} ({(furnaceId is not null ? "corpse furnace" : viaGate ? "outside the gate" : "outside town")})");
             }
         }
     }

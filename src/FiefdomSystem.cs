@@ -438,6 +438,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _hookWorld = world;
         bool settle = world.Tick % SettlerEvery == 0;
         if (_captiveJobs.Count > 0) CatchCaptivePickups(world);
+        if (_corpseJobs.Count > 0) CatchCorpsePickups(world);
         if (settle)
         {
             KeyOldTowns(world);
