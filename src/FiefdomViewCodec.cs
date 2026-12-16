@@ -331,7 +331,7 @@ public sealed class FiefdomViewCodec
         w.Write(b.YesterdayMerchantCut); w.Write(b.YesterdayDirectSales); w.Write(b.YesterdayTraderProfit); w.Write(b.TodayTakings);
         w.Write(t.EnslavePrisoners); w.Write(t.TraderDestination); w.Write((int)t.TraderGoods);
         w.Write(t.TradeTowns.Count);
-        foreach (var tt in t.TradeTowns) { w.Write(tt.Id); w.Write(tt.Name); w.Write(tt.Distance); }
+        foreach (var tt in t.TradeTowns) { w.Write(tt.Id); w.Write(tt.Name); w.Write(tt.Distance); w.Write(tt.Region); }
         w.Write(t.Slaves.Count);
         foreach (var sl in t.Slaves) { WriteCharId(w, sl.Id); w.Write(sl.Name); w.Write(sl.Status); }
         w.Write(t.SlaveUniform); w.Write(t.AnimalCap);
@@ -386,7 +386,7 @@ public sealed class FiefdomViewCodec
         var budget = new TownBudget(r.ReadInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadInt64());
         bool enslave = r.ReadBoolean(); string traderDest = r.ReadString(); var traderGoods = (Goods)r.ReadInt32();
         n = r.ReadInt32(); var tradeTowns = new List<TradeTownOption>(n);
-        for (int i = 0; i < n; i++) tradeTowns.Add(new TradeTownOption(r.ReadString(), r.ReadString(), r.ReadInt32()));
+        for (int i = 0; i < n; i++) tradeTowns.Add(new TradeTownOption(r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadString()));
         n = r.ReadInt32(); var slaves = new List<SlaveLine>(n);
         for (int i = 0; i < n; i++) slaves.Add(new SlaveLine(ReadCharId(r), r.ReadString(), r.ReadString()));
         string slaveUniform = r.ReadString(); int animalCap = r.ReadInt32();
@@ -433,7 +433,7 @@ public sealed class FiefdomViewCodec
         w.Write(l.Caravans.Count);
         foreach (var c in l.Caravans) { w.Write(c.Number); w.Write(c.Leader); w.Write(c.Guards); w.Write(c.Approved); w.Write(c.Stage); w.Write(c.PackAnimals); w.Write(c.GuardAnimals); w.Write(c.Away); }
         w.Write(l.Patrols.Count);
-        foreach (var p in l.Patrols) { w.Write(p.Number); w.Write(p.Leader); w.Write(p.Guards); w.Write(p.Road); w.Write(p.RoadName); w.Write(p.Stage); w.Write(p.Away); }
+        foreach (var p in l.Patrols) { w.Write(p.Number); w.Write(p.Leader); w.Write(p.Guards); w.Write(p.Road); w.Write(p.RoadName); w.Write(p.Stage); w.Write(p.Away); w.Write(p.RoadPos.X); w.Write(p.RoadPos.Y); w.Write(p.RoadRegion); }
         w.Write(l.PatrolsDefend);
         w.Write(l.CustomJob is not null);
         if (l.CustomJob is { } cj) WriteCustomJobView(w, cj);
@@ -451,7 +451,7 @@ public sealed class FiefdomViewCodec
         int n = r.ReadInt32(); var caravans = new List<CaravanLine>(n);
         for (int i = 0; i < n; i++) caravans.Add(new CaravanLine(r.ReadInt32(), r.ReadString(), r.ReadInt32(), r.ReadBoolean(), r.ReadString(), r.ReadInt32(), r.ReadInt32()) { Away = r.ReadBoolean() });
         n = r.ReadInt32(); var patrols = new List<PatrolLine>(n);
-        for (int i = 0; i < n; i++) patrols.Add(new PatrolLine(r.ReadInt32(), r.ReadString(), r.ReadInt32(), r.ReadString(), r.ReadString(), r.ReadString()) { Away = r.ReadBoolean() });
+        for (int i = 0; i < n; i++) patrols.Add(new PatrolLine(r.ReadInt32(), r.ReadString(), r.ReadInt32(), r.ReadString(), r.ReadString(), r.ReadString()) { Away = r.ReadBoolean(), RoadPos = new System.Numerics.Vector2(r.ReadSingle(), r.ReadSingle()), RoadRegion = r.ReadString() });
         bool defend = r.ReadBoolean();
         CustomJobView? customJob = r.ReadBoolean() ? ReadCustomJobView(r) : null;
         return new WorkLine(key, name, where, kind, places, hours, holders, sites, sells)

@@ -38,10 +38,10 @@ public sealed class FiefdomSettings
     public int PatrolWagePerDay { get; set; } = 100;
 
     /// <summary>
-    /// Base game hours between settler groups at a full pull of 100 (default 72, three game days), before pace and a random spread.
+    /// Average game hours between settler groups at a full pull of 100 and Normal pace (default 24, one game day).
     /// </summary>
-    [Setting("Settlers: base hours between groups", Hint = "Base game hours between settler groups at full pull (100), before Slow/Normal/Fast pace and a random spread (plus or minus 25%). Default 72 (3 game days).", Min = 12, Max = 240, Step = 6)]
-    public int SettlerHours { get; set; } = 72;
+    [Setting("Settlers: average hours between groups", Hint = "Average game hours between settler groups at full pull (100) and Normal pace. Settlers roll periodically instead of on a fixed timer, and new towns with few residents attract settlers much faster. Default 24 (1 game day).", Min = 6, Max = 120, Step = 6)]
+    public int SettlerHours { get; set; } = 24;
 
     /// <summary>
     /// How often visitors come to a town open to the public.

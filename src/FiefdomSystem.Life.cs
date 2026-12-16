@@ -504,11 +504,31 @@ public sealed partial class FiefdomSystem
         if (_patrolGuards.TryGetValue(lid, out _))
         {
             var hours = HoursOf(townKey, PatrolGuardLine + townKey);
+            if (hours == Hours.TwoShifts)
+            {
+                int idx = 0;
+                foreach (var (id, tk) in _patrolGuards)
+                {
+                    if (tk != townKey) continue;
+                    if (id == lid) return (idx % 2 == 0) == isDay;
+                    idx++;
+                }
+            }
             return hours switch { Hours.Day => isDay, Hours.Night => !isDay, _ => true };
         }
         if (_gateGuards.TryGetValue(lid, out var gg))
         {
             var hours = HoursOf(townKey, GateGuardLine + gg.Gate);
+            if (hours == Hours.TwoShifts)
+            {
+                int idx = 0;
+                foreach (var (id, info) in _gateGuards)
+                {
+                    if (info.Town != townKey || info.Gate != gg.Gate) continue;
+                    if (id == lid) return (idx % 2 == 0) == isDay;
+                    idx++;
+                }
+            }
             return hours switch { Hours.Day => isDay, Hours.Night => !isDay, _ => true };
         }
         return true;

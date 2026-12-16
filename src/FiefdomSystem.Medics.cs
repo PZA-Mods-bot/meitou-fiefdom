@@ -75,26 +75,27 @@ public sealed partial class FiefdomSystem
         inv.Items.Any(IsFirstAidKit) || (inv.Backpack?.Contents?.Items.Any(IsFirstAidKit) ?? false);
 
     /// <summary>
-    /// Whether a resident carries their own first aid kit on duty (town guards, caravan guards, and town traders).
+    /// Whether a resident carries their own first aid kit on duty (town guards, caravan crew, and road patrols).
     /// </summary>
     bool CarriesKitOnDuty(ulong id) => IsGuard(id) || _caravanGuards.ContainsKey(id) || _traders.ContainsKey(id)
+        || _patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id)
         || IsGuardClassCustomHolder(id) || HasCustomDuty(id, CustomDutyKind.FirstAid);
 
     /// <summary>
-    /// The first aid kits a town keeps in stock for its guards, caravan crew, and residents: two for each town guard, plus one for each
-    /// caravan guard or trader, or at least two when a town has residents and no guards yet (so a resident can grab a kit if someone is downed).
+    /// The first aid kits a town keeps in stock for its guards, caravan crew, road patrols, and residents: two for each town guard, plus one for
+    /// each caravan guard, trader, patrol leader, or road guard, or at least two when a town has residents and no guards yet.
     /// </summary>
     int KitReserve(string key)
     {
-        int guards = 0, caravan = 0, residents = 0;
+        int guards = 0, road = 0, residents = 0;
         foreach (var (id, r) in _residents)
         {
             if (r.Town != key) continue;
             residents++;
             if (IsGuard(id)) guards++;
-            else if (_caravanGuards.ContainsKey(id) || _traders.ContainsKey(id)) caravan++;
+            else if (_caravanGuards.ContainsKey(id) || _traders.ContainsKey(id) || _patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id)) road++;
         }
-        int need = 2 * guards + caravan;
+        int need = 2 * guards + road;
         return need > 0 ? need : (residents > 0 ? 2 : 0);
     }
 

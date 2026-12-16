@@ -52,6 +52,9 @@ public sealed class FiefdomMod : IMod
             context.Log("single-player MeitouClient build detected (multiplayer bridge inactive)");
         }
         EngineHooks.RegisterSlaveInventoryAccess(context);
+        context.Log(Spawns.SupportsAllowedRaces
+            ? "settler race spawn filter active (SpawnOptions.AllowedRaces)"
+            : "settler race spawn filter inactive (waiting for MeitouClient with SpawnOptions.AllowedRaces; using arrival partial admission)");
         context.AddUi(new FiefdomUi());
         context.AddFrame(frame =>
         {

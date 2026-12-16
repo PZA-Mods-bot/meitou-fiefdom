@@ -164,6 +164,7 @@ sealed class FiefdomUi : IUiExtension
         registration.AddText(FiefdomSystem.FormatShownText);
         FiefdomSystem.BindTextRefresh(registration.RefreshText);
         EngineHooks.RegisterMapMarkerFilter(registration);
+        registration.AddMapMarkers(PatrolMapMarkers);
 
         var buttonStyle = new UiStyle { Skin = "Kenshi_Button1Skin", Text = Ink, TextAlign = "Center", FontName = "Kenshi_PaintedTextFont_Medium" };
         var smallBtn = buttonStyle with { FontName = "Kenshi_StandardFont_Medium", TextScale = 0.86f };
@@ -2157,7 +2158,8 @@ sealed class FiefdomUi : IUiExtension
             {
                 string leader = pt.Leader.Length > 0 ? pt.Leader : "no leader";
                 string guards = pt.Guards == 1 ? "1 road guard" : $"{pt.Guards} road guards";
-                string road = pt.RoadName.Length > 0 ? $"road to {pt.RoadName}" : "no road";
+                string regionSuffix = pt.RoadRegion.Length > 0 ? $" ({pt.RoadRegion})" : "";
+                string road = pt.RoadName.Length > 0 ? $"road to {pt.RoadName}{regionSuffix}" : "no road";
                 int part = 0;
                 foreach (string piece in WrapText($"Road patrol {pt.Number}: {leader}, {guards}, {road} · {pt.Stage}", InspectorNoteChars))
                     into.Children.Add(new UiNode(keys.Node(part++ == 0 ? $"insp-patrol-{pt.Number}" : $"insp-patrol-{pt.Number}-{part}"), UiNodeKind.Label)
@@ -3555,6 +3557,37 @@ sealed class FiefdomUi : IUiExtension
             var root = new UiNode(keys.Node(id + "-backdrop")) { Style = keys.Backdrop, Action = action, Argument = argument };
             root.Children.Add(panel);
             return root;
+        }
+    }
+
+    /// <summary>
+    /// Places a gold map marker on the world map for every Road patrol that has a destination town picked, so settlements with duplicate names
+    /// (such as Waystations or Slave Farms) are unmistakable on the map.
+    /// </summary>
+    static IEnumerable<UiMapMarker> PatrolMapMarkers(UiMapContext _)
+    {
+        var view = FiefdomSystem.View;
+        if (view.Details.Count == 0) yield break;
+        var colour = new Vector4(1f, 0.82f, 0.25f, 1f);
+        foreach (var town in view.Details.Values)
+        {
+            foreach (var line in town.Lines)
+            {
+                if (line.Kind != PostKind.PatrolLeader) continue;
+                foreach (var pt in line.Patrols)
+                {
+                    if (pt.Road.Length == 0 || pt.RoadPos == Vector2.Zero) continue;
+                    string region = pt.RoadRegion.Length > 0 ? $" ({pt.RoadRegion})" : "";
+                    yield return new UiMapMarker(
+                        pt.RoadPos,
+                        "Movement",
+                        colour,
+                        Label: $"Patrol {pt.Number}: {pt.RoadName}",
+                        Tooltip: $"{town.Name} - Road patrol {pt.Number} ({pt.Stage})\nDestination: {pt.RoadName}{region}",
+                        FromLevel: 0,
+                        Scale: 1.15f);
+                }
+            }
         }
     }
 

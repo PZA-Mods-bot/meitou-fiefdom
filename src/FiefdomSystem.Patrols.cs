@@ -4,6 +4,7 @@ using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Construction;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Production;
@@ -126,6 +127,20 @@ public sealed partial class FiefdomSystem
     /// How long the town must be quiet before patrols that came home to defend it go back to their road: the raid muster's own stand-down.
     /// </summary>
     const long DefenceQuietTicks = 900;
+
+    /// <summary>
+    /// Minimum road-patrol provisions each member carries before heading out: food nutrition (organic members), bandage charges, splint kit
+    /// charges, and robot repair charges (when a robot is in the patrol).
+    /// </summary>
+    const float PatrolMinFoodNutrition = 100f;
+    const float PatrolMinBandageCharges = 50f;
+    const float PatrolMinSplintCharges = 30f;
+    const float PatrolMinRepairCharges = 50f;
+
+    /// <summary>
+    /// Last game day a town was warned about a patrol setting out short on provisions, by town key (not saved).
+    /// </summary>
+    readonly Dictionary<string, int> _patrolSupplyWarnDay = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The Patrol leaders, by lasting id, with their town's key (saved from format 27).
@@ -715,6 +730,7 @@ public sealed partial class FiefdomSystem
             if (!inTown) OrderStrandedCaravanMemberHome(world, town, p.Leader, lc, slot, cold, pos);
             p.Waiting = WhyPatrolWaits(world, town, p, slot, cold, pos, pay, hungry, shift, end, hostile, threat);
             if (p.Waiting.Length > 0) return;
+            ProvisionPatrol(world, town, state, p);
             BeginPatrolLeg(world, p, PatrolStage.Outbound, measured: true, shift.Number);
             state.Tell(world.GameHours, $"Road patrol {p.Number} set out along the road to {end!.Value.Name}");
             Log($"{town.Name}: road patrol {p.Number} ({cold.Name}) out to {end.Value.Name}{PatrolWhere(world, town, pos)}");
@@ -956,6 +972,7 @@ public sealed partial class FiefdomSystem
         string why = WhyPatrolWaits(world, town, p, slot, cold, pos, pay, hungry, shift, end, hostile, threat);
         if (why.Length == 0)
         {
+            ProvisionPatrol(world, town, TownOf(p.Town), p);
             BeginPatrolLeg(world, p, PatrolStage.Outbound, measured: true, shift.Number);
             Log($"{town.Name}: road patrol {p.Number} home, out again to {end!.Value.Name} ({p.LastLeg:0.0}h a walk, {shift.Left:0.0}h of the shift left){PatrolWhere(world, town, pos)}");
             return;
@@ -964,6 +981,148 @@ public sealed partial class FiefdomSystem
         Log($"{town.Name}: road patrol {p.Number} home, resting ({why}){PatrolWhere(world, town, pos)}");
         EndPatrolDuty(world, p, slot, cold);
         p.Waiting = why;
+    }
+
+    /// <summary>
+    /// Stocks each ready member of <paramref name="p"/> from town stock before heading out: at least 100 nutrition of food for organic members,
+    /// and enough first aid, splint, and (when a robot is in the patrol) robot repair kit charges so the patrol does not starve or bleed out on
+    /// the road. Warns in Town News once per game day if town stock is short without blocking departure.
+    /// </summary>
+    void ProvisionPatrol(World world, PlayerTown town, TownState state, Patrol p)
+    {
+        var table = world.Characters;
+        var crew = new List<CharacterCold>();
+        bool hasOrganic = false, hasRobot = false;
+
+        void Consider(ulong id)
+        {
+            if (id == 0) return;
+            var cid = world.LastingIds.Find(new LastingId(id));
+            if (cid.IsNone || !table.TryResolveNext(cid, out int s) || !table.Next[s].Alive) return;
+            if (table.Cold(s) is not { Inventory: not null, Medical: { Dead: false, Incapacitated: false } } c) return;
+            crew.Add(c);
+            if (c.Race is { IsRobot: true }) hasRobot = true;
+            else hasOrganic = true;
+        }
+
+        Consider(p.Leader);
+        foreach (ulong m in p.Members) Consider(m);
+        if (crew.Count == 0) return;
+
+        var stockBoxes = TownStock(world, town.Number).ToList();
+        int foodTaken = 0, bandageTaken = 0, splintTaken = 0, repairTaken = 0;
+        bool shortFood = false, shortBandage = false, shortSplint = false, shortRepair = false;
+
+        foreach (var member in crew)
+        {
+            var inv = member.Inventory!;
+            bool isRobot = member.Race is { IsRobot: true };
+
+            if (!isRobot)
+            {
+                foodTaken += TopUpPatrolSupply(stockBoxes, inv, static i => i.IsFood, PatrolMinFoodNutrition, out bool metFood);
+                if (!metFood) shortFood = true;
+            }
+            if (hasOrganic)
+            {
+                bandageTaken += TopUpPatrolSupply(stockBoxes, inv, static i => i.ItemFunction == ItemInfo.FirstAidKitFunction, PatrolMinBandageCharges, out bool metBandage);
+                if (!metBandage) shortBandage = true;
+
+                splintTaken += TopUpPatrolSupply(stockBoxes, inv, static i => i.ItemFunction == ItemInfo.SplintKitFunction, PatrolMinSplintCharges, out bool metSplint);
+                if (!metSplint) shortSplint = true;
+            }
+            if (hasRobot)
+            {
+                repairTaken += TopUpPatrolSupply(stockBoxes, inv, static i => i.ItemFunction == ItemInfo.RobotKitFunction, PatrolMinRepairCharges, out bool metRepair);
+                if (!metRepair) shortRepair = true;
+            }
+        }
+
+        if (foodTaken + bandageTaken + splintTaken + repairTaken > 0)
+        {
+            world.Machines.Touch();
+            Log($"{town.Name}: road patrol {p.Number} provisioned from town stock (food={foodTaken}, bandages={bandageTaken}, splints={splintTaken}, repair={repairTaken})");
+        }
+
+        if (shortFood || shortBandage || shortSplint || shortRepair)
+        {
+            int day = TownState.DayOf(world.GameHours);
+            if (_patrolSupplyWarnDay.GetValueOrDefault(state.Key, -1) != day)
+            {
+                _patrolSupplyWarnDay[state.Key] = day;
+                var missing = new List<string>(4);
+                if (shortFood) missing.Add("food");
+                if (shortBandage) missing.Add("first aid kits");
+                if (shortSplint) missing.Add("splint kits");
+                if (shortRepair) missing.Add("robot repair kits");
+                state.Tell(world.GameHours, $"Road patrol {p.Number} set out short on {string.Join(", ", missing)} (stock more in town stock)");
+                Log($"{town.Name}: road patrol {p.Number} set out short on {string.Join(", ", missing)}");
+            }
+        }
+    }
+
+    static float SumSupplyCharges(Inventory inv, Func<ItemInstance, bool> match)
+    {
+        float total = 0f;
+        foreach (var item in inv.Items)
+            if (match(item)) total += MathF.Max(item.Charges, 1f) * Math.Max(item.Quantity, 1);
+        if (inv.Backpack?.Contents is { } bp)
+        {
+            foreach (var item in bp.Items)
+                if (match(item)) total += MathF.Max(item.Charges, 1f) * Math.Max(item.Quantity, 1);
+        }
+        return total;
+    }
+
+    static int TopUpPatrolSupply(List<(BuildSite Site, Inventory Stock)> stockBoxes, Inventory inv,
+        Func<ItemInstance, bool> match, float targetCharges, out bool metTarget)
+    {
+        float carried = SumSupplyCharges(inv, match);
+        int taken = 0;
+        while (carried < targetCharges)
+        {
+            Inventory? bestBox = null;
+            ItemInstance? bestItem = null;
+            float bestCharges = -1f;
+            foreach (var (_, stock) in stockBoxes)
+            {
+                foreach (var item in stock.Items)
+                {
+                    if (!match(item) || item.Quantity <= 0) continue;
+                    float c = MathF.Max(item.Charges, 1f);
+                    if (c > bestCharges)
+                    {
+                        bestCharges = c;
+                        bestBox = stock;
+                        bestItem = item;
+                    }
+                }
+            }
+            if (bestBox is null || bestItem is null) break;
+
+            var one = bestItem.Quantity == 1 ? bestItem : bestItem.WithQuantity(1);
+            bool placed = false;
+            if (inv.HasRoomIn(Carried, one))
+            {
+                if (one == bestItem) bestBox.Remove(bestItem);
+                else bestItem.Quantity -= 1;
+                inv.AddTo(Carried, one);
+                placed = true;
+            }
+            else if (inv.Backpack?.Contents is { } bp && bp.HasRoomFor(one))
+            {
+                if (one == bestItem) bestBox.Remove(bestItem);
+                else bestItem.Quantity -= 1;
+                bp.Add(one);
+                placed = true;
+            }
+            if (!placed) break;
+
+            carried += MathF.Max(one.Charges, 1f);
+            taken++;
+        }
+        metTarget = carried >= targetCharges;
+        return taken;
     }
 
     /// <summary>

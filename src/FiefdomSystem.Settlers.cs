@@ -249,6 +249,13 @@ public sealed partial class FiefdomSystem
     int _checkedDay = -1;
 
     /// <summary>
+    /// Consecutive missed periodic settler arrival rolls per town key (not saved; gives a soft pity ramp so dry spells never drag on).
+    /// </summary>
+    readonly Dictionary<string, int> _settlerMisses = new(StringComparer.Ordinal);
+
+    const double SettlerRollHours = 4.0;
+    const double EmptyTownRollHours = 1.5;
+    /// <summary>
     /// Whether the missing resident package has been logged.
     /// </summary>
     static bool s_packageLogged;
@@ -1321,8 +1328,9 @@ public sealed partial class FiefdomSystem
     #region Arrivals
 
     /// <summary>
-    /// Brings a group to an open town when one is due: a free bed, room under the cap, no group already coming, and a pull of at least
-    /// <see cref="NoArrivalsBelow"/>; the next is due a while after the last one is settled or gone.
+    /// Brings a group to an open town via periodic chance rolls driven by town pull, pace, and resident count (instead of a rigid multi-day
+    /// countdown): brand-new towns with 0 residents check every 1.5 game hours with a high chance so the first settlers arrive quickly, towns
+    /// with 1 to 2 residents get a starter boost, and larger towns roll every 4 game hours with a soft pity ramp so dry spells never drag on.
     /// </summary>
     void Arrivals(World world, PlayerTown town, TownState state)
     {
@@ -1331,11 +1339,13 @@ public sealed partial class FiefdomSystem
 
         var homes = Homes(world, town);
         int free = homes.Sum(h => h.Free);
-        int room = state.Cap - ResidentsOf(state.Key);
+        int residents = ResidentsOf(state.Key);
+        int room = state.Cap - residents;
         if (homes.Count == 0 || room <= 0) return;
         if (Candidates(world, town, state, free, room).Count == 0)
         {
             state.NextArrival = double.NaN;
+            _settlerMisses.Remove(state.Key);
             return;
         }
 
@@ -1343,26 +1353,63 @@ public sealed partial class FiefdomSystem
         if (pull < NoArrivalsBelow)
         {
             state.NextArrival = double.NaN;
+            _settlerMisses.Remove(state.Key);
             return;
         }
-        if (double.IsNaN(state.NextArrival))
+
+        double rollStep = residents == 0 ? EmptyTownRollHours : SettlerRollHours;
+        if (double.IsNaN(state.NextArrival) || state.NextArrival > now + rollStep)
         {
-            ulong roll = Rng.Hash(world.Seed, ((ulong)(uint)town.Number << 32) | (ulong)(uint)(_serial + 1), RollPurpose, 0x5E71);
-            double spread = 0.75 + 0.5 * Rng.Float(roll);
-            double waitFactor = FiefdomApi.DecisionHooks.Length > 0 ? DecideSettlerWait(world, state.Key) / 100.0 : 1.0;
-            state.NextArrival = now + Interval(pull, state.Pace) * waitFactor * spread;
+            // Schedule the next periodic check (and clamp legacy multi-day timers from older saves down to one check interval).
+            state.NextArrival = now + rollStep;
             return;
         }
         if (now < state.NextArrival) return;
 
-        if (!Bring(world, town, state, free, room)) state.NextArrival = now + 6;
+        bool hurry = _hurry.Contains(state.Key);
+        if (!hurry)
+        {
+            double waitFactor = FiefdomApi.DecisionHooks.Length > 0 ? DecideSettlerWait(world, state.Key) / 100.0 : 1.0;
+            double expected = ExpectedSettlerHours(pull, state.Pace, residents) * waitFactor;
+            int misses = _settlerMisses.GetValueOrDefault(state.Key);
+            double baseChance = Math.Clamp(rollStep / Math.Max(expected, rollStep), 0.05, 0.90);
+            double chance = residents == 0
+                ? (misses >= 1 ? 1.0 : Math.Max(baseChance, 0.60))
+                : Math.Min(1.0, baseChance + misses * 0.12);
+
+            ulong roll = Rng.Hash(world.Seed, ((ulong)(uint)town.Number << 32) | (ulong)(uint)(_serial + 1), RollPurpose,
+                0x5E71UL ^ (ulong)(long)Math.Floor(now / rollStep) ^ ((ulong)(uint)misses << 48));
+            if (Rng.Float(roll) >= chance)
+            {
+                _settlerMisses[state.Key] = misses + 1;
+                state.NextArrival = now + rollStep;
+                return;
+            }
+        }
+
+        if (Bring(world, town, state, free, room))
+        {
+            _settlerMisses[state.Key] = 0;
+            state.NextArrival = double.NaN;
+        }
+        else
+        {
+            state.NextArrival = now + rollStep;
+        }
     }
 
     /// <summary>
-    /// The base game hours between settler groups at a pull and pace, before the random arrival spread.
+    /// Average game hours between settler groups at a given pull, pace, and current resident count. Uses a gentle pull curve so low-pull starter
+    /// towns are not punished with multi-week waits, plus a strong starter boost for towns with 0 to 2 residents.
     /// </summary>
-    static double Interval(int pull, ArrivalPace pace) =>
-        Math.Max(12, FiefdomSettings.Current.SettlerHours) * 100.0 / Math.Max(pull, 1) * pace switch { ArrivalPace.Slow => 2, ArrivalPace.Fast => 0.5, _ => 1 };
+    internal static double ExpectedSettlerHours(int pull, ArrivalPace pace, int residents)
+    {
+        double baseHours = Math.Max(6, FiefdomSettings.Current.SettlerHours);
+        double pullFactor = 0.5 + 0.5 * Math.Clamp(pull, NoArrivalsBelow, 100) / 100.0;
+        double paceMult = pace switch { ArrivalPace.Slow => 2.0, ArrivalPace.Fast => 0.5, _ => 1.0 };
+        double popFactor = residents == 0 ? 0.12 : residents < 3 ? 0.45 : 1.0;
+        return baseHours / pullFactor * paceMult * popFactor;
+    }
 
 
     /// <summary>
@@ -1370,6 +1417,12 @@ public sealed partial class FiefdomSystem
     /// </summary>
     SettlerRegion? RegionOf(PlayerTown town) =>
         _data.BiomeGroupAt(Centre(town)) is { } id && SettlerData.Regions.TryGetValue(id, out var region) ? region : null;
+
+    /// <summary>
+    /// The region name at world position <paramref name="pos"/>, or empty when outside known biome groups.
+    /// </summary>
+    string RegionNameAt(Vector3 pos) =>
+        _data.BiomeGroupAt(new Vector2(pos.X, pos.Z)) is { } id && SettlerData.Regions.TryGetValue(id, out var region) ? region.Name : "";
 
     /// <summary>
     /// Cached region adjacency graph built once per world from the biome map (8-connected bordering BIOME_GROUP ids, sorted ordinally).
@@ -1690,7 +1743,7 @@ public sealed partial class FiefdomSystem
             if (!visiting && state.BlockedRaces.Count > 0)
             {
                 stewardTestDraw = HasRuleBendingSteward(world, town, state) && Rng.Int(tierRoll >> 16, 4) == 0;
-                if (!stewardTestDraw)
+                if (!stewardTestDraw && !Spawns.SupportsAllowedRaces)
                 {
                     var pure = pool.Where(c => c.Template.Races.Count > 0 && !c.Template.Races.Any(state.BlockedRaces.Contains)).ToList();
                     if (pure.Count > 0) pool = pure;
@@ -1710,12 +1763,22 @@ public sealed partial class FiefdomSystem
             }
         }
 
+        HashSet<string>? allowedRaces = null;
+        if (!visiting && !trading && state.BlockedRaces.Count > 0 && !stewardTestDraw && Spawns.SupportsAllowedRaces)
+        {
+            allowedRaces = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var raceId in SettlerData.Races.Keys)
+                if (!state.BlockedRaces.Contains(raceId) && !SettlerData.AnimalRaces.Contains(raceId))
+                    allowedRaces.Add(raceId);
+            if (allowedRaces.Count == 0) allowedRaces = null;
+        }
+
         var centre = Centre(town);
         long money = (100 + Rng.Int(Rng.Hash(world.Seed, (ulong)serial, RollPurpose, 0x3011), 300)) * (long)chosen.Template.MinSize;
         bool hurry = _hurry.Remove(trading ? state.Key + CaravanHurry : state.Key);
         float near = hurry ? HurryNear : SpawnNear, far = hurry ? HurryFar : SpawnFar;
         int id = Spawns.Platoon(_population!, world, chosen.Faction, chosen.Template.TemplateId, NearestSite(centre), centre, town.Radius + near,
-            town.Radius + far, money);
+            town.Radius + far, money, allowedRaces);
         if (id < 0 || world.Platoons.Find(id) is not { } p)
         {
             Log($"{town.Name}: no place found for {chosen.Template.Name}");
@@ -1732,7 +1795,8 @@ public sealed partial class FiefdomSystem
         _groups[serial] = group;
         _platoons[serial] = id;
         string fromTier = chosenTier switch { 1 => ", from bordering region", 2 => ", from nearby region", 3 => ", from afar", _ => "" };
-        Log($"{town.Name}: {chosen.Template.Name} on its way (group {serial}, platoon {id}){(trading ? ", trading" : visiting ? ", visiting" : "")}{fromTier}");
+        string raceFiltered = allowedRaces is not null ? ", race-filtered" : "";
+        Log($"{town.Name}: {chosen.Template.Name} on its way (group {serial}, platoon {id}){(trading ? ", trading" : visiting ? ", visiting" : "")}{fromTier}{raceFiltered}");
         return true;
     }
 

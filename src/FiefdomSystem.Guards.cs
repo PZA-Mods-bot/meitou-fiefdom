@@ -396,7 +396,8 @@ public sealed partial class FiefdomSystem
             case AddWorker add when add.Line.StartsWith(GateGuardLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } gtown || !IsFiefdom(world, gtown) || KeyOf(gtown) is not { } gkey) return true;
                 string gateId = add.Line[GateGuardLine.Length..];
-                if (_gateGuards.Count(p => p.Value.Town == gkey && p.Value.Gate == gateId) >= GuardsPerGate) return true;
+                int maxGateGuards = GuardsPerGate * (HoursOf(gkey, add.Line) == Hours.TwoShifts ? 2 : 1);
+                if (_gateGuards.Count(p => p.Value.Town == gkey && p.Value.Gate == gateId) >= maxGateGuards) return true;
                 if (world.Buildings.Find(gateId) is not { Complete: true, Destroyed: false, Ruined: false } gsite
                     || !GateRecords.Contains(gsite.Record) || TownOf(world, gsite) != gtown.Number) return true;
                 ulong ggid = add.Character.IsNone ? IdleResidents(world, gkey).FirstOrDefault() : ResidentLasting(world, add.Character);
@@ -874,6 +875,7 @@ public sealed partial class FiefdomSystem
                 var gateHours = HoursOf(state.Key, GateGuardLine + gate.Id);
                 var (spots, outDir) = GateFlankSpots(world, town, gate);
                 float outYaw = MathF.Atan2(outDir.X, outDir.Y);
+                int onShiftSlot = 0;
 
                 for (int idx = 0; idx < assigned.Count; idx++)
                 {
@@ -907,7 +909,7 @@ public sealed partial class FiefdomSystem
                         continue;
                     }
 
-                    var target = spots[idx % GuardsPerGate];
+                    var target = spots[onShiftSlot++ % GuardsPerGate];
                     _gatePostActive[id] = (target, outYaw);
                     int jobIdx = cold.Jobs.FindIndex(j => j.Type == (TaskType)GateGuardRow);
                     if (jobIdx < 0)

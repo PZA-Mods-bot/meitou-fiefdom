@@ -69,7 +69,7 @@ public sealed record FiefdomView(
 /// <summary>
 /// One friendly NPC town selectable as a destination for town traders.
 /// </summary>
-public sealed record TradeTownOption(string Id, string Name, int Distance);
+public sealed record TradeTownOption(string Id, string Name, int Distance, string Region = "");
 
 /// <summary>
 /// Projected daily wages, recent takings, and net daily cost/profit for one Fiefdom town.
@@ -336,6 +336,16 @@ public sealed record PatrolLine(int Number, string Leader, int Guards, string Ro
     /// Whether the patrol is out (on duty, or any of its people outside the town), so nobody can be moved into or out of it.
     /// </summary>
     public bool Away { get; init; }
+
+    /// <summary>
+    /// World map coordinates (X, Z) of the town at the far end of the patrol's road, or zero when no road is picked.
+    /// </summary>
+    public Vector2 RoadPos { get; init; }
+
+    /// <summary>
+    /// Region name of the town at the far end of the patrol's road (empty when unknown), to distinguish settlements with the same name.
+    /// </summary>
+    public string RoadRegion { get; init; } = "";
 }
 
 /// <summary>
@@ -582,7 +592,7 @@ public sealed partial class FiefdomSystem
 
         var tradeTowns = FriendlyTradeTowns(world, town)
             .Take(12)
-            .Select(t => new TradeTownOption(t.Id, t.Name, (int)MathF.Round(t.Distance)))
+            .Select(t => new TradeTownOption(t.Id, t.Name, (int)MathF.Round(t.Distance), RegionNameAt(t.Pos)))
             .ToList();
 
         var animalLines = AnimalLines(world, state, out var freeAnimals);
@@ -966,11 +976,16 @@ public sealed partial class FiefdomSystem
         foreach (var pt in _patrols)
             if (pt.Town == state.Key)
             {
-                string roadName = RoadEnd(pt)?.Name ?? "";
+                var end = RoadEnd(pt);
+                string roadName = end?.Name ?? "";
+                var roadPos = end is { Pos: var rp } ? new Vector2(rp.X, rp.Z) : Vector2.Zero;
+                string roadRegion = end is { Pos: var rp2 } ? RegionNameAt(rp2) : "";
                 patrolLines.Add(new PatrolLine(pt.Number, pt.Leader != 0 && _residents.TryGetValue(pt.Leader, out var pr) ? pr.Name : "",
                     pt.Members.Count, pt.Road, roadName, PatrolStageText(pt, roadName))
                 {
                     Away = PatrolAway(world, pt, town),
+                    RoadPos = roadPos,
+                    RoadRegion = roadRegion,
                 });
             }
         var patrolLeaders = new List<HolderLine>();
@@ -1364,13 +1379,12 @@ public sealed partial class FiefdomSystem
                 : "Not enough free beds for any matching group: build more beds in a residents' home.";
         }
         if (pull < NoArrivalsBelow) return $"The pull is below {NoArrivalsBelow}: nobody wants to come.";
-        if (double.IsNaN(state.NextArrival)) return "Working out when the next group comes.";
+        if (residents == 0) return "New town: settlers are looking your way and should head over soon.";
 
-        double hours = state.NextArrival - world.GameHours;
-        if (hours <= 1) return "The next group is due now.";
-        return hours < 48
-            ? $"The next group is due in about {Math.Ceiling(hours).ToString(CultureInfo.InvariantCulture)} hours."
-            : $"The next group is due in about {Math.Round(hours / 24, 1).ToString(CultureInfo.InvariantCulture)} days.";
+        double avg = ExpectedSettlerHours(pull, state.Pace, residents);
+        return avg < 48
+            ? $"Settlers roll periodically (about every {Math.Max(1, (int)Math.Round(avg)).ToString(CultureInfo.InvariantCulture)} hours on average)."
+            : $"Settlers roll periodically (about every {Math.Round(avg / 24, 1).ToString(CultureInfo.InvariantCulture)} days on average).";
     }
 
     /// <summary>
