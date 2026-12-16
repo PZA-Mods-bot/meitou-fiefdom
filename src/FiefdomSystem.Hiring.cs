@@ -179,14 +179,13 @@ public sealed partial class FiefdomSystem
             return;
         }
 
-        var limits = GameConstants.FromDatabase(_data.Db);
-        if (MpBridge.CappedHeads(world, townOwner) >= limits.MaxFactionSize)
+        if (MpBridge.CappedHeads(world, townOwner) >= MpBridge.MaxFactionSize(world, townOwner, _data))
         {
             PostFactionMessage(world, townOwner, "Your faction is at its maximum size.");
             return;
         }
 
-        int maxSquad = limits.MaxSquadSize;
+        int maxSquad = MpBridge.MaxSquadSize(_data);
         bool MayUseSquad(Squad s) => !s.Dead && !s.Independent && s.Faction == townOwner && s.Members.Count < maxSquad
             && seat.MayControl(s.Id);
         var active = world.Squads.Find(seat.Squad);

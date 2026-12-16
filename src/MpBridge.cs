@@ -49,7 +49,10 @@ public static class MpBridge
     static readonly MethodInfo? s_worldPostFaction;
     static readonly MethodInfo? s_sqNew;
     static readonly MethodInfo? s_sqCappedHeads;
+    static readonly MethodInfo? s_sqHeadCap;
     static readonly MethodInfo? s_sqLedSquads;
+    static readonly PropertyInfo? s_bodyOptMaxFaction;
+    static readonly PropertyInfo? s_bodyOptMaxSquad;
     static readonly PropertyInfo? s_snapViewer;
     static readonly PropertyInfo? s_snapPlayers;
     static readonly PropertyInfo? s_snapModExtras;
@@ -71,6 +74,10 @@ public static class MpBridge
     static MpBridge()
     {
         var sim = typeof(World).Assembly;
+        var bodyOptType = sim.GetType("Meitou.Simulation.Bodies.BodyOptions");
+        s_bodyOptMaxFaction = bodyOptType?.GetProperty("MaxFactionSize", BindingFlags.Public | BindingFlags.Instance);
+        s_bodyOptMaxSquad = bodyOptType?.GetProperty("MaxSquadSize", BindingFlags.Public | BindingFlags.Instance);
+
         s_worldPlayers = typeof(World).GetProperty("Players", BindingFlags.Public | BindingFlags.Instance);
         var pfType = sim.GetType("Meitou.Simulation.Player.PlayerFaction");
         var seatType = sim.GetType("Meitou.Simulation.Player.PlayerSeat");
@@ -102,6 +109,7 @@ public static class MpBridge
         s_worldPostFaction = typeof(World).GetMethod("Post", [pfType, typeof(string)]);
         s_sqNew = typeof(SquadManagement).GetMethod("NewSquad", [typeof(World), pfType, typeof(GameDatabase), typeof(Vector3), typeof(string), typeof(string)]);
         s_sqCappedHeads = typeof(SquadManagement).GetMethod("CappedHeads", [typeof(World), pfType]);
+        s_sqHeadCap = typeof(SquadManagement).GetMethod("HeadCap", [typeof(World), pfType, typeof(int)]);
         s_sqLedSquads = typeof(SquadManagement).GetMethod("LedSquads", [typeof(World), pfType]);
 
         s_snapViewer = typeof(WorldSnapshot).GetProperty("Viewer");
@@ -250,6 +258,28 @@ public static class MpBridge
         if (FindFaction(world, factionIndex) is not { } pf) return 0;
         return (int)s_sqCappedHeads.Invoke(null, [world, pf])!;
     }
+
+    /// <summary>
+    /// The effective maximum faction size for <paramref name="factionIndex"/>: MeitouClient's Advanced Settings override
+    /// (<c>BodyOptions.MaxFactionSize</c>) when set, else <c>GameConstants.MaxFactionSize</c>, further passed through
+    /// <c>SquadManagement.HeadCap</c> on multiplayer servers.
+    /// </summary>
+    public static int MaxFactionSize(World world, int factionIndex, Meitou.Simulation.Population.PopulationData data)
+    {
+        int cap = s_bodyOptMaxFaction?.GetValue(data.BodyOptions) as int?
+            ?? Meitou.Data.Gameplay.GameConstants.FromDatabase(data.Db).MaxFactionSize;
+        if (s_available && s_sqHeadCap is not null && FindFaction(world, factionIndex) is { } pf)
+            return (int)s_sqHeadCap.Invoke(null, [world, pf, cap])!;
+        return cap;
+    }
+
+    /// <summary>
+    /// The effective maximum squad size: MeitouClient's Advanced Settings override (<c>BodyOptions.MaxSquadSize</c>) when set,
+    /// else <c>GameConstants.MaxSquadSize</c>.
+    /// </summary>
+    public static int MaxSquadSize(Meitou.Simulation.Population.PopulationData data) =>
+        s_bodyOptMaxSquad?.GetValue(data.BodyOptions) as int?
+            ?? Meitou.Data.Gameplay.GameConstants.FromDatabase(data.Db).MaxSquadSize;
 
     public static List<Squad> LedSquads(World world, int factionIndex)
     {
