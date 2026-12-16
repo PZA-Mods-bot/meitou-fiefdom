@@ -20,7 +20,7 @@ A code mod for [MeitouClient](https://meitou.kenshi.wiki) that turns one of your
 
 ### Settlers and the steward
 
-- While the town is open and has a free bed, a group of settlers comes every few days. They are drawn from the wandering groups of the town's region, so groups other mods add to a region can settle too.
+- While the town is open and has a free bed (or a residents' home for robotic races), a group of settlers comes every few days. They are drawn from the wandering groups of the town's region, falling back to bordering nearby regions when the town's own region has no matching group, so groups other mods add to a region can settle too.
 - How often groups come depends on the town's **pull**. Shops with goods and your own people in town raise it. Residents killed or leaving hungry lower it.
 - You choose which races are welcome, a town cap, and the pace, and whether to let in people the region's weather (acid rain, fire, gas) would hurt.
 - When a group arrives you can **Accept** or **Refuse** them yourself, or right-click one of the town's people and choose **Make town steward** to let them decide.

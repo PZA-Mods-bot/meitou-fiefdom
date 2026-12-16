@@ -1199,7 +1199,7 @@ public sealed partial class FiefdomSystem
         int free = homes.Sum(h => h.Free);
         int room = state.Cap - ResidentsOf(state.Key);
         if (homes.Count == 0 || room <= 0) return;
-        if (free <= 0 && Candidates(world, town, state, 0, room).Count == 0)
+        if (Candidates(world, town, state, free, room).Count == 0)
         {
             state.NextArrival = double.NaN;
             return;
@@ -1238,19 +1238,135 @@ public sealed partial class FiefdomSystem
         _data.BiomeGroupAt(Centre(town)) is { } id && SettlerData.Regions.TryGetValue(id, out var region) ? region : null;
 
     /// <summary>
-    /// The groups of the town's region that may come now: their world states pass, their faction is not hostile to the player now, not all
-    /// their races are kept out, the weather would not hurt them (unless the player allows it), and the free beds hold the most they can number.
+    /// Cached region adjacency graph built once per world from the biome map (8-connected bordering BIOME_GROUP ids, sorted ordinally).
+    /// </summary>
+    Dictionary<string, List<string>>? _regionNeighbors;
+
+    /// <summary>
+    /// Returns the deterministic bordering BIOME_GROUP ids for <paramref name="regionId"/> (8-connected cells on the biome map).
+    /// </summary>
+    IReadOnlyList<string> DirectNeighborRegionIds(string regionId)
+    {
+        if (_regionNeighbors is null)
+        {
+            var map = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+            int cells = WeatherAreas.Cells;
+            float size = WeatherAreas.CellSize;
+            var grid = new string?[cells, cells];
+            for (int cz = 0; cz < cells; cz++)
+            {
+                float z = (cz - cells / 2 + 0.5f) * size;
+                for (int cx = 0; cx < cells; cx++)
+                {
+                    float x = (cx - cells / 2 + 0.5f) * size;
+                    grid[cx, cz] = _data.BiomeGroupAt(new Vector2(x, z));
+                }
+            }
+            for (int cz = 0; cz < cells; cz++)
+            {
+                for (int cx = 0; cx < cells; cx++)
+                {
+                    if (grid[cx, cz] is not { } a) continue;
+                    for (int dz = -1; dz <= 1; dz++)
+                    {
+                        int nz = cz + dz;
+                        if ((uint)nz >= (uint)cells) continue;
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            if (dx == 0 && dz == 0) continue;
+                            int nx = cx + dx;
+                            if ((uint)nx >= (uint)cells) continue;
+                            if (grid[nx, nz] is { } b && b != a)
+                            {
+                                if (!map.TryGetValue(a, out var set)) map[a] = set = new SortedSet<string>(StringComparer.Ordinal);
+                                set.Add(b);
+                            }
+                        }
+                    }
+                }
+            }
+            _regionNeighbors = new Dictionary<string, List<string>>(map.Count, StringComparer.Ordinal);
+            foreach (var (k, v) in map) _regionNeighbors[k] = [.. v];
+        }
+        return _regionNeighbors.TryGetValue(regionId, out var list) ? list : [];
+    }
+
+    /// <summary>
+    /// Deduplicated settler templates from a set of neighboring region ids (keeping the highest weight per template id, ordered deterministically).
+    /// </summary>
+    static List<SettlerTemplate> TemplatesFromRegions(IEnumerable<string> regionIds)
+    {
+        var byId = new SortedDictionary<string, SettlerTemplate>(StringComparer.Ordinal);
+        foreach (string rid in regionIds)
+        {
+            if (!SettlerData.Regions.TryGetValue(rid, out var r)) continue;
+            foreach (var t in r.Templates)
+            {
+                if (!byId.TryGetValue(t.TemplateId, out var existing) || t.Weight > existing.Weight)
+                    byId[t.TemplateId] = t;
+            }
+        }
+        return [.. byId.Values];
+    }
+
+    /// <summary>
+    /// Region ids in ring <paramref name="ring"/> around <paramref name="regionId"/> (1: directly bordering regions; 2: regions bordering ring 1,
+    /// excluding <paramref name="regionId"/> and ring 1).
+    /// </summary>
+    List<string> NeighborRingIds(string regionId, int ring)
+    {
+        var ring1 = DirectNeighborRegionIds(regionId);
+        if (ring == 1) return [.. ring1];
+        if (ring != 2 || ring1.Count == 0) return [];
+        var seen = new HashSet<string>(ring1, StringComparer.Ordinal) { regionId };
+        var ring2 = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (string n1 in ring1)
+            foreach (string n2 in DirectNeighborRegionIds(n1))
+                if (!seen.Contains(n2)) ring2.Add(n2);
+        return [.. ring2];
+    }
+
+    /// <summary>
+    /// The groups of the town's region that may come now (falling back to bordering neighboring regions, then one ring further, when the town's
+    /// own region has no matching settler or visitor group): their world states pass, their faction is not hostile to the player now, not all
+    /// their races are kept out, the town's weather would not hurt them (unless the player allows it), and the free beds hold the most they can
+    /// number.
     /// </summary>
     List<(SettlerTemplate Template, int Faction)> Candidates(World world, PlayerTown town, TownState state, int beds, int room, bool visiting = false,
-        bool trading = false)
+        bool trading = false) => Candidates(world, town, state, beds, room, out _, visiting, trading);
+
+    List<(SettlerTemplate Template, int Faction)> Candidates(World world, PlayerTown town, TownState state, int beds, int room, out int neighborRing,
+        bool visiting = false, bool trading = false)
     {
+        neighborRing = 0;
         var list = new List<(SettlerTemplate, int)>();
         if (RegionOf(town) is not { } region || _aggro is null || _population is null) return list;
 
-        int player = town.Owner;
         // A caravan left out is logged with why (caravans are asked for rarely, so the line costs nothing worth counting).
         List<string>? dropped = trading ? [] : null;
-        foreach (var t in trading ? CaravansFor(town, region) : region.Templates)
+        FilterTemplates(town, state, region.Harms, trading ? CaravansFor(town, region) : region.Templates, beds, room, visiting, list, dropped);
+        if (dropped is { Count: > 0 }) Log($"{town.Name}: caravans left out: {string.Join("; ", dropped)}");
+        if (list.Count > 0 || trading) return list;
+
+        for (int ring = 1; ring <= 2; ring++)
+        {
+            var ringIds = NeighborRingIds(region.Id, ring);
+            if (ringIds.Count == 0) continue;
+            FilterTemplates(town, state, region.Harms, TemplatesFromRegions(ringIds), beds, room, visiting, list, dropped: null);
+            if (list.Count > 0)
+            {
+                neighborRing = ring;
+                return list;
+            }
+        }
+        return list;
+    }
+
+    void FilterTemplates(PlayerTown town, TownState state, IReadOnlySet<WeatherAffecting> townHarms, IEnumerable<SettlerTemplate> source,
+        int beds, int room, bool visiting, List<(SettlerTemplate Template, int Faction)> output, List<string>? dropped)
+    {
+        int player = town.Owner;
+        foreach (var t in source)
         {
             if (_data.Db.Find(t.TemplateId) is not { } record || !SquadFactory.IsTemplate(record))
             {
@@ -1258,13 +1374,13 @@ public sealed partial class FiefdomSystem
                 continue;
             }
             var template = SquadTemplate.From(record);
-            if (!template.WorldState.All(w => IWorldStates.Passes(_population.States, _data.Db, w.Id, w.V0)))
+            if (!template.WorldState.All(w => IWorldStates.Passes(_population!.States, _data.Db, w.Id, w.V0)))
             {
                 dropped?.Add($"{t.Name}: world state");
                 continue;
             }
             int faction = _data.SpawnFactionOf(template);
-            if (faction < 0 || faction == player || _aggro.Relations.IsHostile(faction, player) || _aggro.Relations.AtWar(faction, player))
+            if (faction < 0 || faction == player || _aggro!.Relations.IsHostile(faction, player) || _aggro.Relations.AtWar(faction, player))
             {
                 dropped?.Add($"{t.Name}: faction {(faction < 0 ? "none" : _data.Factions[faction].Name)} hostile or none");
                 continue;
@@ -1294,7 +1410,7 @@ public sealed partial class FiefdomSystem
                 dropped?.Add($"{t.Name}: races kept out");
                 continue;
             }
-            if (!state.AllowHarmed && t.Unprotected.Count > 0)
+            if (!state.AllowHarmed && townHarms.Count > 0 && t.VulnerableTo.Overlaps(townHarms))
             {
                 dropped?.Add($"{t.Name}: weather");
                 continue;
@@ -1302,10 +1418,8 @@ public sealed partial class FiefdomSystem
             if (t.MaxSize > room) continue;
             bool allRobots = t.Races.Count > 0 && t.Races.All(IsRobotRace);
             if (!visiting && !allRobots && t.MaxSize > beds) continue;
-            list.Add((t, faction));
+            output.Add((t, faction));
         }
-        if (dropped is { Count: > 0 }) Log($"{town.Name}: caravans left out: {string.Join("; ", dropped)}");
-        return list;
     }
 
     /// <summary>
@@ -1339,11 +1453,11 @@ public sealed partial class FiefdomSystem
     /// </summary>
     bool Bring(World world, PlayerTown town, TownState state, int beds, int room = int.MaxValue, bool visiting = false, bool trading = false)
     {
-        var candidates = Candidates(world, town, state, beds, room, visiting, trading);
+        var candidates = Candidates(world, town, state, beds, room, out int neighborRing, visiting, trading);
         if (visiting && !trading && _hurryMinSize.Remove(state.Key, out int minSize)) candidates.RemoveAll(c => c.Template.MinSize < minSize);
         if (candidates.Count == 0)
         {
-            Log($"{town.Name}: no {(trading ? "caravan" : "group")} in {RegionOf(town)?.Name ?? "this region"} may come now");
+            Log($"{town.Name}: no {(trading ? "caravan" : "group")} in {RegionOf(town)?.Name ?? "this region"} or nearby regions may come now");
             return false;
         }
 
@@ -1381,7 +1495,8 @@ public sealed partial class FiefdomSystem
         PopulationSystem.SendPlatoon(world, id, centre);
         _groups[serial] = group;
         _platoons[serial] = id;
-        Log($"{town.Name}: {chosen.Template.Name} on its way (group {serial}, platoon {id}){(trading ? ", trading" : visiting ? ", visiting" : "")}");
+        string fromNeighbor = neighborRing switch { 1 => ", from bordering region", 2 => ", from nearby region", _ => "" };
+        Log($"{town.Name}: {chosen.Template.Name} on its way (group {serial}, platoon {id}){(trading ? ", trading" : visiting ? ", visiting" : "")}{fromNeighbor}");
         return true;
     }
 

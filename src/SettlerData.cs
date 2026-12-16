@@ -16,12 +16,14 @@ namespace Fiefdom;
 /// <param name="Name">The template's name.</param>
 /// <param name="Weight">The region's share for it (the entry's first value).</param>
 /// <param name="Races">Every race its people may be (RACE string ids); empty when its records name none.</param>
-/// <param name="Unprotected">The kinds of harmful weather some of its people could meet with neither a race immune to it nor clothing in their
-/// lists that keeps it off.</param>
+/// <param name="Unprotected">The kinds of harmful weather in its home region that some of its people could meet with neither a race immune to it
+/// nor clothing in their lists that keeps it off.</param>
+/// <param name="VulnerableTo">All harmful weather kinds (across <see cref="SettlerData.Harmful"/>) that some of its people lack immunity and
+/// clothing protection against, used when a template is drawn from a neighboring region into a town with different weather.</param>
 /// <param name="MinSize">The fewest people it makes.</param>
 /// <param name="MaxSize">The most people it makes (each entry's count rolled as the game rolls it, at the population's size multiplier 1).</param>
 public sealed record SettlerTemplate(string TemplateId, string Name, int Weight, IReadOnlySet<string> Races, IReadOnlySet<WeatherAffecting> Unprotected,
-    int MinSize, int MaxSize);
+    int MinSize, int MaxSize, IReadOnlySet<WeatherAffecting> VulnerableTo);
 
 /// <summary>
 /// A region (BIOME_GROUP) as Fiefdom sees it: its name, the harmful weather that can fall or burn there, and the wandering groups that could
@@ -230,6 +232,7 @@ public static class SettlerData
 
         var raceIds = new HashSet<string>(StringComparer.Ordinal);
         var unprotected = new HashSet<WeatherAffecting>();
+        var vulnerableTo = new HashSet<WeatherAffecting>();
         foreach (var link in members)
         {
             if (db.Find(link.Id) is not { Type: FcsRecordType.Character } c) return null;
@@ -238,11 +241,15 @@ public static class SettlerData
             if (own.Any(AnimalRaces.Contains)) return null;
             raceIds.UnionWith(own);
             var clothing = c.GetReferences("clothing").Select(r => armour(r.TargetStringId)).OfType<ArmourData>().ToList();
-            foreach (var kind in harms)
+            foreach (var kind in Harmful)
             {
                 bool immune = own.Count > 0 && own.All(r => races[r].ImmuneTo(kind));
                 bool covered = clothing.Any(a => a.Protects(kind));
-                if (!immune && !covered) unprotected.Add(kind);
+                if (!immune && !covered)
+                {
+                    vulnerableTo.Add(kind);
+                    if (harms.Contains(kind)) unprotected.Add(kind);
+                }
             }
         }
 
@@ -250,6 +257,6 @@ public static class SettlerData
         int lead = t.Leader is null ? 0 : 1;
         int min = lead + t.Squad.Sum(l => Math.Max(0, l.V0)) + t.Squad2.Sum(l => Math.Max(0, l.V0)) + Math.Max(0, t.NumRandomChars);
         int max = lead + t.Squad.Sum(Most) + t.Squad2.Sum(Most) + Math.Max(t.NumRandomChars, t.NumRandomCharsMax);
-        return new SettlerTemplate(t.Id, t.Name, weight, raceIds, unprotected, Math.Max(1, min), Math.Max(1, max));
+        return new SettlerTemplate(t.Id, t.Name, weight, raceIds, unprotected, Math.Max(1, min), Math.Max(1, max), vulnerableTo);
     }
 }

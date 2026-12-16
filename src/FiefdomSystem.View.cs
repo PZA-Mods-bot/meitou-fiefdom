@@ -527,9 +527,24 @@ public sealed partial class FiefdomSystem
         int free = homes.Sum(h => h.Free), residents = ResidentsOf(state.Key);
         var (pull, reasons) = Pull(world, town, state);
 
+        int room = Math.Max(0, state.Cap - residents);
+        int candidateRing = 0;
+        bool anyCandidate = homes.Count > 0 && room > 0
+            && Candidates(world, town, state, free, room, out candidateRing).Count > 0;
+        bool wouldFitWithBeds = anyCandidate
+            || (homes.Count > 0 && room > 0 && Candidates(world, town, state, room, room, out int bedRing).Count > 0 && (candidateRing = Math.Max(candidateRing, bedRing)) >= 0);
+
         var raceIds = new SortedSet<string>(StringComparer.Ordinal);
         if (region is not null)
+        {
             foreach (var t in region.Templates) raceIds.UnionWith(t.Races);
+            if (candidateRing > 0)
+            {
+                for (int ring = 1; ring <= candidateRing; ring++)
+                    foreach (var t in TemplatesFromRegions(NeighborRingIds(region.Id, ring)))
+                        raceIds.UnionWith(t.Races);
+            }
+        }
         raceIds.UnionWith(PlayerRaces(world, includeAnimals: false));
         // A race kept out that the data no longer has (its mod removed) stays in the save but is not shown.
         raceIds.UnionWith(state.BlockedRaces.Where(id => SettlerData.Races.ContainsKey(id) && !SettlerData.AnimalRaces.Contains(id)));
@@ -573,8 +588,6 @@ public sealed partial class FiefdomSystem
             else captain = "away";
         }
 
-        bool robotCanCome = free <= 0 && homes.Count > 0 && state.Cap > residents
-            && Candidates(world, town, state, 0, state.Cap - residents).Count > 0;
         var tradeTowns = FriendlyTradeTowns(world, town)
             .Take(12)
             .Select(t => new TradeTownOption(t.Id, t.Name, (int)MathF.Round(t.Distance)))
@@ -583,7 +596,7 @@ public sealed partial class FiefdomSystem
         var animalLines = AnimalLines(world, state, out var freeAnimals);
         return new TownView(town.Number, town.Name, region?.Name ?? "unknown", state.Open, state.Cap, state.Pace, state.AllowHarmed,
             region is { Harms.Count: > 0 } ? string.Join(", ", region.Harms.Select(SettlerData.NameOf)) : "",
-            races, steward, note, pull, reasons, NextGroupText(world, state, groups.Count > 0, homes.Count > 0, free, residents, pull, robotCanCome), residents,
+            races, steward, note, pull, reasons, NextGroupText(world, state, groups.Count > 0, homes.Count > 0, free, residents, pull, anyCandidate, wouldFitWithBeds), residents,
             homes.Sum(h => h.Beds), free, [.. homes.Select(h => new HomeLine(EngineHooks.SiteDisplayName(h.Site), h.Members, h.Beds))], groups, [.. state.News], stewardId,
             PostLines(world, town, state, out var unposted), unposted, WorkLines(world, town, state), PeopleLines(world, state),
             _lastBill.GetValueOrDefault(state.Key).Paid, _lastBill.GetValueOrDefault(state.Key).Unpaid, PolicyLines(world, state), captain, captainId,
@@ -1340,13 +1353,19 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// When the next group comes, in words.
     /// </summary>
-    static string NextGroupText(World world, TownState state, bool coming, bool hasHome, int free, int residents, int pull, bool robotCanCome)
+    static string NextGroupText(World world, TownState state, bool coming, bool hasHome, int free, int residents, int pull, bool anyCandidate, bool wouldFitWithBeds)
     {
         if (!state.Open) return "Closed: no settlers come.";
         if (coming) return "A group is coming: no other comes until it has settled or gone.";
         if (!hasHome) return "No home yet: let residents live in a building (its own panel).";
-        if (free <= 0 && !robotCanCome) return "No free bed: build beds in a residents' home (robotic races need no bed).";
         if (residents >= state.Cap) return "The town is at its cap.";
+        if (!anyCandidate)
+        {
+            if (!wouldFitWithBeds) return "No matching group nearby: check the Races tab, weather setting, or faction relations.";
+            return free <= 0
+                ? "No free bed: build beds in a residents' home (robotic races need no bed)."
+                : "Not enough free beds for any nearby group: build more beds in a residents' home.";
+        }
         if (pull < NoArrivalsBelow) return $"The pull is below {NoArrivalsBelow}: nobody wants to come.";
         if (double.IsNaN(state.NextArrival)) return "Working out when the next group comes.";
 
