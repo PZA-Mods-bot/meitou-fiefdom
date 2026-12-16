@@ -36,7 +36,14 @@ public sealed record Applicants(int Size, int FreeBeds, int Room, IReadOnlyList<
 /// <summary>
 /// A steward's answer: whether the group moves in, the reason the news gives, what the steward says aloud, and any bribe taken from the group.
 /// </summary>
-public sealed record Verdict(bool Admit, string Reason, string Says, long Bribe = 0);
+public sealed record Verdict(bool Admit, string Reason, string Says, long Bribe = 0)
+{
+    /// <summary>
+    /// When the steward admits a group despite a town rule being broken, a template explaining how the steward broke the rule
+    /// (with <c>{steward}</c> and <c>{broken}</c> placeholders), or null when no rule was bent.
+    /// </summary>
+    public string? RuleViolation { get; init; }
+}
 
 /// <summary>
 /// What happens to a prisoner in one of the town's cages. Saved as a byte: never renumber.
@@ -128,6 +135,22 @@ public static class Steward
     };
 
     /// <summary>
+    /// Whether a steward with <paramref name="personality"/> can bend or miss the town's race rules (kind, traitorous, dumb, or maniacal).
+    /// </summary>
+    public static bool IsRuleBender(int personality) => personality is Kind or Traitorous or Dumb or Maniacal;
+
+    /// <summary>
+    /// Formats a plain-English notice when a steward admits a group that broke a town rule, or null when no rule was broken.
+    /// </summary>
+    public static string? FormatRuleViolation(Verdict verdict, string stewardName, string? broken)
+    {
+        if (!verdict.Admit || broken is null) return null;
+        if (verdict.RuleViolation is { Length: > 0 } template)
+            return template.Replace("{steward}", stewardName, StringComparison.Ordinal).Replace("{broken}", broken, StringComparison.Ordinal);
+        return $"Steward {stewardName} bent the town's rules and let them settle ({verdict.Reason}).";
+    }
+
+    /// <summary>
     /// The steward's verdict on a group. <paramref name="roll"/> is the group's own random draw, for a dumb or maniacal steward's mistakes.
     /// </summary>
     public static Verdict Judge(int personality, Applicants a, ulong roll)
@@ -139,7 +162,10 @@ public static class Steward
         switch (personality)
         {
             case Kind when broken is not null && poor && a.Harmed.Count == 0:
-                return new Verdict(true, $"taken in out of kindness ({broken})", "You look like you need a roof. Come in.");
+                return new Verdict(true, $"made an exception out of pity ({broken})", "You look like you need a roof. Come in.")
+                {
+                    RuleViolation = "Steward {steward} made an exception to let them settle after seeing their dire need ({broken}).",
+                };
             case Cruel when broken is null && poor:
                 return new Verdict(false, "too poor to pay their way", "No coin, no home. Move along.");
             case Smart when broken is null && !a.BringsSkill:
@@ -147,11 +173,29 @@ public static class Steward
             case Fearful when broken is null && a.Armed:
                 return new Verdict(false, "they came armed", "I don't like the look of those weapons.");
             case Traitorous when broken is not null && a.Purse >= BribePerHead * a.Size:
-                return new Verdict(true, $"let in for a bribe ({broken})", "Nobody needs to know about this.", BribePerHead * a.Size);
-            case Dumb or Maniacal when Rng.Int(roll, MistakeOdds) == 0:
+                return new Verdict(true, $"took a bribe to look the other way ({broken})", "Nobody needs to know about this.", BribePerHead * a.Size)
+                {
+                    RuleViolation = "Steward {steward} pocketed a bribe and looked the other way ({broken}).",
+                };
+            case Dumb when Rng.Int(roll, MistakeOdds) == 0:
                 return broken is null
                     ? new Verdict(false, "turned away by mistake", "Er... no. No room. I think.")
-                    : new Verdict(true, $"let in by mistake ({broken})", "Sure, come in, why not.");
+                    : new Verdict(true, $"was not paying attention ({broken})", "Sure, come in, looks fine to me.")
+                    {
+                        RuleViolation = "Steward {steward} was not paying attention to settler prospects and let them in ({broken}).",
+                    };
+            case Maniacal when Rng.Int(roll, MistakeOdds) == 0:
+                if (broken is null)
+                    return new Verdict(false, "turned away on a whim", "Heads you stay, tails you leave. Tails! Get out!");
+                return Rng.Int(roll >> 8, 2) == 0
+                    ? new Verdict(true, $"flipped a coin and let them in ({broken})", "Heads you stay! Welcome to town!")
+                    {
+                        RuleViolation = "Steward {steward} flipped a coin and permitted them to settle ({broken}).",
+                    }
+                    : new Verdict(true, $"scoffed at the town rules and let them in ({broken})", "Rules? What rules? Come on in!")
+                    {
+                        RuleViolation = "Steward {steward} scoffed when reminded of the town's rules and let them settle ({broken}).",
+                    };
         }
 
         return broken is null

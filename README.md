@@ -20,19 +20,19 @@ A code mod for [MeitouClient](https://meitou.kenshi.wiki) that turns one of your
 
 ### Settlers and the steward
 
-- While the town is open and has a free bed (or a residents' home for robotic races), a group of settlers comes every few days. They are drawn from the wandering groups of the town's region, falling back to bordering nearby regions when the town's own region has no matching group, so groups other mods add to a region can settle too.
+- While the town is open and has a free bed (or a residents' home for robotic races), a group of settlers comes every few days. They are drawn from qualifying wandering groups worldwide, strongly weighted toward the town's own region and bordering regions while still giving groups from farther across the map a chance to travel in, so groups other mods add can settle too. When you block races, Fiefdom prefers squads made purely of your allowed races; if a mixed-race squad arrives, only the allowed members settle while kept-out members walk on, and if a mixed squad happens to arrive with no allowed members at all, it moves on quietly and the town retries soon.
 - How often groups come depends on the town's **pull**. Shops with goods and your own people in town raise it. Residents killed or leaving hungry lower it.
 - You choose which races are welcome, a town cap, and the pace, and whether to let in people the region's weather (acid rain, fire, gas) would hurt.
 - When a group arrives you can **Accept** or **Refuse** them yourself, or right-click one of the town's people and choose **Make town steward** to let them decide.
 - The steward is a job for a townsperson (not a guard, and not one of your own squad members), paid two shifts' wages a day like a jailor; unpaid, they stop, and after three unpaid days they leave. By day they walk about town to their duties, running only when the town is under attack: they go out to meet each group of settlers at the edge of town and judge it there (or from afar once it has waited an hour), sentence prisoners in the town's cages, and give idle townspeople any open post.
 - A steward from an older save who is one of your squad members or holds another job is unset, with a news line, so you can appoint a townsperson.
 - Every steward keeps the hard rules: free beds and the cap. Within those, their own personality colors the call:
-  - Kind stewards take in the poor.
-  - Cruel stewards turn them away.
+  - Kind stewards make an exception for the poor and hungry, even of a kept-out race, with a news notice explaining why.
+  - Cruel stewards turn poor groups away.
   - Smart stewards want new skills.
   - Fearful stewards refuse armed groups.
-  - Traitorous stewards take bribes.
-  - Dumb or maniacal stewards sometimes just get it wrong.
+  - Traitorous stewards pocket a bribe to look the other way, with a news notice when they let rule-breakers in.
+  - Dumb stewards sometimes miss the rules because they were not paying attention; maniacal stewards sometimes flip a coin or scoff at the rules, with a news notice explaining what happened.
 - Residents get their own squads. They aren't led by you and don't count toward your squad limit. They live in the house, sleep in its beds and keep a purse of their own. Robotic races (anything marked as a robot in game data, including modded robot races) need a residents' building and room under the town cap, not a bed; the same applies to robotic guards in a guardhouse.
 - Right-click one of your own squad members standing in town to choose **Settle in town**, turning them into a townsperson marked as a former squad member. You can take them back later from their right-click menu (**Rejoin squad**) or from the **Residents** tab.
 - Right-click any townsperson (other than a former squad member, who offers **Rejoin squad**) and choose **Talk / Hire into squad** to open a personality-tailored hiring conversation and recruit them into your squad for a skill-based fee.

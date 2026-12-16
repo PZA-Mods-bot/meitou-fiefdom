@@ -812,7 +812,7 @@ public sealed partial class FiefdomSystem
 
             group.Stage = GroupStage.Waiting;
             group.ArrivedAt = now;
-            if (StewardHere(world, town, state) is null && !group.Accepted)
+            if (StewardHere(world, town, state) is null && !group.Accepted && HasAllowedApplicant(world, state, p, squad))
                 PostFactionMessage(world, town.Owner, $"Settlers at {town.Name} ask to stay. Answer them in the Town window.");
         }
 
@@ -913,7 +913,50 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
+    /// Splits applying members into those of allowed races and those of races kept out by the town.
+    /// </summary>
+    static (List<CharacterId> Allowed, List<CharacterId> Blocked) PartitionByRace(World world, TownState state, List<CharacterId> members)
+    {
+        if (state.BlockedRaces.Count == 0) return (members, []);
+        var allowed = new List<CharacterId>(members.Count);
+        var blocked = new List<CharacterId>();
+        var table = world.Characters;
+        foreach (var id in members)
+        {
+            bool isBlocked = table.TryResolveNext(id, out int slot) && table.Cold(slot)?.Race is { } race
+                && state.BlockedRaces.Contains(race.StringId);
+            if (isBlocked) blocked.Add(id);
+            else allowed.Add(id);
+        }
+        return (allowed, blocked);
+    }
+
+    /// <summary>
+    /// Whether the squad has at least one applying member whose race is not kept out by the town.
+    /// </summary>
+    static bool HasAllowedApplicant(World world, TownState state, Platoon p, Squad squad)
+    {
+        var members = Applying(world, p, squad);
+        if (members.Count == 0) return false;
+        if (state.BlockedRaces.Count == 0) return true;
+        var (allowed, _) = PartitionByRace(world, state, members);
+        return allowed.Count > 0;
+    }
+
+    /// <summary>
+    /// Whether the town's steward (when present) has a personality that can bend or miss race rules.
+    /// </summary>
+    bool HasRuleBendingSteward(World world, PlayerTown town, TownState state)
+    {
+        if (StewardHere(world, town, state) is not { } steward) return false;
+        if (world.Characters.Cold(steward) is not { } cold) return false;
+        return Steward.IsRuleBender(PersonalityOf(world, steward, cold));
+    }
+
+    /// <summary>
     /// Decides on a group at the town: the player's acceptance, else the steward's verdict; with neither it keeps waiting.
+    /// Supports partial admission of mixed-race squads (taking only allowed members and letting blocked members walk on) and quiet fast-retry
+    /// when a mixed template rolls zero allowed members.
     /// </summary>
     void Decide(World world, PlayerTown town, TownState state, SettlerGroup group, Platoon p, Squad squad)
     {
@@ -923,36 +966,96 @@ public sealed partial class FiefdomSystem
             Release(world, group, state, "had no one left to settle");
             return;
         }
-        var applicants = Assess(world, town, state, p, squad, members);
+
+        var (allowed, blocked) = PartitionByRace(world, state, members);
         if (group.Accepted)
         {
-            if (applicants.HardRefusal is { } hard) Release(world, group, state, $"could not move in: {hard}");
-            else Admit(world, town, state, group, p, squad, members, "taken in by you", 0, null);
+            var toAdmit = allowed.Count > 0 && blocked.Count > 0 ? allowed : members;
+            var check = Assess(world, town, state, p, squad, toAdmit);
+            if (check.HardRefusal is { } hard) Release(world, group, state, $"could not move in: {hard}");
+            else
+            {
+                string note = blocked.Count > 0 && allowed.Count > 0
+                    ? $"taken in by you ({blocked.Count} of kept-out races moved on)"
+                    : "taken in by you";
+                Admit(world, town, state, group, p, squad, toAdmit, note, 0, null, totalGroupSize: members.Count);
+            }
             return;
         }
-        if (StewardHere(world, town, state) is not { } steward || !StewardMet(world, steward, group, squad)) return;
 
+        if (StewardHere(world, town, state) is not { } steward)
+        {
+            // No steward: if a mixed template happened to roll zero allowed members, release quietly and retry soon instead of making the player wait.
+            if (state.BlockedRaces.Count > 0 && allowed.Count == 0)
+                ReleaseQuiet(world, group, state, "had no one of an allowed race; retrying soon", retryHours: 2);
+            return;
+        }
+        if (!StewardMet(world, steward, group, squad)) return;
+
+        var applicants = Assess(world, town, state, p, squad, members);
         var cold = world.Characters.Cold(steward)!;
         ulong stewardLid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
         ulong judgeRoll = Rng.Hash(world.Seed, (ulong)group.Serial, RollPurpose, 0x57E7);
-        var verdict = Steward.Judge(cold.Personality, applicants, judgeRoll);
+        int personality = PersonalityOf(world, steward, cold);
+        var verdict = Steward.Judge(personality, applicants, judgeRoll);
         if (FiefdomApi.DecisionHooks.Length > 0)
             verdict = DecideSettlerVerdict(world, state.Key, stewardLid, applicants, verdict);
-        world.Bark(world.Characters.IdOf(steward), verdict.Says);
-        if (verdict.Bribe > 0)
-            ReportOrHideCrime(world, town, state, stewardLid, cold.Name, world.Characters.Next[steward].Position, CrimeKind.Bribery, verdict.Bribe);
+
         if (LeaderSlot(world, squad) is { } met)
         {
             var sp = world.Characters.Next[steward].Position;
             var lp = world.Characters.Next[met].Position;
             Log($"group {group.Serial}: judged by steward {cold.Name} from {Vector2.Distance(new Vector2(sp.X, sp.Z), new Vector2(lp.X, lp.Z)):0} away, {world.GameHours - group.ArrivedAt:0.00} h after it arrived");
         }
-        if (verdict.Admit) Admit(world, town, state, group, p, squad, members, $"{verdict.Reason}, said {cold.Name}", verdict.Bribe, steward);
-        else
+
+        if (verdict.Admit)
+        {
+            world.Bark(world.Characters.IdOf(steward), verdict.Says);
+            if (verdict.Bribe > 0)
+                ReportOrHideCrime(world, town, state, stewardLid, cold.Name, world.Characters.Next[steward].Position, CrimeKind.Bribery, verdict.Bribe);
+            string? violation = Steward.FormatRuleViolation(verdict, cold.Name, applicants.RuleBroken);
+            Admit(world, town, state, group, p, squad, members, $"{verdict.Reason}, said {cold.Name}", verdict.Bribe, steward,
+                totalGroupSize: members.Count, ruleViolation: violation);
+            return;
+        }
+
+        // Steward enforced the race rule on a mixed squad: re-judge just the allowed members so they can settle while blocked members move on.
+        if (allowed.Count > 0 && blocked.Count > 0 && applicants.BlockedRaces.Count > 0)
+        {
+            var allowedApplicants = Assess(world, town, state, p, squad, allowed);
+            ulong partialRoll = Rng.Hash(world.Seed, (ulong)group.Serial, RollPurpose, 0x57E8);
+            var partialVerdict = Steward.Judge(personality, allowedApplicants, partialRoll);
+            if (FiefdomApi.DecisionHooks.Length > 0)
+                partialVerdict = DecideSettlerVerdict(world, state.Key, stewardLid, allowedApplicants, partialVerdict);
+            world.Bark(world.Characters.IdOf(steward), partialVerdict.Says);
+            if (partialVerdict.Bribe > 0)
+                ReportOrHideCrime(world, town, state, stewardLid, cold.Name, world.Characters.Next[steward].Position, CrimeKind.Bribery, partialVerdict.Bribe);
+            if (partialVerdict.Admit)
+            {
+                string? violation = Steward.FormatRuleViolation(partialVerdict, cold.Name, allowedApplicants.RuleBroken);
+                Admit(world, town, state, group, p, squad, allowed,
+                    $"{partialVerdict.Reason}, said {cold.Name} ({blocked.Count} of kept-out races turned away)",
+                    partialVerdict.Bribe, steward, totalGroupSize: members.Count, ruleViolation: violation);
+            }
+            else
+            {
+                Release(world, group, state, $"turned away by {cold.Name}: {partialVerdict.Reason}");
+                PostFactionMessage(world, town.Owner, $"{cold.Name} turned settlers away from {town.Name}: {partialVerdict.Reason}.");
+            }
+            return;
+        }
+
+        world.Bark(world.Characters.IdOf(steward), verdict.Says);
+        if (state.BlockedRaces.Count > 0 && allowed.Count == 0 && applicants.BlockedRaces.Count > 0)
         {
             Release(world, group, state, $"turned away by {cold.Name}: {verdict.Reason}");
+            state.NextArrival = world.GameHours + 2;
             PostFactionMessage(world, town.Owner, $"{cold.Name} turned settlers away from {town.Name}: {verdict.Reason}.");
+            return;
         }
+
+        Release(world, group, state, $"turned away by {cold.Name}: {verdict.Reason}");
+        PostFactionMessage(world, town.Owner, $"{cold.Name} turned settlers away from {town.Name}: {verdict.Reason}.");
     }
 
     /// <summary>
@@ -1035,7 +1138,7 @@ public sealed partial class FiefdomSystem
     /// lets the rest of the group go, and writes the news.
     /// </summary>
     void Admit(World world, PlayerTown town, TownState state, SettlerGroup group, Platoon p, Squad squad, List<CharacterId> members, string reason,
-        long bribe, int? steward)
+        long bribe, int? steward, int totalGroupSize = 0, string? ruleViolation = null)
     {
         double now = world.GameHours;
         var table = world.Characters;
@@ -1047,7 +1150,8 @@ public sealed partial class FiefdomSystem
         var homes = Homes(world, town);
         var names = new List<string>();
         var races = new SortedSet<string>(StringComparer.Ordinal);
-        long share = purse / members.Count;
+        int shareDivisor = Math.Max(members.Count, totalGroupSize);
+        long share = shareDivisor > 0 ? purse / shareDivisor : 0;
         foreach (var id in members)
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
@@ -1076,9 +1180,21 @@ public sealed partial class FiefdomSystem
         _platoons.Remove(group.Serial);
         state.NextArrival = double.NaN;
         string who = names.Count == 1 ? names[0] : $"{names.Count} settlers";
-        state.Tell(now, names.Count == 0 ? "a group was accepted but no one could move in" : $"{who} ({string.Join(", ", races)}) moved in: {reason}");
-        if (steward is not null && names.Count > 0)
-            PostFactionMessage(world, town.Owner, $"{who} ({string.Join(", ", races)}) moved into {town.Name}: {reason}. The Town window's news has the details.");
+        if (names.Count == 0)
+        {
+            state.Tell(now, "a group was accepted but no one could move in");
+        }
+        else if (ruleViolation is not null)
+        {
+            state.Tell(now, $"{ruleViolation} {who} ({string.Join(", ", races)}) moved in.");
+            PostFactionMessage(world, town.Owner, $"{ruleViolation} {who} ({string.Join(", ", races)}) moved into {town.Name}.");
+        }
+        else
+        {
+            state.Tell(now, $"{who} ({string.Join(", ", races)}) moved in: {reason}");
+            if (steward is not null)
+                PostFactionMessage(world, town.Owner, $"{who} ({string.Join(", ", races)}) moved into {town.Name}: {reason}. The Town window's news has the details.");
+        }
         Log($"{town.Name}: {names.Count} moved in ({string.Join(", ", names)}): {reason}");
     }
 
@@ -1171,6 +1287,25 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
+    /// Lets a group go quietly (log only, no town news spam) and schedules a fast retry in <paramref name="retryHours"/> game hours.
+    /// </summary>
+    void ReleaseQuiet(World world, SettlerGroup group, TownState state, string reason, double retryHours)
+    {
+        if (PlatoonOf(world, group) is { } p)
+        {
+            if (p.State == PlatoonState.Loaded && world.Squads.Find(p.SquadId) is { } squad)
+                foreach (var id in squad.Members)
+                    if (world.Characters.TryResolveNext(id, out int slot)) StopWalk(world, slot);
+            Let(world, p);
+        }
+        _groups.Remove(group.Serial);
+        _platoons.Remove(group.Serial);
+        if (!group.Visiting) state.NextArrival = world.GameHours + retryHours;
+        string name = _data.Db.Find(group.Template)?.Name ?? "travellers";
+        Log($"group {group.Serial} ({name}) {reason}");
+    }
+
+    /// <summary>
     /// Gives a platoon back to the population: no hold, no tag, no longer the mod's spawn (kept or despawned as any wandering group).
     /// </summary>
     static void Let(World world, Platoon p)
@@ -1240,6 +1375,16 @@ public sealed partial class FiefdomSystem
     /// Cached region adjacency graph built once per world from the biome map (8-connected bordering BIOME_GROUP ids, sorted ordinally).
     /// </summary>
     Dictionary<string, List<string>>? _regionNeighbors;
+
+    /// <summary>
+    /// Cached worldwide BFS hop-distance tiers per origin region id: 0 = local, 1 = directly bordering, 2 = two hops, 3 = rest of the world.
+    /// </summary>
+    readonly Dictionary<string, List<SettlerTemplate>[]> _tieredTemplates = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Relative draw shares for the four distance tiers: local (70), bordering (20), nearby two hops (7), and rest of the world (3).
+    /// </summary>
+    static readonly int[] DistanceTierShares = [70, 20, 7, 3];
 
     /// <summary>
     /// Returns the deterministic bordering BIOME_GROUP ids for <paramref name="regionId"/> (8-connected cells on the biome map).
@@ -1326,38 +1471,84 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// The groups of the town's region that may come now (falling back to bordering neighboring regions, then one ring further, when the town's
-    /// own region has no matching settler or visitor group): their world states pass, their faction is not hostile to the player now, not all
-    /// their races are kept out, the town's weather would not hurt them (unless the player allows it), and the free beds hold the most they can
-    /// number.
+    /// Worldwide settler templates partitioned into four distance tiers around <paramref name="originId"/> (0 = local, 1 = bordering,
+    /// 2 = two hops, 3 = rest of the world). Each template id appears once, in its closest tier with its highest weight in that tier.
+    /// </summary>
+    List<SettlerTemplate>[] WorldwideTieredTemplates(string originId)
+    {
+        if (_tieredTemplates.TryGetValue(originId, out var cached)) return cached;
+
+        var ring1 = NeighborRingIds(originId, 1);
+        var ring2 = NeighborRingIds(originId, 2);
+        var near = new HashSet<string>(StringComparer.Ordinal) { originId };
+        near.UnionWith(ring1);
+        near.UnionWith(ring2);
+
+        var ring3 = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (string rid in SettlerData.Regions.Keys)
+            if (!near.Contains(rid)) ring3.Add(rid);
+
+        IEnumerable<string>[] tierRegions = [[originId], ring1, ring2, ring3];
+        var seenTemplates = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<SettlerTemplate>[4];
+        for (int tier = 0; tier < 4; tier++)
+        {
+            var byId = new SortedDictionary<string, SettlerTemplate>(StringComparer.Ordinal);
+            foreach (string rid in tierRegions[tier])
+            {
+                if (!SettlerData.Regions.TryGetValue(rid, out var r)) continue;
+                foreach (var t in r.Templates)
+                {
+                    if (seenTemplates.Contains(t.TemplateId)) continue;
+                    if (!byId.TryGetValue(t.TemplateId, out var existing) || t.Weight > existing.Weight)
+                        byId[t.TemplateId] = t;
+                }
+            }
+            result[tier] = [.. byId.Values];
+            foreach (string tid in byId.Keys) seenTemplates.Add(tid);
+        }
+
+        _tieredTemplates[originId] = result;
+        return result;
+    }
+
+    /// <summary>
+    /// Qualifying settler or visitor templates partitioned into the four distance tiers around <paramref name="town"/>.
+    /// </summary>
+    List<(SettlerTemplate Template, int Faction)>[] TieredCandidates(World world, PlayerTown town, TownState state, int beds, int room, bool visiting)
+    {
+        var tiers = new List<(SettlerTemplate, int)>[4];
+        for (int i = 0; i < 4; i++) tiers[i] = [];
+        if (RegionOf(town) is not { } region || _aggro is null || _population is null) return tiers;
+
+        var templates = WorldwideTieredTemplates(region.Id);
+        for (int i = 0; i < 4; i++)
+            FilterTemplates(town, state, region.Harms, templates[i], beds, room, visiting, tiers[i], dropped: null);
+        return tiers;
+    }
+
+    /// <summary>
+    /// The groups that may come now (worldwide across distance tiers for settlers and visitors; local region only for trader caravans): their
+    /// world states pass, their faction is not hostile to the player now, not all their races are kept out, the town's weather would not hurt them
+    /// (unless the player allows it), and the free beds hold the most they can number.
     /// </summary>
     List<(SettlerTemplate Template, int Faction)> Candidates(World world, PlayerTown town, TownState state, int beds, int room, bool visiting = false,
-        bool trading = false) => Candidates(world, town, state, beds, room, out _, visiting, trading);
-
-    List<(SettlerTemplate Template, int Faction)> Candidates(World world, PlayerTown town, TownState state, int beds, int room, out int neighborRing,
-        bool visiting = false, bool trading = false)
+        bool trading = false)
     {
-        neighborRing = 0;
         var list = new List<(SettlerTemplate, int)>();
         if (RegionOf(town) is not { } region || _aggro is null || _population is null) return list;
 
-        // A caravan left out is logged with why (caravans are asked for rarely, so the line costs nothing worth counting).
-        List<string>? dropped = trading ? [] : null;
-        FilterTemplates(town, state, region.Harms, trading ? CaravansFor(town, region) : region.Templates, beds, room, visiting, list, dropped);
-        if (dropped is { Count: > 0 }) Log($"{town.Name}: caravans left out: {string.Join("; ", dropped)}");
-        if (list.Count > 0 || trading) return list;
-
-        for (int ring = 1; ring <= 2; ring++)
+        if (trading)
         {
-            var ringIds = NeighborRingIds(region.Id, ring);
-            if (ringIds.Count == 0) continue;
-            FilterTemplates(town, state, region.Harms, TemplatesFromRegions(ringIds), beds, room, visiting, list, dropped: null);
-            if (list.Count > 0)
-            {
-                neighborRing = ring;
-                return list;
-            }
+            // A caravan left out is logged with why (caravans are asked for rarely, so the line costs nothing worth counting).
+            var dropped = new List<string>();
+            FilterTemplates(town, state, region.Harms, CaravansFor(town, region), beds, room, visiting, list, dropped);
+            if (dropped.Count > 0) Log($"{town.Name}: caravans left out: {string.Join("; ", dropped)}");
+            return list;
         }
+
+        var tiers = TieredCandidates(world, town, state, beds, room, visiting);
+        for (int i = 0; i < 4; i++) list.AddRange(tiers[i]);
         return list;
     }
 
@@ -1447,24 +1638,70 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Picks a group by the region's shares and makes it out of sight beyond the town, walking toward it. False when none may come or no place
-    /// was found.
+    /// Picks a group using distance-prioritized worldwide tiers (or local caravans when trading) and makes it out of sight beyond the town,
+    /// walking toward it. False when none may come or no place was found.
     /// </summary>
     bool Bring(World world, PlayerTown town, TownState state, int beds, int room = int.MaxValue, bool visiting = false, bool trading = false)
     {
-        var candidates = Candidates(world, town, state, beds, room, out int neighborRing, visiting, trading);
-        if (visiting && !trading && _hurryMinSize.Remove(state.Key, out int minSize)) candidates.RemoveAll(c => c.Template.MinSize < minSize);
-        if (candidates.Count == 0)
+        List<(SettlerTemplate Template, int Faction)> pool;
+        int chosenTier = 0;
+        bool stewardTestDraw = false;
+        int serial;
+
+        if (trading)
         {
-            Log($"{town.Name}: no {(trading ? "caravan" : "group")} in {RegionOf(town)?.Name ?? "this region"} or nearby regions may come now");
-            return false;
+            pool = Candidates(world, town, state, beds, room, visiting, trading: true);
+            if (pool.Count == 0)
+            {
+                Log($"{town.Name}: no caravan in {RegionOf(town)?.Name ?? "this region"} may come now");
+                return false;
+            }
+            serial = ++_serial;
+        }
+        else
+        {
+            var tiers = TieredCandidates(world, town, state, beds, room, visiting);
+            if (visiting && _hurryMinSize.Remove(state.Key, out int minSize))
+                for (int i = 0; i < 4; i++) tiers[i].RemoveAll(c => c.Template.MinSize < minSize);
+
+            int tierShareTotal = 0;
+            for (int i = 0; i < 4; i++)
+                if (tiers[i].Count > 0) tierShareTotal += DistanceTierShares[i];
+            if (tierShareTotal == 0)
+            {
+                Log($"{town.Name}: no group anywhere in the world may come now");
+                return false;
+            }
+
+            serial = ++_serial;
+            ulong tierRoll = Rng.Hash(world.Seed, (ulong)serial, RollPurpose, 0x5E7A);
+            int tierPick = Rng.Int(tierRoll, tierShareTotal);
+            for (int i = 0; i < 4; i++)
+            {
+                if (tiers[i].Count == 0) continue;
+                if ((tierPick -= DistanceTierShares[i]) < 0)
+                {
+                    chosenTier = i;
+                    break;
+                }
+            }
+            pool = tiers[chosenTier];
+
+            if (!visiting && state.BlockedRaces.Count > 0)
+            {
+                stewardTestDraw = HasRuleBendingSteward(world, town, state) && Rng.Int(tierRoll >> 16, 4) == 0;
+                if (!stewardTestDraw)
+                {
+                    var pure = pool.Where(c => c.Template.Races.Count > 0 && !c.Template.Races.Any(state.BlockedRaces.Contains)).ToList();
+                    if (pure.Count > 0) pool = pure;
+                }
+            }
         }
 
-        int serial = ++_serial;
         ulong roll = Rng.Hash(world.Seed, (ulong)serial, RollPurpose, 0x5E77);
-        float total = candidates.Sum(c => (float)c.Template.Weight), pick = Rng.Float(roll) * total;
-        var chosen = candidates[^1];
-        foreach (var c in candidates)
+        float total = pool.Sum(c => (float)c.Template.Weight), pick = Rng.Float(roll) * total;
+        var chosen = pool[^1];
+        foreach (var c in pool)
         {
             if ((pick -= c.Template.Weight) < 0)
             {
@@ -1494,8 +1731,8 @@ public sealed partial class FiefdomSystem
         PopulationSystem.SendPlatoon(world, id, centre);
         _groups[serial] = group;
         _platoons[serial] = id;
-        string fromNeighbor = neighborRing switch { 1 => ", from bordering region", 2 => ", from nearby region", _ => "" };
-        Log($"{town.Name}: {chosen.Template.Name} on its way (group {serial}, platoon {id}){(trading ? ", trading" : visiting ? ", visiting" : "")}{fromNeighbor}");
+        string fromTier = chosenTier switch { 1 => ", from bordering region", 2 => ", from nearby region", 3 => ", from afar", _ => "" };
+        Log($"{town.Name}: {chosen.Template.Name} on its way (group {serial}, platoon {id}){(trading ? ", trading" : visiting ? ", visiting" : "")}{fromTier}");
         return true;
     }
 

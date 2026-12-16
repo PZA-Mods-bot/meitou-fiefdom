@@ -528,23 +528,15 @@ public sealed partial class FiefdomSystem
         var (pull, reasons) = Pull(world, town, state);
 
         int room = Math.Max(0, state.Cap - residents);
-        int candidateRing = 0;
         bool anyCandidate = homes.Count > 0 && room > 0
-            && Candidates(world, town, state, free, room, out candidateRing).Count > 0;
+            && Candidates(world, town, state, free, room).Count > 0;
         bool wouldFitWithBeds = anyCandidate
-            || (homes.Count > 0 && room > 0 && Candidates(world, town, state, room, room, out int bedRing).Count > 0 && (candidateRing = Math.Max(candidateRing, bedRing)) >= 0);
+            || (homes.Count > 0 && room > 0 && Candidates(world, town, state, room, room).Count > 0);
 
         var raceIds = new SortedSet<string>(StringComparer.Ordinal);
-        if (region is not null)
-        {
-            foreach (var t in region.Templates) raceIds.UnionWith(t.Races);
-            if (candidateRing > 0)
-            {
-                for (int ring = 1; ring <= candidateRing; ring++)
-                    foreach (var t in TemplatesFromRegions(NeighborRingIds(region.Id, ring)))
-                        raceIds.UnionWith(t.Races);
-            }
-        }
+        foreach (var r in SettlerData.Regions.Values)
+            foreach (var t in r.Templates)
+                raceIds.UnionWith(t.Races);
         raceIds.UnionWith(PlayerRaces(world, includeAnimals: false));
         // A race kept out that the data no longer has (its mod removed) stays in the save but is not shown.
         raceIds.UnionWith(state.BlockedRaces.Where(id => SettlerData.Races.ContainsKey(id) && !SettlerData.AnimalRaces.Contains(id)));
@@ -1337,13 +1329,18 @@ public sealed partial class FiefdomSystem
         var members = Applying(world, p, squad);
         if (members.Count == 0) return new GroupLine(g.Serial, $"A group ({name}) has no one left to settle.", false, null);
 
-        var a = Assess(world, town, state, p, squad, members);
+        var (allowed, blocked) = PartitionByRace(world, state, members);
+        bool partial = allowed.Count > 0 && blocked.Count > 0;
+        var judged = partial ? allowed : members;
+        var a = Assess(world, town, state, p, squad, judged);
         var races = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var id in members)
+        foreach (var id in judged)
             if (world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot)?.Race is { } race)
                 races.Add(SettlerData.RaceName(race.StringId));
         // Their money is their own: on moving in it goes to their home's purse, never from the player.
-        string text = $"{members.Count} {(members.Count == 1 ? "person" : "people")} ({string.Join(", ", races)}) {(members.Count == 1 ? "asks" : "ask")} to live here";
+        string text = partial
+            ? $"{allowed.Count} of {members.Count} people ({string.Join(", ", races)}) match your race rules and ask to live here ({blocked.Count} of kept-out races will move on)"
+            : $"{members.Count} {(members.Count == 1 ? "person" : "people")} ({string.Join(", ", races)}) {(members.Count == 1 ? "asks" : "ask")} to live here";
         if (a.RuleBroken is { } broken) text += $" ({broken})";
         text += squad.Money > 0 ? $". They bring {squad.Money:N0} cats of their own into their home's purse" : ". They bring no money";
         text += a.Armed ? " and carry weapons." : " and come unarmed.";
@@ -1361,10 +1358,10 @@ public sealed partial class FiefdomSystem
         if (residents >= state.Cap) return "The town is at its cap.";
         if (!anyCandidate)
         {
-            if (!wouldFitWithBeds) return "No matching group nearby: check the Races tab, weather setting, or faction relations.";
+            if (!wouldFitWithBeds) return "No matching group anywhere: check the Races tab, weather setting, or faction relations.";
             return free <= 0
                 ? "No free bed: build beds in a residents' home (robotic races need no bed)."
-                : "Not enough free beds for any nearby group: build more beds in a residents' home.";
+                : "Not enough free beds for any matching group: build more beds in a residents' home.";
         }
         if (pull < NoArrivalsBelow) return $"The pull is below {NoArrivalsBelow}: nobody wants to come.";
         if (double.IsNaN(state.NextArrival)) return "Working out when the next group comes.";
