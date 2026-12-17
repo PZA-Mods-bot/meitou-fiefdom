@@ -160,6 +160,11 @@ public sealed record FillTownStock(int Town, string Record, int Count) : Settler
 /// </summary>
 public sealed record FillTownShops(int Town, string Record, int Count) : SettlerCommand;
 
+/// <summary>
+/// For testing: every active merchant shop of a town sells <paramref name="Sells"/> (None leaves it) and restocks from outside now.
+/// </summary>
+public sealed record RestockTownShops(int Town, Goods Sells) : SettlerCommand;
+
 public sealed partial class FiefdomSystem
 {
     /// <summary>
@@ -881,6 +886,24 @@ public sealed partial class FiefdomSystem
             Log($"{town.Name}: put {added} of {fill.Record} in the shop at {site.Name} ({site.Id}) (testing)");
         }
         if (shops == 0) Log($"{town.Name}: no active merchant shop to fill (testing)");
+    }
+
+    /// <summary>
+    /// For testing: every active merchant shop of the town sells <see cref="RestockTownShops.Sells"/> (when not None; a change wipes the stock as
+    /// the player's own change does) and its next trickle of outside goods is due now.
+    /// </summary>
+    void RestockShops(World world, PlayerTown town, RestockTownShops restock)
+    {
+        int shops = 0;
+        foreach (var (site, _, _) in ActiveMerchantShops(world, town).ToList())
+        {
+            if (restock.Sells != Goods.None) Apply(world, new SetSells(site.Id, restock.Sells) { Tick = world.Tick });
+            ShopOf(site.Id).NextTrickle = world.GameHours;
+            shops++;
+            Log($"{town.Name}: the shop at {site.Name} ({site.Id}) sells {SellsAt(site.Id)} and restocks now (testing)");
+        }
+        if (shops == 0) Log($"{town.Name}: no active merchant shop to restock (testing)");
+        _dirty = true;
     }
 
     /// <summary>

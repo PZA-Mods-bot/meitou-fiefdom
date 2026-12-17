@@ -377,13 +377,16 @@ public sealed partial class FiefdomSystem : IChooserOwner
             double effectiveInterval = Math.Max(0.5, interval * tier.IntervalMult);
 
             var state = ShopOf(holder.Site);
+            var faction = _data.FactionId(squad.Faction) is { } factionId ? _data.Db.Find(factionId) : null;
             if (double.IsNaN(state.NextTrickle))
             {
+                MendStock(world, holder.Site, shop.Stock, faction);
                 state.NextTrickle = now + effectiveInterval;
                 continue;
             }
             if (now < state.NextTrickle) continue;
 
+            MendStock(world, holder.Site, shop.Stock, faction);
             state.NextTrickle = now + effectiveInterval;
 
             long baseTarget = BaseStockTarget + Math.Min(MaxPurseStockBonus, Math.Max(0, squad.Money) * 2);
@@ -395,29 +398,63 @@ public sealed partial class FiefdomSystem : IChooserOwner
             long maxItemValue = (long)Math.Round(Math.Max(1200, 1200 + Math.Max(0, squad.Money)) * tier.StockMult);
             long addedValue = 0;
             int addedCount = 0;
+            var added = new List<string>();
 
             for (int attempt = 0; attempt < 6 && addedCount < 3 && addedValue < budget; attempt++)
             {
                 ulong roll = Rng.Hash(world.Seed, Rng.StableHash(holder.Site), RollPurpose, (ulong)(++state.TrickleSeq));
                 if (ShopCatalog.Pick(sells, maxItemValue, roll) is not { } pick) break;
 
-                var item = _data.Items.Create(pick.Record);
+                var item = ShopCatalog.Make(_data.Items, _data.Db, pick, faction, roll);
                 if (item is null) continue;
-                if (pick.Manufacturer.Length > 0) item.CompanyId = pick.Manufacturer;
                 if (!shop.Stock.HasRoomIn("main", item)) break;
 
+                long price = Math.Max(1, PriceOf(item) * item.Quantity);
+                added.Add(StockLine(item, price));
                 shop.Stock.Add(item);
-                addedValue += Math.Max(1, pick.Value);
+                addedValue += price;
                 addedCount++;
             }
 
             if (addedCount > 0)
             {
-                Log($"shop {holder.Site} ({tier.Label}): trickled in {addedCount} outside item(s) (~{addedValue} cats; stock now {shop.Stock.Items.Count} stack(s), ~{currentValue + addedValue}/{targetValue} cats)");
+                Log($"shop {holder.Site} ({tier.Label}): trickled in {addedCount} outside item(s) (~{addedValue} cats; stock now {shop.Stock.Items.Count} stack(s), ~{currentValue + addedValue}/{targetValue} cats): {string.Join("; ", added)}");
                 _dirty = true;
             }
         }
     }
+
+    /// <summary>
+    /// Gives each unit in a merchant's stock that was brought in before outside goods carried their grade (armour with no grade, weapons with a
+    /// maker but no model, crossbows and limbs of level 0) the grade a trader would have made it at, so it shows its grade and sells at its
+    /// price. Runs when the shop's trickle comes due; touches nothing already graded.
+    /// </summary>
+    void MendStock(World world, string site, Inventory stock, Meitou.Data.GameRecord? faction)
+    {
+        int mended = 0;
+        List<string>? lines = null;
+        ulong key = Rng.StableHash(site);
+        foreach (var item in stock.Items)
+            if (ShopCatalog.Mend(item, _data.Db, faction, Rng.Hash(world.Seed, key ^ Rng.StableHash(item.Record), RollPurpose, (ulong)mended + 0x6D31)))
+            {
+                mended++;
+                (lines ??= []).Add(StockLine(item, PriceOf(item) * item.Quantity));
+            }
+        if (mended == 0) return;
+        Log($"shop {site}: gave {mended} ungraded stock unit(s) their grade: {string.Join("; ", lines!)}");
+        _dirty = true;
+    }
+
+    /// <summary>
+    /// One stocked unit for the log: its name, then its level, a weapon's maker and model, and its value (PriceOf).
+    /// </summary>
+    static string StockLine(ItemInstance item, long price) => item.Type switch
+    {
+        Meitou.Data.Fcs.FcsRecordType.Armour => $"{item.Name} lv{item.Level} {price}c",
+        Meitou.Data.Fcs.FcsRecordType.Weapon => $"{item.Name} lv{item.Level} {item.CompanyId}/{item.MaterialId} {price}c",
+        Meitou.Data.Fcs.FcsRecordType.Crossbow or Meitou.Data.Fcs.FcsRecordType.LimbReplacement => $"{item.Name} lv{item.Level} {price}c",
+        _ => $"{item.Name} x{item.Quantity} {price}c",
+    };
 
     /// <summary>
     /// Total base value of all items currently in <paramref name="stock"/>.

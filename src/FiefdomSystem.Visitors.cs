@@ -313,9 +313,19 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// What one of <paramref name="item"/> costs a visitor: its record's value, at least 1.
+    /// The one way Fiefdom values one of <paramref name="item"/> (what a visitor pays, what a merchant pays for surplus, what stock is worth):
+    /// gear (armour, weapons, crossbows, robotic limbs) at the value the game's tooltip shows for its grade and maker; anything else at its
+    /// record's value. At least 1. Never read the record's <c>value</c> directly for an item.
     /// </summary>
-    long PriceOf(ItemInstance item) => Math.Max(1, _data.Db.Find(item.Record)?.GetInt("value") ?? 1);
+    long PriceOf(ItemInstance item) => Math.Max(1, item.Type is Meitou.Data.Fcs.FcsRecordType.Armour or Meitou.Data.Fcs.FcsRecordType.Weapon or Meitou.Data.Fcs.FcsRecordType.Crossbow
+        or Meitou.Data.Fcs.FcsRecordType.LimbReplacement
+        ? (_valueMarket ??= new Meitou.Simulation.Trading.Market(_data, 0)).BaseValue(item)
+        : _data.Db.Find(item.Record)?.GetInt("value") ?? 1);
+
+    /// <summary>
+    /// A market used only for item values, which do not depend on the world's seed.
+    /// </summary>
+    Meitou.Simulation.Trading.Market? _valueMarket;
 
     /// <summary>
     /// Brings visitors to a town open to the public when they are due: up to <c>MaxConcurrent</c> groups at once (scaling with stocked merchant

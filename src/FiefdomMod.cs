@@ -243,6 +243,8 @@ public sealed class FiefdomMod : IMod
             }
             return "No Fiefdom town with residents.";
         }, hasField: true);
+        // Kept last so the row numbers the test scripts use stay put.
+        AddRow(context, "Fiefdom: restock town shops now (testing)", RestockShopsNow, hasField: true);
         context.Log($"{FiefdomSystem.RuleRecords.Count} buildings can take rules, {FiefdomSystem.StorageRecords.Count} are storage; {settlers}");
     }
 
@@ -436,13 +438,27 @@ public sealed class FiefdomMod : IMod
     }
 
     /// <summary>
-    /// The F10 row for testing: puts Basic First Aid Kits (the field: how many, default 3) in every active merchant shop's stock.
+    /// The F10 row for testing: puts Basic First Aid Kits (the field: how many, default 3, then optionally another item's record id) in every
+    /// active merchant shop's stock.
     /// </summary>
     static string ShopKitsNow(DebugCommandContext context)
     {
-        int count = int.TryParse(context.Field, out int n) ? n : 3;
-        foreach (int town in FiefdomSystem.View.Towns) context.Enqueue(new FillTownShops(town, "209-gamedata.base", count) { Tick = context.Tick });
-        return $"Put up to {count} Basic First Aid Kits in every town shop.";
+        var words = context.Field.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        int count = words.Length > 0 && int.TryParse(words[0], out int n) ? n : 3;
+        string record = words.Length > 1 ? words[1] : "209-gamedata.base";
+        foreach (int town in FiefdomSystem.View.Towns) context.Enqueue(new FillTownShops(town, record, count) { Tick = context.Tick });
+        return $"Put up to {count} of {record} in every town shop.";
+    }
+
+    /// <summary>
+    /// The F10 row for testing: every active merchant shop sells the goods the field names as a number (Food 1, Medicine 2, Drugs 4, Weapons 8,
+    /// Armour 16, Bags 32, Other 64, Robotics 128, added up; empty leaves them) and brings in outside goods now.
+    /// </summary>
+    static string RestockShopsNow(DebugCommandContext context)
+    {
+        var sells = int.TryParse(context.Field, out int n) ? (Goods)n : Goods.None;
+        foreach (int town in FiefdomSystem.View.Towns) context.Enqueue(new RestockTownShops(town, sells) { Tick = context.Tick });
+        return sells == Goods.None ? "Every town shop restocks now." : $"Every town shop sells {sells} and restocks now.";
     }
 
     /// <summary>

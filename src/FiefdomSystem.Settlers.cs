@@ -328,6 +328,7 @@ public sealed partial class FiefdomSystem
             PlanFurniture c => c.Town,
             FillTownStock c => c.Town,
             FillTownShops c => c.Town,
+            RestockTownShops c => c.Town,
             _ => -1,
         };
         if (world.Buildings.FindTown(number) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return null;
@@ -442,6 +443,9 @@ public sealed partial class FiefdomSystem
                 break;
             case FillTownShops fill:
                 FillShops(world, town, fill);
+                break;
+            case RestockTownShops restock:
+                RestockShops(world, town, restock);
                 break;
             case PlanBeds plan when _construction is not null && _data.Db.Find(plan.Bed) is not null:
                 var plans = new List<Meitou.Simulation.Construction.PlannedBuilding>();
