@@ -383,7 +383,7 @@ public sealed partial class FiefdomSystem
         if (!_animals.TryGetValue(id, out var rec)) return;
 
         ClearAnimalJobs(world, slot, cold);
-        _player.Inputs(world, [new DismissCommand(animal) { Tick = world.Tick }]);
+        DismissMember(world, animal, TownOwnerIndex(world, rec.Town));
         if (cold.IsPlayer) return;
 
         _animals.Remove(id);
@@ -498,7 +498,7 @@ public sealed partial class FiefdomSystem
             ? table.Next[ms].Position + new Vector3(12f, 0f, 0f)
             : new Vector3(Centre(town).X + 20f, 0f, Centre(town).Y + 20f);
         table.Next[pickedSlot].Position = pos;
-        if (_population is null || !_population.JoinPlayerSquad(world, picked, playerSquad.Id)) return;
+        if (_population is null || !MpBridge.JoinPlayerSquad(world, _population, _data, picked, playerSquad)) return;
         Log($"{town.Name}: recruited test animal {table.Cold(pickedSlot)?.Name ?? "animal"} ({picked}) into {playerSquad.Name} (testing)");
         _dirty = true;
     }

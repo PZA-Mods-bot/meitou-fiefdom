@@ -106,7 +106,7 @@ public sealed partial class FiefdomSystem
                 if (IsGuard(id)) HandInGuardUniform(world, leavingCold, r.Home, r.Town);
                 else HandInJobUniform(world, leavingCold, r.Town, JobUniformKeyOf(world, id));
             }
-            _player.Inputs(world, [new DismissCommand(c) { Tick = world.Tick }]);
+            DismissMember(world, c, TownOwnerIndex(world, r.Town));
             if (table.Cold(slot) is { IsPlayer: true }) continue;
 
             _residents.Remove(id);

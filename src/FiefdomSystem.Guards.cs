@@ -478,16 +478,31 @@ public sealed partial class FiefdomSystem
     /// game moves only between squads the player leads, so an independent squad at either end is led for that one move and independent again
     /// at once (only its independence changes; its AI, home and minds stay). True when the character is in <paramref name="to"/> after.
     /// </summary>
-    bool MoveTo(World world, CharacterId c, Squad to, int index = -1)
+    bool MoveTo(World world, CharacterId c, Squad to, int index = -1, int preferredSeat = -1)
     {
         var table = world.Characters;
         if (_player is null || _ai is null || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) return false;
         if (world.Squads.Find(cold.SquadId) is not { } from) return false;
         var flipped = new[] { from, to }.Where(s => s.Independent).Distinct().ToList();
         if (flipped.Count > 0) _ai.Inputs(world, [.. flipped.Select(s => (SimCommand)new SetSquadAutonomy(s.Id, true, Independent: false, Owner: ModId) { Tick = world.Tick })]);
-        _player.Inputs(world, [new MoveToSquadCommand(c, to.Id, index) { Tick = world.Tick }]);
+        var move = new MoveToSquadCommand(c, to.Id, index) { Tick = world.Tick };
+        MpBridge.SetCommandSeat(move, MpBridge.SeatIdForFaction(world, from.Faction, from.Id, to.Id, preferredSeat));
+        _player.Inputs(world, [move]);
         if (flipped.Count > 0) _ai.Inputs(world, [.. flipped.Select(s => (SimCommand)new SetSquadAutonomy(s.Id, true, Independent: true, Owner: ModId) { Tick = world.Tick })]);
         return table.TryResolveNext(c, out slot) && table.Cold(slot)?.SquadId == to.Id;
+    }
+
+    /// <summary>
+    /// Dismisses a character from their human faction via <see cref="DismissCommand"/>, stamping a controlling seat of
+    /// <paramref name="factionIndex"/> so multiplayer clans (non-seat-0 factions) execute cleanly.
+    /// </summary>
+    void DismissMember(World world, CharacterId c, int factionIndex, int preferredSeat = -1)
+    {
+        if (_player is null) return;
+        int squadId = world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold ? cold.SquadId : -1;
+        var cmd = new DismissCommand(c) { Tick = world.Tick };
+        MpBridge.SetCommandSeat(cmd, MpBridge.SeatIdForFaction(world, factionIndex, squadId, -1, preferredSeat));
+        _player.Inputs(world, [cmd]);
     }
 
     /// <summary>

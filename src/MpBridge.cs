@@ -51,6 +51,7 @@ public static class MpBridge
     static readonly MethodInfo? s_sqCappedHeads;
     static readonly MethodInfo? s_sqHeadCap;
     static readonly MethodInfo? s_sqLedSquads;
+    static readonly MethodInfo? s_dialogueJoin;
     static readonly PropertyInfo? s_bodyOptMaxFaction;
     static readonly PropertyInfo? s_bodyOptMaxSquad;
     static readonly PropertyInfo? s_snapViewer;
@@ -111,6 +112,9 @@ public static class MpBridge
         s_sqCappedHeads = typeof(SquadManagement).GetMethod("CappedHeads", [typeof(World), pfType]);
         s_sqHeadCap = typeof(SquadManagement).GetMethod("HeadCap", [typeof(World), pfType, typeof(int)]);
         s_sqLedSquads = typeof(SquadManagement).GetMethod("LedSquads", [typeof(World), pfType]);
+        var dialogueType = sim.GetType("Meitou.Simulation.Dialogue.DialogueSystem");
+        s_dialogueJoin = dialogueType?.GetMethod("Join", BindingFlags.NonPublic | BindingFlags.Static,
+            [typeof(World), typeof(Meitou.Simulation.Population.PopulationData), typeof(int), typeof(Squad), typeof(int)]);
 
         s_snapViewer = typeof(WorldSnapshot).GetProperty("Viewer");
         s_snapPlayers = typeof(WorldSnapshot).GetProperty("Players");
@@ -159,6 +163,59 @@ public static class MpBridge
 
     public static int CommandSeat(SimCommand command) =>
         s_cmdSeat is not null ? (int)s_cmdSeat.GetValue(command)! : 0;
+
+    /// <summary>
+    /// Stamps <see cref="SimCommand.Seat"/> on a command (a no-op on MeitouClient 0.27.0 where <c>Seat</c> does not exist).
+    /// </summary>
+    public static void SetCommandSeat(SimCommand command, int seatId)
+    {
+        if (s_cmdSeat is not null && s_cmdSeat.CanWrite && seatId > 0)
+            s_cmdSeat.SetValue(command, seatId);
+    }
+
+    /// <summary>
+    /// Picks a seat id belonging to <paramref name="factionIndex"/> that may control <paramref name="squadA"/> and
+    /// <paramref name="squadB"/> (when non-negative), preferring <paramref name="preferredSeat"/> and then a faction leader.
+    /// Returns 0 on single-player 0.27.0 or if no seat exists for that faction.
+    /// </summary>
+    public static int SeatIdForFaction(World world, int factionIndex, int squadA = -1, int squadB = -1, int preferredSeat = -1)
+    {
+        if (!s_available || Roster(world) is not { } roster || s_rosterSeats?.GetValue(roster) is not IEnumerable seats)
+            return 0;
+
+        int fallbackAny = -1;
+        int fallbackLeader = -1;
+        int controlAny = -1;
+        int controlLeader = -1;
+
+        foreach (var raw in seats)
+        {
+            if (raw is null) continue;
+            var info = WrapSeat(raw);
+            if (!info.FactionExists || info.FactionIndex != factionIndex) continue;
+
+            bool controls = (squadA < 0 || info.MayControl(squadA)) && (squadB < 0 || info.MayControl(squadB));
+            if (preferredSeat >= 0 && info.Id == preferredSeat && controls)
+                return info.Id;
+
+            if (controls)
+            {
+                if (info.Leads && controlLeader < 0) controlLeader = info.Id;
+                else if (controlAny < 0) controlAny = info.Id;
+            }
+            else
+            {
+                if (info.Leads && fallbackLeader < 0) fallbackLeader = info.Id;
+                else if (fallbackAny < 0) fallbackAny = info.Id;
+            }
+        }
+
+        if (controlLeader >= 0) return controlLeader;
+        if (controlAny >= 0) return controlAny;
+        if (fallbackLeader >= 0) return fallbackLeader;
+        if (fallbackAny >= 0) return fallbackAny;
+        return 0;
+    }
 
     public static int SeatCount(World world)
     {
@@ -286,6 +343,35 @@ public static class MpBridge
         if (!s_available || s_sqLedSquads is null) return SquadManagement.LedSquads(world);
         if (FindFaction(world, factionIndex) is not { } pf) return [];
         return (List<Squad>)s_sqLedSquads.Invoke(null, [world, pf])!;
+    }
+
+    /// <summary>
+    /// Recruits a living free NPC into <paramref name="squad"/>. Tries <see cref="Meitou.Simulation.Population.PopulationSystem.JoinPlayerSquad"/>
+    /// first; on MeitouClient builds where <c>JoinPlayerSquad</c> still checks only faction 0's squads, falls back to the engine's internal
+    /// <c>DialogueSystem.Join</c> for multiplayer clan squads with the exact same safety and cap checks.
+    /// </summary>
+    public static bool JoinPlayerSquad(
+        World world,
+        Meitou.Simulation.Population.PopulationSystem population,
+        Meitou.Simulation.Population.PopulationData data,
+        CharacterId character,
+        Squad squad)
+    {
+        if (population.JoinPlayerSquad(world, character, squad.Id)) return true;
+        if (!s_available || s_dialogueJoin is null) return false;
+        if (world.Characters.Phase == TablePhase.Parallel) return false;
+        if (squad.Dead || squad.PlatoonId >= 0 || !IsHumanFaction(world, squad.Faction)) return false;
+
+        var table = world.Characters;
+        if (!table.TryResolveNext(character, out int slot)
+            || table.Cold(slot) is not { IsPlayer: false, DiedTick: < 0, IsImprisoned: false })
+            return false;
+        if (squad.Members.Count >= MaxSquadSize(data)) return false;
+        if (!squad.Uncounted && CappedHeads(world, squad.Faction) >= MaxFactionSize(world, squad.Faction, data))
+            return false;
+
+        s_dialogueJoin.Invoke(null, [world, data, slot, squad, squad.Faction]);
+        return table.Cold(slot) is { IsPlayer: true } joined && joined.SquadId == squad.Id;
     }
 
     public static void RemoveFromSelections(World world, int factionIndex, CharacterId character)

@@ -547,7 +547,7 @@ public sealed partial class FiefdomSystem
 
         if (IsGuard(cold.LastingId.Value)) HandInGuardUniform(world, cold, resident.Home, resident.Town);
         else HandInJobUniform(world, cold, resident.Town, JobUniformKeyOf(world, cold.LastingId.Value));
-        _player.Inputs(world, [new DismissCommand(character) { Tick = world.Tick }]);
+        DismissMember(world, character, ownerFaction, source is not null ? MpBridge.CommandSeat(source) : -1);
         if (cold.IsPlayer) return;
 
         _residents.Remove(cold.LastingId.Value);
@@ -617,7 +617,7 @@ public sealed partial class FiefdomSystem
         cold.Orders |= CharacterOrders.Jobs;
         MpBridge.RemoveFromSelections(world, town.Owner, character);
 
-        if (!MoveTo(world, character, homeSquad))
+        if (!MoveTo(world, character, homeSquad, preferredSeat: source is not null ? MpBridge.CommandSeat(source) : -1))
         {
             PostFactionMessage(world, town.Owner, $"{cold.Name} could not move into the {home.Site.Name}.");
             return;
@@ -664,7 +664,7 @@ public sealed partial class FiefdomSystem
         }
 
         ulong id = cold.LastingId.Value;
-        if (!MoveTo(world, character, target))
+        if (!MoveTo(world, character, target, preferredSeat: seat.Id))
         {
             PostFactionMessage(world, ownerIndex, $"{resident.Name} could not rejoin {target.Name}.");
             return;
@@ -1166,7 +1166,7 @@ public sealed partial class FiefdomSystem
             var home = robot ? homes.OrderBy(h => h.Members).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0);
             if (home is null || HomeSquad(world, town, home) is not { } homeSquad) break;
             StopWalk(world, slot);
-            if (!_population!.JoinPlayerSquad(world, id, homeSquad.Id)) continue;
+            if (!MpBridge.JoinPlayerSquad(world, _population!, _data, id, homeSquad)) continue;
             GiveOwnName(world, id, cold);
             CapSettlerCombatStats(world, id, cold);
 
