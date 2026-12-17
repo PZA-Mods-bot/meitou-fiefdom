@@ -123,7 +123,7 @@ public sealed partial class FiefdomSystem
     string HireLineOf(World world, int slot, CharacterCold cold, string role, long fee)
     {
         string p = Steward.NameOf(PersonalityOf(world, slot, cold)).ToLowerInvariant();
-        string feeText = fee > 0 ? $"{fee:N0} cats" : "no fee";
+        string feeText = fee > 0 ? $"{FiefdomView.FormatNum(fee)} cats" : "no fee";
         return p switch
         {
             "honourable" => $"You built this place and kept us safe. As a {role}, I owe you my loyalty. Give me {feeText} to settle my affairs here and I will march with your squad.",
@@ -175,7 +175,7 @@ public sealed partial class FiefdomSystem
         long fee = HireFeeOf(cold);
         if (MpBridge.GetMoney(world, townOwner) < fee)
         {
-            PostFactionMessage(world, townOwner, $"You need {fee:N0} cats to hire {resident.Name}.");
+            PostFactionMessage(world, townOwner, $"You need {FiefdomView.FormatNum(fee)} cats to hire {resident.Name}.");
             return;
         }
 
@@ -225,7 +225,7 @@ public sealed partial class FiefdomSystem
         ClearGuardTracking(world, id);
         foreach (int sId in _hireTalkBySeat.Where(kv => kv.Value == id).Select(kv => kv.Key).ToList())
             _hireTalkBySeat.Remove(sId);
-        TownOf(resident.Town).Tell(world.GameHours, $"{ActorPrefix(world, cmd)}{resident.Name} was hired into {target.Name} for {fee:N0} cats");
+        TownOf(resident.Town).Tell(world.GameHours, $"{ActorPrefix(world, cmd)}{resident.Name} was hired into {target.Name} for {FiefdomView.FormatNum(fee)} cats");
         Log($"{resident.Town}: {resident.Name} hired into player squad {target.Name} ({target.Id}) for {fee} cats");
         world.Bark(cmd.Resident, "Glad to be aboard!");
         RebuildTitles(world);

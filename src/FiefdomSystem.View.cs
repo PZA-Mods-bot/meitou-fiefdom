@@ -61,7 +61,15 @@ public sealed record FiefdomView(
     /// <summary>Unselected Fiefdom town residents, animals, and slaves to hide on the world map when the setting is on.</summary>
     public IReadOnlySet<CharacterId> MapHidden { get; init; } = s_emptyMapHidden;
 
-    /// <summary>The open hiring conversation for <paramref name="seatId"/>, or null when closed.</summary>
+    /// <summary>
+    /// Formats a whole number with ASCII comma thousands separators using <see cref="CultureInfo.InvariantCulture"/>, avoiding locale-specific
+    /// non-breaking space separators (such as French U+202F) that Kenshi's bitmap fonts render as '?'.
+    /// </summary>
+    internal static string FormatNum(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The open hiring conversation for <paramref name="seatId"/>, or null when closed.
+    /// </summary>
     public HireTalkView? HireTalkFor(int seatId) =>
         HireTalks.TryGetValue(seatId, out var talk) ? talk : seatId == 0 ? HireTalk : null;
 }
@@ -1362,7 +1370,7 @@ public sealed partial class FiefdomSystem
             ? $"{allowed.Count} of {members.Count} people ({string.Join(", ", races)}) match your race rules and ask to live here ({blocked.Count} of kept-out races will move on)"
             : $"{members.Count} {(members.Count == 1 ? "person" : "people")} ({string.Join(", ", races)}) {(members.Count == 1 ? "asks" : "ask")} to live here";
         if (a.RuleBroken is { } broken) text += $" ({broken})";
-        text += squad.Money > 0 ? $". They bring {squad.Money:N0} cats of their own into their home's purse" : ". They bring no money";
+        text += squad.Money > 0 ? $". They bring {FiefdomView.FormatNum(squad.Money)} cats of their own into their home's purse" : ". They bring no money";
         text += a.Armed ? " and carry weapons." : " and come unarmed.";
         return new GroupLine(g.Serial, text, !g.Accepted, a.HardRefusal);
     }

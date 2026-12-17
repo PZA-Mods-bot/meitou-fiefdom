@@ -345,7 +345,7 @@ sealed class FiefdomUi : IUiExtension
     /// </summary>
     static UiBuildingAction ShopButton(CounterShopView shop)
     {
-        string who = shop.MerchantName is { } name ? $"{name}, {shop.Purse:N0} cats" : "no merchant";
+        string who = shop.MerchantName is { } name ? $"{name}, {FiefdomView.FormatNum(shop.Purse)} cats" : "no merchant";
         string caption = $"Shop: {FiefdomSystem.GoodsSummary(shop.Sells)} ({who})";
         const string tip = "Open this shop counter's settings: choose what it sells, whether it buys town surplus, and assign its merchant.";
         return new UiBuildingAction(caption, tip, () =>
@@ -543,11 +543,11 @@ sealed class FiefdomUi : IUiExtension
         sheet.Title("hire-title", $"{talk.Name} ({talk.Role})");
         sheet.Line("hire-line", $"\"{talk.Line}\"");
         if (talk.StatsSummary.Length > 0) sheet.Line("hire-stats", $"Skills: {talk.StatsSummary}", note: true);
-        sheet.Line("hire-money", $"Faction money: {talk.PlayerMoney:N0} cats", note: true);
+        sheet.Line("hire-money", $"Faction money: {FiefdomView.FormatNum(talk.PlayerMoney)} cats", note: true);
         string acceptLabel = !canManage
             ? "1. Leader permission needed to hire"
             : talk.Fee > 0
-                ? (talk.CanAfford ? $"1. Here is {talk.Fee:N0} cats. Welcome to the squad." : $"1. Need {talk.Fee:N0} cats to hire")
+                ? (talk.CanAfford ? $"1. Here is {FiefdomView.FormatNum(talk.Fee)} cats. Welcome to the squad." : $"1. Need {FiefdomView.FormatNum(talk.Fee)} cats to hire")
                 : "1. Welcome to the squad.";
         sheet.Buttons(("hire-accept", acceptLabel, "hire-accept", canHire));
         sheet.Buttons(("hire-close", "2. Maybe another time.", "hire-close", false));
@@ -1154,7 +1154,7 @@ sealed class FiefdomUi : IUiExtension
             ("pill-res", $"Residents {HexBright}{town.Residents}/{town.Cap}", 112f, true),
             ("pill-beds", $"Beds {HexBright}{town.FreeBeds} free", 92f, false),
             ("pill-idle", $"Idle {idleHex}{town.Unposted.Count}", 62f, false),
-            ("pill-net", $"Net {netHex}{netSign}{net:N0}/d", 112f, true),
+            ("pill-net", $"Net {netHex}{netSign}{FiefdomView.FormatNum(net)}/d", 112f, true),
             ("pill-open", $"Settlers {openHex}{(town.Open ? "Open" : "Closed")}", 104f, true),
         ];
         bool compactHeader = headerW < 780f;
@@ -1493,24 +1493,24 @@ sealed class FiefdomUi : IUiExtension
         float budgetH = Math.Max(140f, remH - 34f);
         var b = town.Budget;
         string netSign = b.NetPerDay >= 0 ? "+" : "";
-        string netStr = $"{(b.NetPerDay >= 0 ? HexGood : HexBad)}{netSign}{b.NetPerDay:N0} cats/day";
+        string netStr = $"{(b.NetPerDay >= 0 ? HexGood : HexBad)}{netSign}{FiefdomView.FormatNum(b.NetPerDay)} cats/day";
         var budget = MakeCard(keys, "ov-budget", "DAILY BUDGET (ESTIMATE)", netStr, rightX, y, colW, budgetH);
         float by = 28f;
-        by = AddKvRow(budget, keys, "ov-b-w", by, 0, "Worker wages", $"{HexBad}-{b.WorkerWagesPerDay:N0} cats");
-        by = AddKvRow(budget, keys, "ov-b-g", by, 1, "Guard wages", $"{HexBad}-{b.GuardWagesPerDay:N0} cats");
-        by = AddKvRow(budget, keys, "ov-b-r", by, 2, "Town role wages", $"{HexBad}-{b.RoleWagesPerDay:N0} cats");
-        by = AddKvRow(budget, keys, "ov-b-wt", by, 3, $"{HexBright}Total projected wages", $"{HexBad}-{b.TotalWagesPerDay:N0} cats/day");
+        by = AddKvRow(budget, keys, "ov-b-w", by, 0, "Worker wages", $"{HexBad}-{FiefdomView.FormatNum(b.WorkerWagesPerDay)} cats");
+        by = AddKvRow(budget, keys, "ov-b-g", by, 1, "Guard wages", $"{HexBad}-{FiefdomView.FormatNum(b.GuardWagesPerDay)} cats");
+        by = AddKvRow(budget, keys, "ov-b-r", by, 2, "Town role wages", $"{HexBad}-{FiefdomView.FormatNum(b.RoleWagesPerDay)} cats");
+        by = AddKvRow(budget, keys, "ov-b-wt", by, 3, $"{HexBright}Total projected wages", $"{HexBad}-{FiefdomView.FormatNum(b.TotalWagesPerDay)} cats/day");
         by += 6f;
-        by = AddKvRow(budget, keys, "ov-b-mc", by, 4, "Merchant cuts (yesterday)", $"{HexGood}+{b.YesterdayMerchantCut:N0} cats");
-        by = AddKvRow(budget, keys, "ov-b-ds", by, 5, "Direct sales & inn (yesterday)", $"{HexGood}+{b.YesterdayDirectSales:N0} cats");
-        by = AddKvRow(budget, keys, "ov-b-tr", by, 6, "Caravan profit (yesterday)", $"{HexGood}+{b.YesterdayTraderProfit:N0} cats");
-        by = AddKvRow(budget, keys, "ov-b-tt", by, 7, $"{HexBright}Yesterday's total takings", $"{HexGood}+{b.YesterdayTakings:N0} cats");
+        by = AddKvRow(budget, keys, "ov-b-mc", by, 4, "Merchant cuts (yesterday)", $"{HexGood}+{FiefdomView.FormatNum(b.YesterdayMerchantCut)} cats");
+        by = AddKvRow(budget, keys, "ov-b-ds", by, 5, "Direct sales & inn (yesterday)", $"{HexGood}+{FiefdomView.FormatNum(b.YesterdayDirectSales)} cats");
+        by = AddKvRow(budget, keys, "ov-b-tr", by, 6, "Caravan profit (yesterday)", $"{HexGood}+{FiefdomView.FormatNum(b.YesterdayTraderProfit)} cats");
+        by = AddKvRow(budget, keys, "ov-b-tt", by, 7, $"{HexBright}Yesterday's total takings", $"{HexGood}+{FiefdomView.FormatNum(b.YesterdayTakings)} cats");
         by += 6f;
-        by = AddKvRow(budget, keys, "ov-b-td", by, 8, "Today's takings so far", $"{HexGold}+{b.TodayTakings:N0} cats");
+        by = AddKvRow(budget, keys, "ov-b-td", by, 8, "Today's takings so far", $"{HexGold}+{FiefdomView.FormatNum(b.TodayTakings)} cats");
         if (town.LastPaid > 0 || town.LastUnpaid > 0)
         {
             string unpaidPart = town.LastUnpaid > 0 ? $", {HexBad}{town.LastUnpaid} unpaid" : "";
-            AddKvRow(budget, keys, "ov-b-last", by, 9, "Last day change", $"{HexInk}{town.LastPaid:N0} cats paid{unpaidPart}");
+            AddKvRow(budget, keys, "ov-b-last", by, 9, "Last day change", $"{HexInk}{FiefdomView.FormatNum(town.LastPaid)} cats paid{unpaidPart}");
         }
         parent.Children.Add(budget);
 
@@ -1923,7 +1923,7 @@ sealed class FiefdomUi : IUiExtension
         into.Children.Add(new UiNode(keys.Node("cj-wage-note"), UiNodeKind.Label)
         {
             Placement = P(UiLength.Fill, 20f), Style = keys.Note,
-            Text = $"Wage: {HexBright}{cj.DailyWageEstimate:N0} cats/day{HexDim} (automatic from role and shift)",
+            Text = $"Wage: {HexBright}{FiefdomView.FormatNum(cj.DailyWageEstimate)} cats/day{HexDim} (automatic from role and shift)",
         });
 
         var dutyHdr = new UiNode(keys.Node("cj-duty-hdr")) { Placement = P(UiLength.Fill, 22f), Pickable = false };
@@ -2077,7 +2077,7 @@ sealed class FiefdomUi : IUiExtension
             into.Children.Add(new UiNode(keys.Node("people-shop-status"), UiNodeKind.Label)
             {
                 Placement = P(UiLength.Fill, 20f), Style = keys.Note,
-                Text = $"Purse: {HexBright}{line.Purse:N0}c  {HexDim}|  Stock: {HexBright}{line.StockCount}  {HexDim}|  {HexGold}{tier.Label}",
+                Text = $"Purse: {HexBright}{FiefdomView.FormatNum(line.Purse)}c  {HexDim}|  Stock: {HexBright}{line.StockCount}  {HexDim}|  {HexGold}{tier.Label}",
             });
             AddGoodsGrid(into, keys, "people-sells", "sells", line.Sells);
             var surp = new UiNode(keys.Node("insp-surplus")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
