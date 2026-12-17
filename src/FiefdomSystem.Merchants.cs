@@ -83,9 +83,19 @@ public sealed partial class FiefdomSystem : IChooserOwner
     public const Goods DefaultSells = Goods.Food;
 
     /// <summary>
-    /// How close, in world units, a merchant must stand to a box or counter to move goods or tend their stall.
+    /// How close, in world units, a runner, medic, or merchant must stand to a storage box or person to hand over goods.
     /// </summary>
     const float Reach = 60;
+
+    /// <summary>
+    /// How close, in world units, a merchant must stand to a storage box to buy surplus goods from town stock.
+    /// </summary>
+    const float BoxReach = 45f;
+
+    /// <summary>
+    /// How close, in world units, a merchant must get to their counter's standing spot to arrive, and how far they may be nudged before walking back.
+    /// </summary>
+    const float CounterArriveReach = 10f, CounterHoldReach = 16f;
 
     /// <summary>
     /// Baseline target stock value (in cats) that a brand-new merchant shop slowly accumulates toward before purse growth.
@@ -121,6 +131,11 @@ public sealed partial class FiefdomSystem : IChooserOwner
     /// Where each merchant on our walk is headed, by lasting id (not saved: after a load the job starts again).
     /// </summary>
     readonly Dictionary<ulong, string> _trips = [];
+
+    /// <summary>
+    /// Cached walkable standing spot and facing yaw for each staffed shop counter (rebuilt on the serial step; read by the pure job check).
+    /// </summary>
+    readonly Dictionary<string, (Vector3 Spot, float Yaw)> _counterSpots = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The town-stock goods each merchant carries for their shop, by lasting id, then item record and units (saved). Only these go into shop stock,
@@ -651,12 +666,21 @@ public sealed partial class FiefdomSystem : IChooserOwner
         SyncMerchantSquads(world);
         StepTrickle(world);
         PlanRestocks(world);
+        RefreshCounterSpots(world);
         var table = world.Characters;
         foreach (var (id, holder) in _holders)
         {
-            if (!_trips.TryGetValue(id, out string? target)) continue;
+            if (!IsMerchant(world, holder)) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) continue;
+
+            if (!_trips.TryGetValue(id, out string? target))
+            {
+                if (cold.Running is { Row: (TaskType)MerchantRow } && table.Next[slot].Task == (byte)CharacterTask.Idle
+                    && _counterSpots.TryGetValue(holder.Site, out var idlePost))
+                    table.Next[slot].Yaw = idlePost.Yaw;
+                continue;
+            }
             if (cold.Running is not { Row: (TaskType)MerchantRow } || cold.Inventory is not { } inv)
             {
                 _trips.Remove(id);
@@ -664,10 +688,21 @@ public sealed partial class FiefdomSystem : IChooserOwner
             }
             if (world.Buildings.Find(target) is not { } site) continue;
             var at = table.Next[slot].Position;
-            if (Vector2.Distance(new(at.X, at.Z), new(site.Position.X, site.Position.Z)) > Reach) continue;
+            bool toCounter = target == holder.Site;
+            float heightLimit = SiteReach.HeightLimit(door: false, inBuilding: SiteReach.InBuilding(site));
+            Vector3 goalPos = toCounter && _counterSpots.TryGetValue(holder.Site, out var counterPost) ? counterPost.Spot : site.Position;
+            float dist = Vector2.Distance(new(at.X, at.Z), new(goalPos.X, goalPos.Z));
+            bool sameFloor = MathF.Abs(at.Y - goalPos.Y) <= heightLimit;
+            bool walkEnded = table.Next[slot].Task != (byte)CharacterTask.GoTo;
+            float arriveReach = toCounter ? (walkEnded ? CounterHoldReach : CounterArriveReach) : BoxReach;
+            if (!sameFloor || dist > arriveReach)
+            {
+                if (walkEnded) _trips.Remove(id);
+                continue;
+            }
 
             var sells = SellsAt(holder.Site);
-            if (target == holder.Site && ShopSquadOf(world, holder.Site) is { Shop: { } shop })
+            if (toCounter && ShopSquadOf(world, holder.Site) is { Shop: { } shop })
             {
                 int moved = 0;
                 foreach (var item in inv.Items.Where(i => i.Section == Carried).ToList())
@@ -741,13 +776,74 @@ public sealed partial class FiefdomSystem : IChooserOwner
     }
 
     /// <summary>
-    /// Whether the character in <paramref name="slot"/> stands far enough from <paramref name="counter"/> to walk back and tend their stall.
+    /// Refreshes the cached walkable standing spot and facing yaw for every staffed shop counter (on first sight and every five seconds so moved
+    /// counters or newly loaded navmesh tiles pick up their exact spot).
     /// </summary>
-    static bool FarFromCounter(World world, int slot, string counter)
+    void RefreshCounterSpots(World world)
+    {
+        bool periodic = world.Tick % 150 == 0;
+        if (periodic) _counterSpots.Clear();
+        foreach (var (_, holder) in _holders)
+        {
+            if (!IsMerchant(world, holder)) continue;
+            if (!periodic && _counterSpots.ContainsKey(holder.Site)) continue;
+            if (world.Buildings.Find(holder.Site) is not { Complete: true } counter) continue;
+            _counterSpots[holder.Site] = ComputeCounterSpot(world, counter);
+        }
+    }
+
+    /// <summary>
+    /// Computes a walkable standing spot right beside <paramref name="counter"/> on its floor (and inside the same building room when indoors),
+    /// preferring any shopkeeper/use node on the counter's building record, else the closest walkable floor spot biased behind the counter.
+    /// </summary>
+    (Vector3 Spot, float Yaw) ComputeCounterSpot(World world, BuildSite counter)
+    {
+        var walk = world.Walkability;
+        float floorY = SiteReach.FloorAt(walk, counter.Position);
+        bool indoors = SiteReach.InBuilding(counter);
+        float heightLimit = SiteReach.HeightLimit(door: false, inBuilding: indoors);
+        string? roomId = indoors && walk.InteriorNear(counter.Position, 20f) == counter.Parent ? counter.Parent : null;
+        Func<Vector3, bool>? inRoom = roomId is not null ? p => walk.InteriorNear(p, 4f) == roomId : null;
+
+        if (_data.Db.Find(counter.Record) is { } rec)
+        {
+            float scale = rec.GetFloat("scale", 1f) is > 0f and var s ? s : 1f;
+            foreach (var inst in rec.Instances.Values)
+            {
+                if (inst.IsCleared || _data.Db.Find(inst.Target) is not { } node || !node.GetBool("is node")) continue;
+                int nodeType = node.GetInt("node type", -1);
+                if (nodeType is not (0 or 1)) continue;
+                var at = counter.Position + Vector3.Transform(inst.Position * scale, counter.Rotation);
+                if (!walk.TryStand(at.X, at.Z, floorY, out float ny) || MathF.Abs(ny - floorY) > heightLimit) continue;
+                var nodeSpot = new Vector3(at.X, ny, at.Z);
+                if (inRoom is not null && !inRoom(nodeSpot)) continue;
+                float nodeYaw = MathF.Atan2(counter.Position.X - nodeSpot.X, counter.Position.Z - nodeSpot.Z);
+                return (nodeSpot, nodeYaw);
+            }
+        }
+
+        // Bias toward one consistent side of the counter (local -Z, behind the counter) so the merchant does not default to the doorway side when both sides are open.
+        var prefer = counter.Position + Vector3.Transform(new Vector3(0f, 0f, -14f), counter.Rotation);
+        var spot = SiteReach.WorkSpot(walk, null, counter, floorY, heightLimit, 26f, prefer, inRoom);
+        float dx = counter.Position.X - spot.X, dz = counter.Position.Z - spot.Z;
+        float yaw = dx * dx + dz * dz > 1e-4f
+            ? MathF.Atan2(dx, dz)
+            : MathF.Atan2(Vector3.Transform(Vector3.UnitZ, counter.Rotation).X, Vector3.Transform(Vector3.UnitZ, counter.Rotation).Z);
+        return (spot, yaw);
+    }
+
+    /// <summary>
+    /// Whether the character in <paramref name="slot"/> stands far enough from <paramref name="counter"/>'s standing spot (or on another floor)
+    /// to walk back and tend their stall.
+    /// </summary>
+    bool FarFromCounter(World world, int slot, string counter)
     {
         if (world.Buildings.Find(counter) is not { } site) return false;
         var at = world.Characters.Next[slot].Position;
-        return Vector2.Distance(new(at.X, at.Z), new(site.Position.X, site.Position.Z)) > Reach;
+        var goal = _counterSpots.TryGetValue(counter, out var post) ? post.Spot : site.Position;
+        float heightLimit = SiteReach.HeightLimit(door: false, inBuilding: SiteReach.InBuilding(site));
+        if (MathF.Abs(at.Y - goal.Y) > heightLimit) return true;
+        return Vector2.Distance(new(at.X, at.Z), new(goal.X, goal.Z)) > CounterHoldReach;
     }
 
     /// <summary>
@@ -766,13 +862,28 @@ public sealed partial class FiefdomSystem : IChooserOwner
         {
             if (world.Buildings.Find(counter) is not { Complete: true }) return;
             TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Idle, (TaskType)MerchantRow, TaskSource.Job) { Job = k });
+            if (_counterSpots.TryGetValue(counter, out var post)) table.Next[slot].Yaw = post.Yaw;
             return;
         }
         if (world.Buildings.Find(target) is not { } site) return;
 
+        Vector3 point;
+        if (target == counter)
+        {
+            if (!_counterSpots.TryGetValue(counter, out var post))
+                _counterSpots[counter] = post = ComputeCounterSpot(world, site);
+            point = post.Spot;
+        }
+        else
+        {
+            float boxFloor = SiteReach.FloorAt(world.Walkability, site.Position);
+            float boxHeight = SiteReach.HeightLimit(door: false, inBuilding: SiteReach.InBuilding(site));
+            point = SiteReach.WorkSpot(world.Walkability, null, site, boxFloor, boxHeight, BoxReach, table.Next[slot].Position, null);
+        }
+
         var result = TaskStart.Start(world, slot, new TaskRequest(CharacterTask.GoTo, (TaskType)MerchantRow, TaskSource.Job)
         {
-            Job = k, Point = site.Position, Mode = (byte)Meitou.Simulation.Movement.SpeedMode.Walk,
+            Job = k, Point = point, Mode = (byte)Meitou.Simulation.Movement.SpeedMode.Walk,
         });
         _trips[cold.LastingId.Value] = target;
         Log($"{cold.Name}: merchant walk to {site.Name} ({target}): {result}");
@@ -792,7 +903,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
             var cold = world.Characters.Cold(slot);
             if (cold is null || k >= cold.Jobs.Count || cold.Jobs[k].Site is not { } counter) return DecisionCheck.No("no counter");
             if (world.Buildings.Find(counter) is not { Complete: true }) return DecisionCheck.No("counter gone");
-            bool needsWalk = owner.CarriesFor(cold, counter) || owner._restockFrom.ContainsKey(counter) || FarFromCounter(world, slot, counter);
+            bool needsWalk = owner.CarriesFor(cold, counter) || owner._restockFrom.ContainsKey(counter) || owner.FarFromCounter(world, slot, counter);
             if (cold.Running is { Row: (TaskType)MerchantRow, Source: TaskSource.Job } run && run.Job == k)
             {
                 byte task = world.Characters.Next[slot].Task;

@@ -915,14 +915,23 @@ public sealed partial class FiefdomSystem
             }
             if (rank < GuardsPerGate)
             {
-                var (spots, outDir) = GateFlankSpots(world, town, gateSite);
-                float facingYaw = MathF.Atan2(outDir.X, outDir.Y);
-                _gatePostActive[id] = (spots[rank], facingYaw);
+                if (world.Tick % 150 == 0 || !_gatePostActive.ContainsKey(id))
+                {
+                    var (spots, outDir) = GateFlankSpots(world, town, gateSite);
+                    float facingYaw = MathF.Atan2(outDir.X, outDir.Y);
+                    _gatePostActive[id] = (spots[rank], facingYaw);
+                }
                 if (!cold.Jobs.Any(j => j.Type == (TaskType)GateGuardRow))
                 {
                     cold.Jobs.Add(new PermaJob((TaskType)GateGuardRow, ""));
                     cold.Orders |= CharacterOrders.Jobs;
                     DecisionSystem.Request(cold);
+                }
+                if (cold.Running is { Row: (TaskType)GateGuardRow } && _gatePostActive.TryGetValue(id, out var post))
+                {
+                    var pos = world.Characters.Next[slot].Position;
+                    float dist = Vector2.Distance(new(pos.X, pos.Z), new(post.Spot.X, post.Spot.Z));
+                    if (dist <= 12f) world.Characters.Next[slot].Yaw = post.OutYaw;
                 }
                 return;
             }

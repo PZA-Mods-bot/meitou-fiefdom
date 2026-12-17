@@ -278,7 +278,7 @@ public sealed partial class FiefdomSystem
             bool treating = alive && table.Next[gs].Task == (byte)CharacterTask.Treat;
             bool onWay = alive && OnTreatWay(world, gs);
             bool needs = !p.IsNone && table.TryResolveNext(p, out int ps) && table.Next[ps].Alive && table.Cold(ps) is { } pc
-                && FirstAidSystem.NeedsFirstAid(world, pc);
+                && (FirstAidSystem.NeedsFirstAid(world, pc) || NeedsRobotRepair(world, pc));
             long age = world.Tick - job.Sent;
             if (treating && needs) continue;
             if (!treating && needs && (age < TreatStartTicks || onWay && age < TreatWalkTicks)) continue;

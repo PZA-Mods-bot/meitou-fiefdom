@@ -140,6 +140,59 @@ public sealed partial class FiefdomSystem : ITradeObserver
     }
 
     /// <summary>
+    /// Handles a trade notice from an external code mod (such as TradeJobs) that bought from or sold to a Fiefdom town merchant's squad directly.
+    /// </summary>
+    internal bool RecordExternalMerchantTrade(World world, CharacterId merchant, CharacterId customer, string itemSummary, int units,
+        long totalCats, bool merchantSoldToCustomer)
+    {
+        if (merchant.IsNone || units <= 0 || totalCats <= 0) return false;
+        var table = world.Characters;
+        if (!table.TryResolveNext(merchant, out int mslot) || table.Cold(mslot) is not { } mcold) return false;
+        if (world.Squads.Find(mcold.SquadId) is not { Dead: false } merchantSquad) return false;
+        if (!merchantSquad.ModTags.TryGetValue(ModId, out string? tag) || !tag.StartsWith(ShopTag, StringComparison.Ordinal)) return false;
+
+        string counterId = tag[ShopTag.Length..];
+        if (world.Buildings.Find(counterId) is not { } counter) return false;
+        int townNumber = TownOf(world, counter);
+        if (townNumber < 0 || world.Buildings.FindTown(townNumber) is not { } town || !IsFiefdom(world, town)
+            || KeyOf(town) is not { } townKey) return false;
+
+        CharacterCold? ccold = !customer.IsNone && table.TryResolveNext(customer, out int cslot) ? table.Cold(cslot) : null;
+        string item = string.IsNullOrWhiteSpace(itemSummary) ? $"{units} item(s)" : itemSummary;
+        string customerName = ccold?.Name ?? "a trader";
+
+        if (merchantSoldToCustomer)
+        {
+            long cut = 0;
+            if (ccold is null || ccold.Faction != town.Owner)
+            {
+                int cutPercent = Math.Clamp(FiefdomSettings.Current.PlayerSalesCutPercent, 0, 100);
+                cut = totalCats * cutPercent / 100;
+                ulong? merchantLid = MerchantOf(world, counterId);
+                if (merchantLid is { } dlid && FiefdomApi.DecisionHooks.Length > 0)
+                    cut = DecideSaleSplit(world, townKey, dlid, totalCats, cut).Cut;
+                cut = Math.Clamp(cut, 0, Math.Max(0, merchantSquad.Money));
+                if (cut > 0)
+                {
+                    merchantSquad.Money -= cut;
+                    AddTownMoney(world, town, cut);
+                    RecordPlayerCut(townKey, cut);
+                }
+                TownOf(townKey)?.Tell(world.GameHours, $"{customerName} bought {item} from {mcold.Name} for {FiefdomView.FormatNum(totalCats)} cats");
+            }
+            ReportSale(world, townKey, town.Name, counterId, ccold, item, totalCats);
+            Log($"{town.Name}: external trade: {customerName} bought {item} (x{units}) from {mcold.Name} for {totalCats} cats (player cut {cut}, purse {merchantSquad.Money})");
+        }
+        else
+        {
+            Log($"{town.Name}: external trade: {customerName} sold {item} (x{units}) to {mcold.Name} for {totalCats} cats (purse {merchantSquad.Money})");
+        }
+
+        _dirty = true;
+        return true;
+    }
+
+    /// <summary>
     /// Records the player's cut from a merchant's visitor sale for the day's news and cost estimator.
     /// </summary>
     void RecordPlayerCut(string townKey, long cut)

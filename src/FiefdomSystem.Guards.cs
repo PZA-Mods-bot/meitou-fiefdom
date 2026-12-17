@@ -756,20 +756,112 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Computes four flanking gate-guard positions on the flat interior apron past the gate ramp (facing out, away from the town centre):
-    /// front-left, front-right, rear-left, rear-right, clearing both Level 1 gates and raised Level 2+ gate side piers and ramps.
+    /// Computes four flanking gate-guard positions on the flat interior apron inside the gate's opening (facing out, away from the town centre):
+    /// front-left, front-right, rear-left, rear-right. Lateral offsets stay inside the gate's clear corridor rather than past the side piers,
+    /// and every candidate is verified on the navmesh for walkability, ground level, clear line of sight to the gate throat, and unobstructed
+    /// forward line of sight toward the gate opening so guards never stand behind a wall or pier.
     /// </summary>
     static (Vector3[] Spots, Vector2 OutDir) GateFlankSpots(World world, PlayerTown town, BuildSite gate)
     {
         var (doorPos, outDir, halfWidth) = GateDoorFrame(world, town, gate);
+        var walk = world.Walkability;
+        var outVec = new Vector3(outDir.X, 0f, outDir.Y);
         var inVec = new Vector3(-outDir.X, 0f, -outDir.Y);
         var rightVec = new Vector3(-outDir.Y, 0f, outDir.X);
+
+        // Anchor the gate throat on walkable ground straight inside the gate opening.
+        Vector3 throat = doorPos + inVec * 32f;
+        ReadOnlySpan<float> throatDepths = [24f, 32f, 40f, 18f, 48f];
+        foreach (float d in throatDepths)
+        {
+            float tx = doorPos.X + inVec.X * d, tz = doorPos.Z + inVec.Z * d;
+            if (walk.TryStand(tx, tz, doorPos.Y, out float ty) && walk.IsOnSurface(tx, tz, ty) && MathF.Abs(ty - doorPos.Y) <= 35f)
+            {
+                throat = new Vector3(tx, ty, tz);
+                break;
+            }
+        }
+        bool throatOutdoors = walk.InteriorNear(throat, 2f) is null;
+
+        // Stay inside the gate opening width rather than wider than halfWidth (where side piers and attached walls sit).
+        float innerFlank = MathF.Max(6f, MathF.Min(halfWidth - 4f, halfWidth * 0.70f));
+        float outerFlank = MathF.Max(9f, MathF.Min(halfWidth - 1.5f, halfWidth * 0.85f));
+
         var spots = new Vector3[GuardsPerGate];
-        spots[0] = doorPos + inVec * 44f - rightVec * (halfWidth + 6f);
-        spots[1] = doorPos + inVec * 44f + rightVec * (halfWidth + 6f);
-        spots[2] = doorPos + inVec * 56f - rightVec * (halfWidth + 12f);
-        spots[3] = doorPos + inVec * 56f + rightVec * (halfWidth + 12f);
+        for (int i = 0; i < GuardsPerGate; i++)
+        {
+            float side = (i % 2 == 0) ? -1f : 1f;
+            bool front = i < 2;
+            ReadOnlySpan<(float Depth, float Lateral)> candidates = front
+                ? [
+                    (38f, side * innerFlank),
+                    (44f, side * innerFlank),
+                    (38f, side * (innerFlank * 0.6f)),
+                    (48f, side * (innerFlank * 0.6f)),
+                    (30f, side * (innerFlank * 0.6f)),
+                    (56f, side * (innerFlank * 0.5f)),
+                    (42f, side * 5f),
+                    (54f, side * 5f),
+                    (44f, -side * innerFlank),
+                    (56f, -side * (innerFlank * 0.6f)),
+                    (36f, 0f),
+                    (52f, 0f),
+                  ]
+                : [
+                    (52f, side * outerFlank),
+                    (56f, side * innerFlank),
+                    (52f, side * (innerFlank * 0.7f)),
+                    (62f, side * (innerFlank * 0.7f)),
+                    (44f, side * (innerFlank * 0.5f)),
+                    (68f, side * (innerFlank * 0.5f)),
+                    (58f, side * 5f),
+                    (68f, side * 5f),
+                    (56f, -side * outerFlank),
+                    (64f, -side * (innerFlank * 0.6f)),
+                    (62f, 0f),
+                    (46f, 0f),
+                  ];
+
+            spots[i] = PickClearGateSpot(walk, doorPos, throat, inVec, outVec, rightVec, throatOutdoors, candidates, spots, i);
+        }
+
         return (spots, outDir);
+    }
+
+    static Vector3 PickClearGateSpot(IWalkability walk, Vector3 doorPos, Vector3 throat, Vector3 inVec, Vector3 outVec, Vector3 rightVec,
+        bool throatOutdoors, ReadOnlySpan<(float Depth, float Lateral)> candidates, Vector3[] chosen, int count)
+    {
+        for (int pass = 0; pass < 2; pass++)
+        {
+            float minSepSq = pass == 0 ? 100f : 25f;
+            foreach (var (depth, lateral) in candidates)
+            {
+                float x = doorPos.X + inVec.X * depth + rightVec.X * lateral;
+                float z = doorPos.Z + inVec.Z * depth + rightVec.Z * lateral;
+                if (!walk.TryStand(x, z, throat.Y, out float gy) || !walk.IsOnSurface(x, z, gy)) continue;
+                if (MathF.Abs(gy - throat.Y) > 35f) continue;
+
+                var spot = new Vector3(x, gy, z);
+                if (throatOutdoors && walk.InteriorNear(spot, 2f) is not null) continue;
+                if (!walk.LineOfSight(throat, spot)) continue;
+
+                // Stop 14 units inside the door leaf so a closed gate door never blocks the forward sightline check, while any wall or pier in front does.
+                float forwardStep = MathF.Max(8f, depth - 14f);
+                var ahead = new Vector3(x + outVec.X * forwardStep, gy, z + outVec.Z * forwardStep);
+                if (walk.TryStand(ahead.X, ahead.Z, gy, out float ay) && MathF.Abs(ay - gy) <= 35f) ahead = ahead with { Y = ay };
+                if (!walk.LineOfSight(spot, ahead)) continue;
+
+                bool crowded = false;
+                for (int j = 0; j < count; j++)
+                {
+                    float dx = spot.X - chosen[j].X, dz = spot.Z - chosen[j].Z;
+                    if (dx * dx + dz * dz < minSepSq) { crowded = true; break; }
+                }
+                if (crowded) continue;
+                return spot;
+            }
+        }
+        return throat;
     }
 
     /// <summary>

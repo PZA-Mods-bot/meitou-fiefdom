@@ -114,4 +114,19 @@ public static partial class FiefdomApi
         ArgumentNullException.ThrowIfNull(world);
         return SystemOf(world) is { } sys ? sys.PrisonerInfos(world, townKey) : [];
     }
+
+    /// <summary>
+    /// Reports a trade completed directly with a Fiefdom town merchant by another code mod (after money and items have already moved between the
+    /// customer and the merchant's squad). Uses only engine and primitive types so other mods can call it through soft reflection without a hard
+    /// reference to Fiefdom. When <paramref name="merchantSoldToCustomer"/> is true and the customer belongs to another faction, transfers the town
+    /// owner's configured merchant cut from the merchant's purse, records daily takings, and emits <see cref="FiefdomTownEventKind.SaleMade"/>.
+    /// Returns true if <paramref name="merchant"/> is a Fiefdom town merchant.
+    /// </summary>
+    public static bool NotifyExternalMerchantTrade(World world, CharacterId merchant, CharacterId customer, string itemSummary, int units,
+        long totalCats, bool merchantSoldToCustomer)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        return SystemOf(world) is { } sys
+            && sys.RecordExternalMerchantTrade(world, merchant, customer, itemSummary, units, totalCats, merchantSoldToCustomer);
+    }
 }
