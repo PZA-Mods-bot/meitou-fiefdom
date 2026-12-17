@@ -1,6 +1,8 @@
 using System.IO;
 using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
+using Meitou.Data.Gameplay.Bodies;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Construction;
@@ -618,6 +620,7 @@ public sealed partial class FiefdomSystem
             if (!_residents.ContainsKey(rid) || !_customJobs.ContainsKey(jid)) _customStaleScratch.Add(rid);
         foreach (ulong rid in _customStaleScratch) _customJobHolders.Remove(rid);
         _customBedCache.Clear();
+        var (townMinePicks, townMines) = PlanTownMining(world, table, now);
 
         foreach (var (id, jobId) in _customJobHolders)
         {
@@ -677,12 +680,191 @@ public sealed partial class FiefdomSystem
                             if (d.Offer != 0 && world.Buildings.Find(d.Site) is { Complete: true, Destroyed: false })
                                 _wanted.Add((new GivenJob((TaskType)d.Offer, d.Site), (TaskType)d.Offer));
                             break;
+                        case CustomDutyKind.HaulAllStorage:
+                            AppendTownHaulStorage(world, town);
+                            break;
+                        case CustomDutyKind.FillWorkstations:
+                            AppendTownFillWorkstations(world, town);
+                            break;
+                        case CustomDutyKind.TownResearch:
+                            AppendTownResearch(world, town);
+                            break;
+                        case CustomDutyKind.TownMining:
+                            AppendTownMining(town, id, townMinePicks, townMines);
+                            break;
                     }
                 }
             }
             KeepJobs(world, id, c, cold);
             StepCustomGuardDuties(world, town, res, def, id, c, slot, cold, on);
         }
+    }
+
+    /// <summary>
+    /// Appends a job to <see cref="_wanted"/> if not already present (preserving priority order).
+    /// </summary>
+    void AddWantedUnique(GivenJob job, TaskType order)
+    {
+        for (int i = 0; i < _wanted.Count; i++)
+            if (_wanted[i].Job == job) return;
+        _wanted.Add((job, order));
+    }
+
+    /// <summary>
+    /// Dynamically adds <see cref="TaskType.OperateStorage"/> for every completed town-stock storage building and item furnace in
+    /// <paramref name="town"/> (works for both vanilla and modded storage buildings while leaving the player's kept chests private).
+    /// </summary>
+    void AppendTownHaulStorage(World world, PlayerTown town)
+    {
+        var sites = new List<string>();
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Owner != town.Owner || !site.Complete || site.Destroyed || TownOf(world, site) != town.Number) continue;
+            if (world.Machines.Find(site.Id) is not { } m) continue;
+            if (m.Storage is null) continue;
+            if (m.Data.IsFurnace || (m.Data.IsStorageBuilding && IsTownStock(site)))
+                sites.Add(site.Id);
+        }
+        sites.Sort(StringComparer.Ordinal);
+        foreach (string siteId in sites)
+            AddWantedUnique(new GivenJob(TaskType.OperateStorage, siteId), TaskType.OperateStorage);
+    }
+
+    /// <summary>
+    /// Dynamically adds <see cref="TaskType.OperateStorage"/> for every completed automatic machine and fuel generator in <paramref name="town"/>.
+    /// </summary>
+    void AppendTownFillWorkstations(World world, PlayerTown town)
+    {
+        var sites = new List<string>();
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Owner != town.Owner || !site.Complete || site.Destroyed || TownOf(world, site) != town.Number) continue;
+            if (world.Machines.Find(site.Id) is not { } m) continue;
+            if (m.Data.IsAutomatic && (m.Data.IsProducer || m.Data.IsFuelGenerator))
+                sites.Add(site.Id);
+        }
+        sites.Sort(StringComparer.Ordinal);
+        foreach (string siteId in sites)
+            AddWantedUnique(new GivenJob(TaskType.OperateStorage, siteId), TaskType.OperateStorage);
+    }
+
+    /// <summary>
+    /// Dynamically adds <see cref="TaskType.OperateMachinery"/> for every completed research bench in <paramref name="town"/> (highest tech level first).
+    /// </summary>
+    void AppendTownResearch(World world, PlayerTown town)
+    {
+        var benches = new List<(string SiteId, int TechLevel)>();
+        foreach (var post in PostsOf(world, town.Number))
+        {
+            if (post.Kind != PostKind.Machine) continue;
+            if (world.Machines.Find(post.Site.Id) is not { Data.IsResearch: true } m) continue;
+            benches.Add((post.Site.Id, m.Data.TechLevel));
+        }
+        benches.Sort(static (a, b) =>
+        {
+            int cmp = b.TechLevel.CompareTo(a.TechLevel);
+            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.SiteId, b.SiteId);
+        });
+        foreach (var (siteId, _) in benches)
+            AddWantedUnique(new GivenJob(TaskType.OperateMachinery, siteId), TaskType.OperateMachinery);
+    }
+
+    /// <summary>
+    /// Matches on-shift <see cref="CustomDutyKind.TownMining"/> workers in each town to mines (both built mines and worked natural resource nodes),
+    /// assigning the highest-skilled Labouring worker to the highest-efficiency (<see cref="Machine.Yield"/>) mine with a free slot on the current shift first.
+    /// </summary>
+    (Dictionary<ulong, string> Picks, Dictionary<int, List<string>> MinesByTown) PlanTownMining(World world, CharacterTable table, double now)
+    {
+        var assigned = new Dictionary<ulong, string>();
+        var minesByTown = new Dictionary<int, List<string>>();
+        Dictionary<string, List<(ulong Id, float Skill)>>? byTown = null;
+
+        foreach (var (id, jobId) in _customJobHolders)
+        {
+            if (!_customJobs.TryGetValue(jobId, out var def) || !_residents.TryGetValue(id, out var res)) continue;
+            if (!def.Duties.Any(static d => d.Kind == CustomDutyKind.TownMining)) continue;
+            if (_mustered.ContainsKey(res.Town)) continue;
+
+            var c = world.LastingIds.Find(new LastingId(id));
+            if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
+            if (table.Cold(slot) is not { } cold) continue;
+
+            var shift = CustomJobShiftOf(def, id);
+            var pay = PayOf(id);
+            bool healthyAndFed = cold.Medical is not { Incapacitated: true } && !TooHungry(cold, pay, res.Name);
+            if (StoppedUnpaid(id, pay.Unpaid) || !OnShiftFor(world, id, shift, now, healthyAndFed)) continue;
+
+            float skill = cold.Stats?[StatsEnumerated.Labouring] ?? 0f;
+            byTown ??= new Dictionary<string, List<(ulong Id, float Skill)>>(StringComparer.Ordinal);
+            if (!byTown.TryGetValue(res.Town, out var list)) byTown[res.Town] = list = [];
+            list.Add((id, skill));
+        }
+
+        if (byTown is null) return (assigned, minesByTown);
+
+        var currentShift = OnShift(Shift.Day, now) ? Shift.Day : Shift.Night;
+        foreach (var (townKey, miners) in byTown)
+        {
+            if (FindTown(world, townKey) is not { } town) continue;
+            var mines = TownMinesByYield(world, town.Number, currentShift);
+            if (mines.Count == 0) continue;
+
+            var orderedIds = new List<string>(mines.Count);
+            for (int i = 0; i < mines.Count; i++) orderedIds.Add(mines[i].SiteId);
+            minesByTown[town.Number] = orderedIds;
+
+            // Highest Labouring skill gets first pick of the highest efficiency (%) mine with a free slot.
+            miners.Sort(static (a, b) =>
+            {
+                int cmp = b.Skill.CompareTo(a.Skill);
+                return cmp != 0 ? cmp : a.Id.CompareTo(b.Id);
+            });
+
+            var remaining = new int[mines.Count];
+            for (int i = 0; i < mines.Count; i++) remaining[i] = mines[i].FreeSlots;
+
+            foreach (var (minerId, _) in miners)
+            {
+                for (int i = 0; i < mines.Count; i++)
+                {
+                    if (remaining[i] <= 0) continue;
+                    assigned[minerId] = mines[i].SiteId;
+                    remaining[i]--;
+                    break;
+                }
+            }
+        }
+        return (assigned, minesByTown);
+    }
+
+    List<(string SiteId, float Yield, int FreeSlots)> TownMinesByYield(World world, int townNumber, Shift currentShift)
+    {
+        var list = new List<(string SiteId, float Yield, int FreeSlots)>();
+        foreach (var post in PostsOf(world, townNumber))
+        {
+            if (post.Kind != PostKind.Machine) continue;
+            if (world.Machines.Find(post.Site.Id) is not { } m) continue;
+            if (m.Data.IsAutomatic || m.Data.Function is not (MachineData.MineFunction or MachineData.NaturalMineFunction)) continue;
+            int free = Math.Max(0, post.Places - HoldersOn(post, currentShift));
+            list.Add((post.Site.Id, m.Yield, free));
+        }
+        list.Sort(static (a, b) =>
+        {
+            int cmp = b.Yield.CompareTo(a.Yield);
+            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.SiteId, b.SiteId);
+        });
+        return list;
+    }
+
+    void AppendTownMining(PlayerTown town, ulong workerId, Dictionary<ulong, string> picks, Dictionary<int, List<string>> minesByTown)
+    {
+        if (picks.TryGetValue(workerId, out string? primary))
+            AddWantedUnique(new GivenJob(TaskType.OperateMachinery, primary), TaskType.OperateMachinery);
+
+        // Append remaining mines in descending efficiency order as fallbacks if the primary node's output fills up.
+        if (minesByTown.TryGetValue(town.Number, out var ordered))
+            foreach (string siteId in ordered)
+                AddWantedUnique(new GivenJob(TaskType.OperateMachinery, siteId), TaskType.OperateMachinery);
     }
 
     void StepCustomGuardDuties(World world, PlayerTown town, Resident res, CustomJobDef def, ulong id, CharacterId c, int slot, CharacterCold cold, bool on)
@@ -823,7 +1005,11 @@ public sealed partial class FiefdomSystem
             for (int i = 0; i < def.Duties.Count; i++)
             {
                 var d = def.Duties[i];
-                if (d.NeedsSite && world.Buildings.Find(d.Site) is null)
+                if (!d.NeedsSite) continue;
+                bool missing = d.Kind == CustomDutyKind.OperateMachine && ProductionSystem.IsNatural(d.Site)
+                    ? world.Machines.Find(d.Site) is null
+                    : world.Buildings.Find(d.Site) is null;
+                if (missing)
                     _customDutyPruneScratch.Add(i);
             }
             if (_customDutyPruneScratch.Count == 0) continue;

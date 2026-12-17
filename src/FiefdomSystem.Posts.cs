@@ -376,11 +376,14 @@ public sealed partial class FiefdomSystem
     static string LineOf(WorkPost post) => LineOf(post.Site, post.Offer, post.CustomKind);
 
     /// <summary>
-    /// The line of work a holder's post belongs to, or null when its building is gone.
+    /// The line of work a holder's post belongs to, or null when its building (or natural resource node) is gone.
     /// </summary>
-    static string? LineOf(World world, PostHolder holder) =>
+    string? LineOf(World world, PostHolder holder) =>
         holder.Site.Length == 0 && holder.CustomKind is not null ? TownCustomLineKey(holder.CustomKind, holder.Town)
-        : world.Buildings.Find(holder.Site) is { } site ? LineOf(site, holder.Offer, holder.CustomKind) : null;
+        : world.Buildings.Find(holder.Site) is { } site ? LineOf(site, holder.Offer, holder.CustomKind)
+        : ProductionSystem.IsNatural(holder.Site) && FindTown(world, holder.Town) is { } ntown && TryMakeNaturalSite(holder.Site, ntown, out var nsite)
+            ? LineOf(nsite, holder.Offer, holder.CustomKind)
+        : null;
 
     /// <summary>
     /// The kind of work a machine's holder covers beyond their own post: any farm for a farmer (every crop is its own machine type), else the
@@ -803,7 +806,7 @@ public sealed partial class FiefdomSystem
                 }
                 return true;
             case SetShift set when ResidentLasting(world, set.Character) is var id and not 0 && _holders.TryGetValue(id, out var holder)
-                && world.Buildings.Find(holder.Site) is { } site && PostAt(world, TownOf(world, site), holder.Site, holder.Offer) is { } post
+                && FindTown(world, holder.Town) is { } stown && PostAt(world, stown.Number, holder.Site, holder.Offer) is { } post
                 && HoldersOn(post, set.Shift, id) < post.Places:
                 _holders[id] = holder with { Shift = set.Shift };
                 return true;
@@ -1089,6 +1092,29 @@ public sealed partial class FiefdomSystem
                 given.RemoveAt(i);
             }
 
+        // Sweep any orphaned vanilla workstation/hauling/turret jobs on a Fiefdom resident not in _wanted
+        // (leaving other mods' offered jobs and Fiefdom's custom rows untouched).
+        for (int i = cold.Jobs.Count - 1; i >= 0; i--)
+        {
+            var j = cold.Jobs[i];
+            if (j.Type is not (TaskType.OperateMachinery or TaskType.OperateAutomaticMachinery
+                or TaskType.OperateStorage or TaskType.ManATurretPlayerJob))
+                continue;
+            if (IsWanted(new GivenJob(j.Type, j.Site ?? ""))) continue;
+            SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
+        }
+
+        // If _wanted jobs already present in cold.Jobs are out of priority order (for example after reordering custom duties or when
+        // TownMining reassigns a worker's primary mine), take off Fiefdom's given jobs so the add loop below re-adds them in exact order.
+        if (_wanted.Count > 1 && given is { Count: > 0 } && WantedOutOfOrder(cold))
+        {
+            for (int i = given.Count - 1; i >= 0; i--)
+            {
+                TakeGiven(world, c, cold, given[i]);
+                given.RemoveAt(i);
+            }
+        }
+
         foreach (var (job, order) in _wanted)
         {
             if (Has(cold, job) || HoldsOthers(cold, job, given)) continue;
@@ -1099,6 +1125,32 @@ public sealed partial class FiefdomSystem
         }
 
         if (given is { Count: 0 }) _given.Remove(id);
+    }
+
+    /// <summary>
+    /// Whether any <see cref="_wanted"/> job currently in <paramref name="cold"/>'s job list appears at a lower index than a higher-priority
+    /// <see cref="_wanted"/> job.
+    /// </summary>
+    bool WantedOutOfOrder(CharacterCold cold)
+    {
+        int prev = -1;
+        for (int w = 0; w < _wanted.Count; w++)
+        {
+            var target = _wanted[w].Job;
+            int found = -1;
+            for (int j = 0; j < cold.Jobs.Count; j++)
+            {
+                if (cold.Jobs[j].Type == target.Type && (cold.Jobs[j].Site ?? "") == target.Site)
+                {
+                    found = j;
+                    break;
+                }
+            }
+            if (found < 0) continue;
+            if (found < prev) return true;
+            prev = found;
+        }
+        return false;
     }
 
     /// <summary>

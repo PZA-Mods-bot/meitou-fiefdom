@@ -27,6 +27,10 @@ public enum CustomDutyKind : byte
     StandPost = 16,
     HaulStorage = 17,
     ModOffer = 18,
+    HaulAllStorage = 19,
+    FillWorkstations = 20,
+    TownResearch = 21,
+    TownMining = 22,
 }
 
 /// <summary>
@@ -45,7 +49,9 @@ public sealed record CustomDuty(CustomDutyKind Kind, string Site = "", int Offer
     /// </summary>
     public bool IsNativePermaJob => Kind is CustomDutyKind.FirstAid or CustomDutyKind.Robotics or CustomDutyKind.Rescue
         or CustomDutyKind.Engineer or CustomDutyKind.OperateMachine or CustomDutyKind.ManTurret
-        or CustomDutyKind.HaulStorage or CustomDutyKind.ModOffer;
+        or CustomDutyKind.HaulStorage or CustomDutyKind.ModOffer
+        or CustomDutyKind.HaulAllStorage or CustomDutyKind.FillWorkstations
+        or CustomDutyKind.TownResearch or CustomDutyKind.TownMining;
 
     /// <summary>
     /// Whether this duty makes a custom job Guard-class (barracks housing, guard wage, kit carrying, muster participation).
@@ -69,6 +75,10 @@ public sealed record CustomDuty(CustomDutyKind Kind, string Site = "", int Offer
         CustomDutyKind.GuardCaptain => "Guard Captain (muster)",
         CustomDutyKind.BeastHandler => "Beast handler",
         CustomDutyKind.StewardDuties => "Steward duties",
+        CustomDutyKind.HaulAllStorage => "Haul to storage (all)",
+        CustomDutyKind.FillWorkstations => "Fill workstations (all)",
+        CustomDutyKind.TownResearch => "Research (all benches)",
+        CustomDutyKind.TownMining => "Mine resources (best yield)",
         _ => kind.ToString(),
     };
 
@@ -81,6 +91,10 @@ public sealed record CustomDuty(CustomDutyKind Kind, string Site = "", int Offer
         CustomDutyKind.Robotics,
         CustomDutyKind.Rescue,
         CustomDutyKind.Engineer,
+        CustomDutyKind.HaulAllStorage,
+        CustomDutyKind.FillWorkstations,
+        CustomDutyKind.TownResearch,
+        CustomDutyKind.TownMining,
         CustomDutyKind.DeliverMeals,
         CustomDutyKind.TidyItems,
         CustomDutyKind.Jailor,
