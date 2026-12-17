@@ -263,7 +263,7 @@ public sealed partial class FiefdomSystem
             if (needs) _treatRetry[job.Patient] = world.Tick + TreatRetryTicks;
 
             // Orders still waiting (a sleeper that never got up, a walk that got nowhere) would hold the guard for good: clear them.
-            if (onWay) world.Commands.Enqueue(new StopCommand([g]) { Tick = world.Tick + 1 });
+            if (onWay) EnqueueOrderForChar(world, g, new StopCommand([g]) { Tick = world.Tick + 1 });
             _treating.Remove(guard);
         }
         foreach (var (patient, until) in _treatRetry.ToList())
@@ -356,7 +356,7 @@ public sealed partial class FiefdomSystem
 
             // Refused: the patient waits a while, and a blocked order is cleared so it does not hold the medic.
             _treatRetry[patient.Id] = world.Tick + TreatRetryTicks;
-            if (check.Verdict == OrderVerdict.Blocked) world.Commands.Enqueue(new StopCommand([medic.C]) { Tick = world.Tick + 1 });
+            if (check.Verdict == OrderVerdict.Blocked) EnqueueOrderForChar(world, medic.C, new StopCommand([medic.C]) { Tick = world.Tick + 1 });
         }
 
         // If someone still needs first aid and no guard or resident carries a kit, send one awake resident to grab a kit from town stock.
@@ -440,7 +440,7 @@ public sealed partial class FiefdomSystem
     {
         if (cold.Running is { Row: (TaskType)KitRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
         for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-            if (cold.Jobs[i].Type == (TaskType)KitRow) _production?.Inputs(world, [new RemoveJob(c, i) { Tick = world.Tick }]);
+            if (cold.Jobs[i].Type == (TaskType)KitRow) SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
     }
 
     /// <summary>
@@ -523,7 +523,7 @@ public sealed partial class FiefdomSystem
             else
             {
                 _treatRetry[patient.Id] = world.Tick + TreatRetryTicks;
-                if (check.Verdict == OrderVerdict.Blocked) world.Commands.Enqueue(new StopCommand([medic.C]) { Tick = world.Tick + 1 });
+                if (check.Verdict == OrderVerdict.Blocked) EnqueueOrderForChar(world, medic.C, new StopCommand([medic.C]) { Tick = world.Tick + 1 });
             }
         }
     }

@@ -156,7 +156,7 @@ public sealed partial class FiefdomSystem
         squad.ModTags[ModId] = RoadTagOf(c);
         List<SimCommand> ai = [new SetSquadAutonomy(squad.Id, true, Independent: true, Owner: ModId) { Tick = world.Tick }];
         if (_data.Db.Find(ResidentPackage) is not null) ai.Add(new ChangeAi(squad.Id, ResidentPackage) { Tick = world.Tick });
-        _ai.Inputs(world, ai);
+        SendAiForSquad(world, squad, ai);
         _player.Inputs(world, [new SetSquadUncounted(squad.Id, true, ModId) { Tick = world.Tick }, new SetSquadPurse(squad.Id, true, ModId) { Tick = world.Tick }]);
         GiveTownSquadOptions(world, squad, c is Patrol ? "patrol" : "caravan");
         Log($"{town.Name}: road squad {squad.Id} made for {c.Label}");

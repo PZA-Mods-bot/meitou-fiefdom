@@ -286,7 +286,7 @@ public sealed partial class FiefdomSystem
                     if (table.TryResolveNext(g, out int s) && table.Next[s].Alive && table.Next[s].Task != (byte)CharacterTask.Treat
                         && table.Cold(s) is { InCombat: false } && PlayerOrders.Holds(world, s))
                         release.Add(g);   // a guard bandaging someone keeps at it
-                if (release.Count > 0) world.Commands.Enqueue(new StopCommand(release) { Tick = world.Tick + 1 });
+                if (release.Count > 0) EnqueueOrderForChars(world, release, new StopCommand(release) { Tick = world.Tick + 1 });
                 _mustered.Remove(state.Key);
                 Log($"{town.Name}: raid muster stood down (perimeter clear)");
             }
@@ -456,7 +456,7 @@ public sealed partial class FiefdomSystem
         }
         if (guards.Count == 0) return;
         foreach (var g in guards) _hunts[g] = id;
-        world.Commands.Enqueue(new AttackOrder(guards, id) { Tick = world.Tick + 1 });
+        EnqueueOrderForChars(world, guards, new AttackOrder(guards, id) { Tick = world.Tick + 1 });
         var marked = table.Cold(slot)!;
         string why = marked.Race is { StringId: { } raceId } && state.AttackOnSight.Contains(raceId)
             ? SettlerData.RaceName(raceId)
@@ -491,7 +491,7 @@ public sealed partial class FiefdomSystem
                 continue;
             }
             _hunts.Remove(guard);
-            if (table.TryResolveNext(guard, out int g) && PlayerOrders.Holds(world, g)) world.Commands.Enqueue(new StopCommand([guard]) { Tick = world.Tick + 1 });
+            if (table.TryResolveNext(guard, out int g) && PlayerOrders.Holds(world, g)) EnqueueOrderForChar(world, guard, new StopCommand([guard]) { Tick = world.Tick + 1 });
         }
     }
 

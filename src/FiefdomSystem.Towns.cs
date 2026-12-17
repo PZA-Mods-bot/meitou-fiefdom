@@ -118,17 +118,19 @@ public sealed partial class FiefdomSystem
         if (pay.To != 0 && to is null) return;
         if (from is not null && to is not null && from.Id == to.Id) return;
 
-        long have = from is null ? world.Player.Money : from.Money;
+        string townKey = _residents.TryGetValue(pay.From, out var pr) ? pr.Town : _residents.TryGetValue(pay.To, out var tr) ? tr.Town : "";
+        int ownerFaction = townKey.Length > 0 ? TownOwnerIndex(world, townKey) : SeatOf(world, pay).FactionIndex;
+
+        long have = from is null ? MpBridge.GetMoney(world, ownerFaction) : from.Money;
         long paid = Math.Min(pay.Amount, Math.Max(0, have));
         if (paid <= 0) return;
-        if (from is null) world.Player.Money -= paid;
+        if (from is null) MpBridge.AddMoney(world, ownerFaction, -paid);
         else from.Money -= paid;
-        if (to is null) world.Player.Money += paid;
+        if (to is null) MpBridge.AddMoney(world, ownerFaction, paid);
         else to.Money += paid;
 
         if (!string.IsNullOrWhiteSpace(pay.Reason))
         {
-            string townKey = _residents.TryGetValue(pay.From, out var pr) ? pr.Town : _residents.TryGetValue(pay.To, out var tr) ? tr.Town : "";
             if (townKey.Length > 0 && _towns.ContainsKey(townKey)) TownOf(townKey).Tell(world.GameHours, pay.Reason.Trim());
         }
         _dirty = true;

@@ -189,7 +189,7 @@ public sealed partial class FiefdomSystem
         if (created is null) return null;
         created.Name = $"{town.Name} animals";
         created.ModTags[ModId] = tag;
-        _ai.Inputs(world, [new SetSquadAutonomy(created.Id, true, Independent: true, Owner: ModId) { Tick = world.Tick }]);
+        SendAiForSquad(world, created, new SetSquadAutonomy(created.Id, true, Independent: true, Owner: ModId) { Tick = world.Tick });
         _player.Inputs(world, [new SetSquadUncounted(created.Id, true, ModId) { Tick = world.Tick }]);
         GiveTownSquadOptions(world, created, "animal");
         return created;
@@ -319,7 +319,7 @@ public sealed partial class FiefdomSystem
         if (AnimalSquad(world, town, state) is not { } squad) return;
         if (_production is not null)
             for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-                _production.Inputs(world, [new RemoveJob(character, i) { Tick = world.Tick }]);
+                SendProductionForChar(world, character, new RemoveJob(character, i) { Tick = world.Tick });
         TaskStart.End(world, slot, TaskEnd.Stopped);
         cold.Orders |= CharacterOrders.Jobs;
         MpBridge.RemoveFromSelections(world, town.Owner, character);

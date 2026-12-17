@@ -149,7 +149,7 @@ public sealed partial class FiefdomSystem
         List<SimCommand> ai = [new SetSquadAutonomy(squad.Id, true, Independent: true, Owner: ModId) { Tick = world.Tick }];
         if (_data.Db.Find(package) is not null) ai.Add(new ChangeAi(squad.Id, package) { Tick = world.Tick });
         ai.Add(new SetSquadHome(squad.Id, homeSite.Id) { Tick = world.Tick });
-        _ai.Inputs(world, ai);
+        SendAiForSquad(world, squad, ai);
         GiveTownSquadOptions(world, squad, role == LendRole.Guards ? "lent guard" : "lent resident");
 
         int added = 0;
@@ -213,7 +213,7 @@ public sealed partial class FiefdomSystem
                     ai.Add(new ChangeAi(squad.Id, pkg) { Tick = world.Tick });
                 if (lent.OrigHome is { Length: > 0 } home)
                     ai.Add(new SetSquadHome(squad.Id, home) { Tick = world.Tick });
-                _ai.Inputs(world, ai);
+                SendAiForSquad(world, squad, ai);
             }
         }
 

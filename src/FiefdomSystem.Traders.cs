@@ -923,7 +923,7 @@ public sealed partial class FiefdomSystem
                 }
                 else if (cold.Carrying.IsNone && rescuerAssigned.Add(target.TraderId))
                 {
-                    world.Commands.Enqueue(new PickUpOrder([c], target.CharId) { Tick = world.Tick + 1 });
+                    EnqueueOrderForChar(world, c, new PickUpOrder([c], target.CharId) { Tick = world.Tick + 1 });
                     Log($"{town.Name}: caravan guard {r.Name} lifting {tc.Name} from unlocked cage {cageId}");
                 }
                 continue;
@@ -964,7 +964,7 @@ public sealed partial class FiefdomSystem
                     continue; // StepCaravanFirstAid will bandage them first.
                 if (cold.Carrying.IsNone && !PlayerOrders.Holds(world, slot) && rescuerAssigned.Add(target.TraderId))
                 {
-                    world.Commands.Enqueue(new PickUpOrder([c], target.CharId) { Tick = world.Tick + 1 });
+                    EnqueueOrderForChar(world, c, new PickUpOrder([c], target.CharId) { Tick = world.Tick + 1 });
                     Log($"{town.Name}: caravan guard {r.Name} rescuing downed trader {tc.Name}");
                     continue;
                 }
@@ -993,7 +993,7 @@ public sealed partial class FiefdomSystem
 
                     if (rescuerAssigned.Add(otherId))
                     {
-                        world.Commands.Enqueue(new PickUpOrder([c], oc) { Tick = world.Tick + 1 });
+                        EnqueueOrderForChar(world, c, new PickUpOrder([c], oc) { Tick = world.Tick + 1 });
                         Log($"{town.Name}: caravan guard {r.Name} rescuing downed caravan guard {ocold.Name}");
                         break;
                     }

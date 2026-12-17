@@ -418,14 +418,14 @@ public sealed partial class FiefdomSystem
                 foreach (var house in Guardhouses(world, town))
                     foreach (var offset in new[] { Vector3.Zero, new Vector3(0, 0, -35) })
                         beds.Add(Plans.Make("3460-otto.mod", house.Site.Position + offset, Quaternion.Identity, 0, house.Site.Id));
-                _construction.Inputs(world, [new Meitou.Simulation.Construction.PlaceBuildings(beds) { Tick = world.Tick }]);
+                SendConstructionForTown(world, town, new Meitou.Simulation.Construction.PlaceBuildings(beds) { Tick = world.Tick });
                 Log($"{town.Name}: planned {beds.Count} beds in its guardhouses (testing)");
                 break;
             case PlanGuardFurniture plan when _construction is not null && _data.Db.Find(plan.Record) is not null:
                 var pieces = new List<Meitou.Simulation.Construction.PlannedBuilding>();
                 foreach (var house in Guardhouses(world, town))
                     pieces.Add(Plans.Make(plan.Record, house.Site.Position + plan.Offset, Quaternion.Identity, 0, house.Site.Id));
-                _construction.Inputs(world, [new Meitou.Simulation.Construction.PlaceBuildings(pieces) { Tick = world.Tick }]);
+                SendConstructionForTown(world, town, new Meitou.Simulation.Construction.PlaceBuildings(pieces) { Tick = world.Tick });
                 Log($"{town.Name}: planned {pieces.Count} {plan.Record} in its guardhouses (testing)");
                 break;
             case SetAttackOnSight attack:
@@ -454,7 +454,7 @@ public sealed partial class FiefdomSystem
                         var at = site.Position + new Vector3(-20 + 40 * (i % 2), 0, -30 + 60 * (i / 2));
                         plans.Add(Plans.Make(plan.Bed, at, Quaternion.Identity, 0, site.Id));
                     }
-                _construction.Inputs(world, [new Meitou.Simulation.Construction.PlaceBuildings(plans) { Tick = world.Tick }]);
+                SendConstructionForTown(world, town, new Meitou.Simulation.Construction.PlaceBuildings(plans) { Tick = world.Tick });
                 Log($"{town.Name}: planned {plans.Count} beds in its homes (testing)");
                 break;
         }
@@ -611,7 +611,7 @@ public sealed partial class FiefdomSystem
         if (_production is not null)
         {
             for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-                _production.Inputs(world, [new RemoveJob(character, i) { Tick = world.Tick }]);
+                SendProductionForChar(world, character, new RemoveJob(character, i) { Tick = world.Tick });
         }
         TaskStart.End(world, slot, TaskEnd.Stopped);
         cold.Orders |= CharacterOrders.Jobs;
@@ -916,7 +916,7 @@ public sealed partial class FiefdomSystem
         bool ours = OnOurWalk(world, slot);
         var id = world.Characters.IdOf(slot);
         _walking.Remove(id);
-        if (ours) world.Commands.Enqueue(new StopCommand([id]) { Tick = world.Tick + 1 });
+        if (ours) EnqueueOrderForChar(world, id, new StopCommand([id]) { Tick = world.Tick + 1 });
     }
 
     /// <summary>
@@ -1882,7 +1882,7 @@ public sealed partial class FiefdomSystem
             Log($"the residents' package {ResidentPackage} is not in the game data; residents get none");
         }
         ai.Add(new SetSquadHome(squad.Id, home.Site.Id) { Tick = world.Tick });
-        _ai.Inputs(world, ai);
+        SendAiForSquad(world, squad, ai);
         _player.Inputs(world, [new SetSquadUncounted(squad.Id, true, ModId) { Tick = world.Tick }, new SetSquadPurse(squad.Id, true, ModId) { Tick = world.Tick }]);
         GiveTownSquadOptions(world, squad, "resident");
         home.Squad = squad;
@@ -1897,18 +1897,23 @@ public sealed partial class FiefdomSystem
     void KeepPackages(World world)
     {
         if (_ai is null) return;
-        var commands = new List<SimCommand>();
         foreach (var squad in world.Squads.All)
         {
-            if (squad.Dead || !IsHumanFaction(world, squad.Faction) || squad.Ai?.Current is not { } current) continue;
+            if (squad.Dead || !IsHumanFaction(world, squad.Faction)) continue;
             if (!squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
             string? want = tag.StartsWith(HomeTag, StringComparison.Ordinal) || tag.StartsWith(ShopTag, StringComparison.Ordinal) ? ResidentPackage
                 : tag.StartsWith(GuardTag, StringComparison.Ordinal) ? PatrolPackage
                 : null;
-            // Guard squads made by earlier versions were led by the player; guards are not the player's to command, as residents are not.
+            var commands = new List<SimCommand>();
+            // Guard squads made by earlier versions (or multiplayer clan squads made before 0.9.8) were led by the player;
+            // guards and residents are not the player's to command.
             if (want is not null && !squad.Independent)
             {
                 commands.Add(new SetSquadAutonomy(squad.Id, true, Independent: true, Owner: ModId) { Tick = world.Tick });
+                if (tag.StartsWith(HomeTag, StringComparison.Ordinal))
+                    commands.Add(new SetSquadHome(squad.Id, tag[HomeTag.Length..]) { Tick = world.Tick });
+                else if (tag.StartsWith(GuardTag, StringComparison.Ordinal))
+                    commands.Add(new SetSquadHome(squad.Id, tag[GuardTag.Length..]) { Tick = world.Tick });
                 Log($"{squad.Name}: no longer led by the player");
             }
             if (tag.StartsWith(GuardTag, StringComparison.Ordinal))
@@ -1918,11 +1923,13 @@ public sealed partial class FiefdomSystem
             }
             else if (tag.StartsWith(HomeTag, StringComparison.Ordinal)) GiveTownSquadOptions(world, squad, "resident");
             else if (tag.StartsWith(ShopTag, StringComparison.Ordinal)) GiveTownSquadOptions(world, squad, "merchant");
-            if (want is null || current.Id == want || _data.Db.Find(want) is null) continue;
-            commands.Add(new ChangeAi(squad.Id, want) { Tick = world.Tick });
-            Log($"{squad.Name}: package {current.Id} changed to {want}");
+            if (want is not null && _data.Db.Find(want) is not null && (squad.Ai?.Current is not { } current || current.Id != want))
+            {
+                commands.Add(new ChangeAi(squad.Id, want) { Tick = world.Tick });
+                Log($"{squad.Name}: package {squad.Ai?.Current?.Id ?? "none"} changed to {want}");
+            }
+            if (commands.Count > 0) SendAiForSquad(world, squad, commands);
         }
-        if (commands.Count > 0) _ai.Inputs(world, commands);
     }
 
     /// <summary>

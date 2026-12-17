@@ -98,6 +98,82 @@ public sealed partial class FiefdomSystem
         MpBridge.GetMoney(world, TownOwnerIndex(world, townKey));
 
     /// <summary>
+    /// Stamps a controlling seat of <paramref name="squad"/>'s faction onto each command and feeds them to <see cref="_ai"/>.
+    /// Required in multiplayer because <c>SquadAutonomy.PlayerSquad</c> rejects seat 0 for non-default clan squads.
+    /// </summary>
+    void SendAiForSquad(World world, Squad squad, IReadOnlyList<SimCommand> commands)
+    {
+        if (_ai is null || commands.Count == 0) return;
+        int seat = MpBridge.SeatIdForFaction(world, squad.Faction, squad.Id);
+        for (int i = 0; i < commands.Count; i++) MpBridge.SetCommandSeat(commands[i], seat);
+        _ai.Inputs(world, commands);
+    }
+
+    void SendAiForSquad(World world, Squad squad, SimCommand command) =>
+        SendAiForSquad(world, squad, [command]);
+
+    /// <summary>
+    /// Stamps a controlling seat of <paramref name="squad"/>'s faction onto <paramref name="command"/> and feeds it to <see cref="_trade"/>.
+    /// Required in multiplayer because <c>TradeSystem.SetShop</c> checks <c>squad.Faction == seat.Faction.Index</c>.
+    /// </summary>
+    void SendTradeForSquad(World world, Squad squad, SimCommand command)
+    {
+        if (_trade is null) return;
+        MpBridge.SetCommandSeat(command, MpBridge.SeatIdForFaction(world, squad.Faction, squad.Id));
+        _trade.Inputs(world, [command]);
+    }
+
+    /// <summary>
+    /// Stamps a controlling seat of <paramref name="c"/>'s faction onto <paramref name="command"/> and feeds it to <see cref="_production"/>.
+    /// Required in multiplayer because <c>ProductionSystem.AddJobs</c> calls <c>world.Ordered</c>, which blocks seat 0 from ordering clan characters.
+    /// </summary>
+    void SendProductionForChar(World world, CharacterId c, SimCommand command)
+    {
+        if (_production is null) return;
+        if (world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
+            MpBridge.SetCommandSeat(command, MpBridge.SeatIdForFaction(world, cold.Faction, cold.SquadId));
+        _production.Inputs(world, [command]);
+    }
+
+    /// <summary>
+    /// Stamps a controlling seat of <paramref name="town"/>'s owning faction onto <paramref name="command"/> and feeds it to <see cref="_construction"/>.
+    /// Required in multiplayer so placed buildings are owned by the clan instead of faction 0.
+    /// </summary>
+    void SendConstructionForTown(World world, PlayerTown town, SimCommand command)
+    {
+        if (_construction is null) return;
+        MpBridge.SetCommandSeat(command, MpBridge.SeatIdForFaction(world, town.Owner));
+        _construction.Inputs(world, [command]);
+    }
+
+    /// <summary>
+    /// Stamps a controlling seat of <paramref name="c"/>'s faction onto <paramref name="command"/> and enqueues it on <see cref="World.Commands"/>.
+    /// Required in multiplayer because <c>PickUpOrder</c>, <c>AttackOrder</c>, and <c>StopCommand</c> filter characters through <c>world.Ordered</c>.
+    /// </summary>
+    static void EnqueueOrderForChar(World world, CharacterId c, SimCommand command)
+    {
+        if (world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
+            MpBridge.SetCommandSeat(command, MpBridge.SeatIdForFaction(world, cold.Faction, cold.SquadId));
+        world.Commands.Enqueue(command);
+    }
+
+    /// <summary>
+    /// Stamps a controlling seat for <paramref name="chars"/> (all belonging to the same town faction) onto <paramref name="command"/> and enqueues it.
+    /// </summary>
+    static void EnqueueOrderForChars(World world, IReadOnlyList<CharacterId> chars, SimCommand command)
+    {
+        for (int i = 0; i < chars.Count; i++)
+        {
+            if (world.Characters.TryResolveNext(chars[i], out int slot) && world.Characters.Cold(slot) is { } cold)
+            {
+                MpBridge.SetCommandSeat(command, MpBridge.SeatIdForFaction(world, cold.Faction, cold.SquadId));
+                break;
+            }
+        }
+        world.Commands.Enqueue(command);
+    }
+
+    /// <summary>
     /// The seat info for <paramref name="command"/>, falling back to seat 0 when unknown.
     /// </summary>
     internal static MpBridge.SeatInfo SeatOf(World world, SimCommand? command) =>

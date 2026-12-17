@@ -332,7 +332,7 @@ public sealed partial class FiefdomSystem
         if (_data.Db.Find(package) is not null) ai.Add(new ChangeAi(squad.Id, package) { Tick = world.Tick });
         else Log($"the guards' package {package} is not in the game data; guards get none");
         ai.Add(new SetSquadHome(squad.Id, homeSite.Id) { Tick = world.Tick });
-        _ai.Inputs(world, ai);
+        SendAiForSquad(world, squad, ai);
         _player.Inputs(world, [new SetSquadUncounted(squad.Id, true, ModId) { Tick = world.Tick }, new SetSquadPurse(squad.Id, true, ModId) { Tick = world.Tick }]);
         GiveTownSquadOptions(world, squad, "guard");
         Log($"{town.Name}: guard squad {squad.Id} made for the {homeSite.Name} ({homeSite.Id})");
@@ -484,11 +484,30 @@ public sealed partial class FiefdomSystem
         if (_player is null || _ai is null || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) return false;
         if (world.Squads.Find(cold.SquadId) is not { } from) return false;
         var flipped = new[] { from, to }.Where(s => s.Independent).Distinct().ToList();
-        if (flipped.Count > 0) _ai.Inputs(world, [.. flipped.Select(s => (SimCommand)new SetSquadAutonomy(s.Id, true, Independent: false, Owner: ModId) { Tick = world.Tick })]);
+        int seat = MpBridge.SeatIdForFaction(world, from.Faction, from.Id, to.Id, preferredSeat);
+        if (flipped.Count > 0)
+        {
+            SimCommand[] off = [.. flipped.Select(s =>
+            {
+                SimCommand cmd = new SetSquadAutonomy(s.Id, true, Independent: false, Owner: ModId) { Tick = world.Tick };
+                MpBridge.SetCommandSeat(cmd, seat);
+                return cmd;
+            })];
+            _ai.Inputs(world, off);
+        }
         var move = new MoveToSquadCommand(c, to.Id, index) { Tick = world.Tick };
-        MpBridge.SetCommandSeat(move, MpBridge.SeatIdForFaction(world, from.Faction, from.Id, to.Id, preferredSeat));
+        MpBridge.SetCommandSeat(move, seat);
         _player.Inputs(world, [move]);
-        if (flipped.Count > 0) _ai.Inputs(world, [.. flipped.Select(s => (SimCommand)new SetSquadAutonomy(s.Id, true, Independent: true, Owner: ModId) { Tick = world.Tick })]);
+        if (flipped.Count > 0)
+        {
+            SimCommand[] on = [.. flipped.Select(s =>
+            {
+                SimCommand cmd = new SetSquadAutonomy(s.Id, true, Independent: true, Owner: ModId) { Tick = world.Tick };
+                MpBridge.SetCommandSeat(cmd, seat);
+                return cmd;
+            })];
+            _ai.Inputs(world, on);
+        }
         return table.TryResolveNext(c, out slot) && table.Cold(slot)?.SquadId == to.Id;
     }
 
@@ -1273,7 +1292,7 @@ public sealed partial class FiefdomSystem
                 }
                 if (world.Tick > job.WalkLimit)
                 {
-                    if (PlayerOrders.Holds(world, slot)) world.Commands.Enqueue(new StopCommand([gc]) { Tick = world.Tick + 1 });
+                    if (PlayerOrders.Holds(world, slot)) EnqueueOrderForChar(world, gc, new StopCommand([gc]) { Tick = world.Tick + 1 });
                     _corpseRetry[job.Corpse] = world.Tick + 900;
                     NoteReachFailure(world.Tick, job.Corpse, table.Next[bslot].Position, cold.Name, job.CorpseName);
                     _corpseJobs.Remove(guardId);
@@ -1465,7 +1484,7 @@ public sealed partial class FiefdomSystem
                     PickedUp = false,
                     WalkLimit = world.Tick + 1800,
                 };
-                world.Commands.Enqueue(new PickUpOrder([w.C], corpse.Id) { Tick = world.Tick + 1 });
+                EnqueueOrderForChar(world, w.C, new PickUpOrder([w.C], corpse.Id) { Tick = world.Tick + 1 });
                 Log($"{town.Name}: {_residents[w.Id].Name} sent to dispose of corpse {corpse.Name} ({(furnaceId is not null ? "corpse furnace" : viaGate ? "outside the gate" : "outside town")})");
             }
         }

@@ -145,7 +145,7 @@ public sealed partial class FiefdomSystem
     {
         if (cold.Running is { Row: (TaskType)RunnerRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
         for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-            if (cold.Jobs[i].Type == (TaskType)RunnerRow) _production?.Inputs(world, [new Meitou.Simulation.Production.RemoveJob(c, i) { Tick = world.Tick }]);
+            if (cold.Jobs[i].Type == (TaskType)RunnerRow) SendProductionForChar(world, c, new Meitou.Simulation.Production.RemoveJob(c, i) { Tick = world.Tick });
     }
 
     /// <summary>

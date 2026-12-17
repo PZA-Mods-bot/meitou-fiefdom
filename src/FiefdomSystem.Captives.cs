@@ -450,7 +450,7 @@ public sealed partial class FiefdomSystem
                     Town = state.Key, Target = captive.Id, TargetName = captive.Name, CageId = cageId, Dump = dump, ViaGate = viaGate,
                     WalkLimit = world.Tick + WalkTicks(Vector3.Distance(w.Pos, captive.Pos)),
                 };
-                world.Commands.Enqueue(new PickUpOrder([w.C], captive.Id) { Tick = world.Tick + 1 });
+                EnqueueOrderForChar(world, w.C, new PickUpOrder([w.C], captive.Id) { Tick = world.Tick + 1 });
                 int from = (int)Vector2.Distance(new(captive.Pos.X, captive.Pos.Z), centre);
                 Log(cageId is not null
                     ? $"{town.Name}: {_residents[w.Id].Name} sent to cage {captive.Name} ({from} from the centre, town radius {(int)town.Radius})"
@@ -681,7 +681,7 @@ public sealed partial class FiefdomSystem
         if (world.Tick > job.WalkLimit)
         {
             Log($"{TownName(world, job.Town)}: {cold.Name} gave up reaching {job.TargetName} (walk too long; now {(CharacterTask)table.Next[slot].Task}, running {cold.Running?.Row}, held {PlayerOrders.Holds(world, slot)}); will try again later");
-            if (PlayerOrders.Holds(world, slot) && !_hunts.ContainsKey(gc)) world.Commands.Enqueue(new StopCommand([gc]) { Tick = world.Tick + 1 });
+            if (PlayerOrders.Holds(world, slot) && !_hunts.ContainsKey(gc)) EnqueueOrderForChar(world, gc, new StopCommand([gc]) { Tick = world.Tick + 1 });
             _captiveRetry[job.Target] = world.Tick + 900;
             NoteReachFailure(world.Tick, job.Target, table.Next[ts].Position, TownName(world, job.Town), job.TargetName);
             _captiveJobs.Remove(guardId);

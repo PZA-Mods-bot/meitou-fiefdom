@@ -1385,7 +1385,7 @@ public sealed partial class FiefdomSystem
         if (needsAid && !_treatRetry.ContainsKey(downed) && !_kitTrips.ContainsKey(id) && Vector3.DistanceSquared(pos, dpos) <= 450f * 450f
             && cold.Inventory is { } inv && HasFirstAidKit(inv)) return true;   // bandaged first (StepCaravanFirstAid)
         rescuerAssigned.Add(downed);
-        world.Commands.Enqueue(new PickUpOrder([c], dc) { Tick = world.Tick + 1 });
+        EnqueueOrderForChar(world, c, new PickUpOrder([c], dc) { Tick = world.Tick + 1 });
         Log($"{town.Name}: road guard {cold.Name} carries {dcold.Name} home");
         return true;
     }

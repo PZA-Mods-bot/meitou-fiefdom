@@ -251,7 +251,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
             List<SimCommand> ai = [new SetSquadAutonomy(squad.Id, true, Independent: true, Owner: ModId) { Tick = world.Tick }];
             if (_data.Db.Find(ResidentPackage) is not null) ai.Add(new ChangeAi(squad.Id, ResidentPackage) { Tick = world.Tick });
             if (homeId.Length > 0) ai.Add(new SetSquadHome(squad.Id, homeId) { Tick = world.Tick });
-            _ai.Inputs(world, ai);
+            SendAiForSquad(world, squad, ai);
             _player.Inputs(world,
             [
                 new SetSquadUncounted(squad.Id, true, ModId) { Tick = world.Tick },
@@ -264,7 +264,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
         if (squad.Shop is null)
         {
             string? template = _data.Db.Find(MerchantTemplate) is not null ? MerchantTemplate : null;
-            _trade.Inputs(world, [new SetSquadShop(squad.Id, true, template, ModId) { Tick = world.Tick }]);
+            SendTradeForSquad(world, squad, new SetSquadShop(squad.Id, true, template, ModId) { Tick = world.Tick });
             Log($"{town.Name}: opened faction shop on squad {squad.Id} for counter {counter.Id} (template {template ?? "none"})");
         }
         return squad;
@@ -319,7 +319,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
             if (expectedMerchant == 0 && squad.Shop is { } shop)
             {
                 int wiped = ClearShopStock(shop);
-                _trade.Inputs(world, [new SetSquadShop(squad.Id, false, Owner: ModId) { Tick = world.Tick }]);
+                SendTradeForSquad(world, squad, new SetSquadShop(squad.Id, false, Owner: ModId) { Tick = world.Tick });
                 Log($"shop {counterId}: closed unstaffed faction shop on squad {squad.Id} (wiped {wiped} stack(s))");
             }
         }

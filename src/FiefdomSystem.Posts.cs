@@ -834,7 +834,7 @@ public sealed partial class FiefdomSystem
     {
         if (_construction is null || _data.Db.Find(plan.Record) is null) return;
         var plans = Homes(world, town).Select(h => Plans.Make(plan.Record, h.Site.Position + plan.Offset, Quaternion.Identity, 0, h.Site.Id)).ToList();
-        _construction.Inputs(world, [new PlaceBuildings(plans) { Tick = world.Tick }]);
+        SendConstructionForTown(world, town, new PlaceBuildings(plans) { Tick = world.Tick });
         Log($"{town.Name}: planned {plans.Count} {plan.Record} in its homes at offset {plan.Offset} (testing)");
     }
 
@@ -1161,7 +1161,7 @@ public sealed partial class FiefdomSystem
             if (!cold.Jobs.Any(j => j.Type == (TaskType)StandPostRow && j.Site == job.Site))
                 cold.Jobs.Add(new PermaJob((TaskType)StandPostRow, job.Site));
         }
-        else _production!.Inputs(world, [new AddJob([c], order, job.Site) { Tick = world.Tick }]);
+        else SendProductionForChar(world, c, new AddJob([c], order, job.Site) { Tick = world.Tick });
     }
 
     /// <summary>
@@ -1176,7 +1176,7 @@ public sealed partial class FiefdomSystem
         for (int i = cold.Jobs.Count - 1; i >= 0; i--)
         {
             if (cold.Jobs[i].Type != job.Type || cold.Jobs[i].Site != job.Site) continue;
-            _production?.Inputs(world, [new RemoveJob(c, i) { Tick = world.Tick }]);
+            SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
             return;
         }
     }
