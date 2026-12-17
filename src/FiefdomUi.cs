@@ -134,6 +134,7 @@ sealed class FiefdomUi : IUiExtension
     /// <summary>
     /// The text colours: the game's panel ink, a dimmer one for notes, the lit button's gold, and subtle status colours.
     /// </summary>
+    const float SmallButtonScale = 0.78f;
     static readonly Vector4 Ink = new(0.86f, 0.82f, 0.71f, 1),
         Dim = new(0.62f, 0.59f, 0.52f, 1),
         Lit = new(1f, 0.85f, 0.45f, 1),
@@ -168,7 +169,7 @@ sealed class FiefdomUi : IUiExtension
         registration.AddMapMarkers(PatrolMapMarkers);
 
         var buttonStyle = new UiStyle { Skin = "Kenshi_Button1Skin", Text = Ink, TextAlign = "Center", FontName = "Kenshi_PaintedTextFont_Medium" };
-        var smallBtn = buttonStyle with { FontName = "Kenshi_StandardFont_Medium", TextScale = 0.86f };
+        var smallBtn = buttonStyle with { FontName = "Kenshi_StandardFont_Medium", TextScale = SmallButtonScale };
         var keys = new Keys(
             Panel: registration.RegisterStyle("panel", new UiStyle { Skin = "Kenshi_FloatingPanelSkin", Background = new(0.10f, 0.09f, 0.08f, 0.96f), Text = Ink }),
             Card: registration.RegisterStyle("card", new UiStyle { Background = new(0.08f, 0.07f, 0.06f, 0.92f), Text = Ink }),
@@ -992,9 +993,39 @@ sealed class FiefdomUi : IUiExtension
     }
 
     /// <summary>
-    /// Characters of note text that fit across the Work tab's inspector column on one line (labels do not wrap by themselves).
+    /// Conservative character capacity for one line of text inside <paramref name="widthPx"/> layout pixels at <paramref name="scale"/>
+    /// (MeitouClient draws UiNode labels without clipping or auto-wrapping).
     /// </summary>
-    const int InspectorNoteChars = 50;
+    static int CharsFor(float widthPx, float scale = 0.90f) => Math.Max(6, (int)MathF.Floor(Math.Max(0f, widthPx) / (7.6f * scale)));
+
+    /// <summary>
+    /// Truncates plain <paramref name="text"/> to fit within <paramref name="widthPx"/> layout pixels at <paramref name="scale"/>, appending "..."
+    /// when shortened. Never breaks inline colour tags (always call before <see cref="Esc"/> and before prepending colour codes).
+    /// </summary>
+    static string FitText(string text, float widthPx, float scale = 0.90f)
+    {
+        int max = CharsFor(widthPx, scale);
+        if (text.Length <= max) return text;
+        return max <= 3 ? text[..max] : string.Concat(text.AsSpan(0, max - 3).TrimEnd(), "...");
+    }
+
+    /// <summary>
+    /// Appends one or more wrapped labels into a column-flow container so prose never overflows <paramref name="widthPx"/>.
+    /// </summary>
+    static void AddWrappedLines(UiNode into, Keys keys, string idPrefix, string text, float widthPx, string style, float scale = 0.85f,
+        float lineH = 18f, string linePrefix = "")
+    {
+        int max = Math.Max(12, CharsFor(widthPx, scale) - linePrefix.Length);
+        int n = 0;
+        foreach (string chunk in WrapText(text, max))
+        {
+            into.Children.Add(new UiNode(keys.Node(n == 0 ? idPrefix : $"{idPrefix}-{n}"), UiNodeKind.Label)
+            {
+                Placement = P(UiLength.Fill, lineH), Style = style, Text = linePrefix + Esc(chunk),
+            });
+            n++;
+        }
+    }
 
     static IEnumerable<string> WrapText(string text, int maxChars)
     {
@@ -1154,10 +1185,10 @@ sealed class FiefdomUi : IUiExtension
             ("pill-res", $"Residents {HexBright}{town.Residents}/{town.Cap}", 112f, true),
             ("pill-beds", $"Beds {HexBright}{town.FreeBeds} free", 92f, false),
             ("pill-idle", $"Idle {idleHex}{town.Unposted.Count}", 62f, false),
-            ("pill-net", $"Net {netHex}{netSign}{FiefdomView.FormatNum(net)}/d", 112f, true),
+            ("pill-net", $"Net {netHex}{netSign}{FiefdomView.FormatNum(net)}/d", 124f, true),
             ("pill-open", $"Settlers {openHex}{(town.Open ? "Open" : "Closed")}", 104f, true),
         ];
-        bool compactHeader = headerW < 780f;
+        bool compactHeader = headerW < 800f;
         float pillRight = 34f; // leave space for X close button
         for (int p = pills.Length - 1; p >= 0; p--)
         {
@@ -1170,13 +1201,17 @@ sealed class FiefdomUi : IUiExtension
             pillRight += pill.W + 5f;
         }
 
-        float titleW = Math.Max(120f, headerW - pillRight - 16f);
-        string titleText = FiefdomSystem.LocalViewer.CanManage(town)
-            ? $"Fiefdom: {Esc(town.Name)}"
-            : $"Fiefdom: {Esc(town.Name)}  {HexDim}(Read-only)";
+        float titleW = Math.Max(110f, headerW - pillRight - 16f);
+        bool canManage = FiefdomSystem.LocalViewer.CanManage(town);
+        string fullTitle = canManage ? $"Fiefdom: {town.Name}" : $"Fiefdom: {town.Name} (Read-only)";
+        string fitTitle = FitText(fullTitle, titleW, 1.08f);
+        string titleText = !canManage && fitTitle.EndsWith("(Read-only)", StringComparison.Ordinal)
+            ? $"{Esc(fitTitle[..^"(Read-only)".Length])}{HexDim}(Read-only)"
+            : Esc(fitTitle);
         header.Children.Add(new UiNode(keys.Node("window-title"), UiNodeKind.Label)
         {
             Placement = P(titleW, headerH, 10f, 0f), Style = keys.TitleLeft, Text = titleText,
+            Tooltip = fitTitle != fullTitle ? fullTitle : "",
         });
 
         header.Children.Add(new UiNode(keys.Node("window-close"), UiNodeKind.Button)
@@ -1426,9 +1461,10 @@ sealed class FiefdomUi : IUiExtension
         int totalPlaces = town.Lines.Sum(l => l.Capacity == int.MaxValue || l.Kind is PostKind.CaravanGuard or PostKind.RoadGuard ? l.Holders.Count : l.Capacity);
         int filledPlaces = town.Lines.Sum(l => l.Holders.Count);
         float sy = 28f;
-        sy = AddKvRow(summary, keys, "ov-s-bld", sy, 0, "Buildings", $"{counts.Buildings} ({counts.Homes} homes, {counts.Storehouses} storehouses)");
-        sy = AddKvRow(summary, keys, "ov-s-posts", sy, 1, "Work posts", $"{filledPlaces} of {totalPlaces} places filled");
-        sy = AddKvRow(summary, keys, "ov-s-boxes", sy, 2, "Storage boxes", $"{counts.TownStock} town stock, {counts.Boxes - counts.TownStock} kept for you");
+        float kvW = colW - 12f;
+        sy = AddKvRow(summary, keys, "ov-s-bld", sy, 0, "Buildings", $"{counts.Buildings} ({counts.Homes} homes, {counts.Storehouses} storehouses)", kvW);
+        sy = AddKvRow(summary, keys, "ov-s-posts", sy, 1, "Work posts", $"{filledPlaces} of {totalPlaces} places filled", kvW);
+        sy = AddKvRow(summary, keys, "ov-s-boxes", sy, 2, "Storage boxes", $"{counts.TownStock} town stock, {counts.Boxes - counts.TownStock} kept for you", kvW);
         var visRow = new UiNode(keys.Node("ov-s-vis"))
         {
             Placement = P(new UiLength(-12f, 1f), visLines.Count * 18f + 6f, 6f, sy), Style = keys.RowOdd, Pickable = false,
@@ -1496,28 +1532,32 @@ sealed class FiefdomUi : IUiExtension
         string netStr = $"{(b.NetPerDay >= 0 ? HexGood : HexBad)}{netSign}{FiefdomView.FormatNum(b.NetPerDay)} cats/day";
         var budget = MakeCard(keys, "ov-budget", "DAILY BUDGET (ESTIMATE)", netStr, rightX, y, colW, budgetH);
         float by = 28f;
-        by = AddKvRow(budget, keys, "ov-b-w", by, 0, "Worker wages", $"{HexBad}-{FiefdomView.FormatNum(b.WorkerWagesPerDay)} cats");
-        by = AddKvRow(budget, keys, "ov-b-g", by, 1, "Guard wages", $"{HexBad}-{FiefdomView.FormatNum(b.GuardWagesPerDay)} cats");
-        by = AddKvRow(budget, keys, "ov-b-r", by, 2, "Town role wages", $"{HexBad}-{FiefdomView.FormatNum(b.RoleWagesPerDay)} cats");
-        by = AddKvRow(budget, keys, "ov-b-wt", by, 3, $"{HexBright}Total projected wages", $"{HexBad}-{FiefdomView.FormatNum(b.TotalWagesPerDay)} cats/day");
+        by = AddKvRow(budget, keys, "ov-b-w", by, 0, "Worker wages", $"{HexBad}-{FiefdomView.FormatNum(b.WorkerWagesPerDay)} cats", kvW);
+        by = AddKvRow(budget, keys, "ov-b-g", by, 1, "Guard wages", $"{HexBad}-{FiefdomView.FormatNum(b.GuardWagesPerDay)} cats", kvW);
+        by = AddKvRow(budget, keys, "ov-b-r", by, 2, "Town role wages", $"{HexBad}-{FiefdomView.FormatNum(b.RoleWagesPerDay)} cats", kvW);
+        by = AddKvRow(budget, keys, "ov-b-wt", by, 3, $"{HexBright}Total projected wages", $"{HexBad}-{FiefdomView.FormatNum(b.TotalWagesPerDay)} cats/day", kvW);
         by += 6f;
-        by = AddKvRow(budget, keys, "ov-b-mc", by, 4, "Merchant cuts (yesterday)", $"{HexGood}+{FiefdomView.FormatNum(b.YesterdayMerchantCut)} cats");
-        by = AddKvRow(budget, keys, "ov-b-ds", by, 5, "Direct sales & inn (yesterday)", $"{HexGood}+{FiefdomView.FormatNum(b.YesterdayDirectSales)} cats");
-        by = AddKvRow(budget, keys, "ov-b-tr", by, 6, "Caravan profit (yesterday)", $"{HexGood}+{FiefdomView.FormatNum(b.YesterdayTraderProfit)} cats");
-        by = AddKvRow(budget, keys, "ov-b-tt", by, 7, $"{HexBright}Yesterday's total takings", $"{HexGood}+{FiefdomView.FormatNum(b.YesterdayTakings)} cats");
+        by = AddKvRow(budget, keys, "ov-b-mc", by, 4, "Merchant cuts (yesterday)", $"{HexGood}+{FiefdomView.FormatNum(b.YesterdayMerchantCut)} cats", kvW);
+        by = AddKvRow(budget, keys, "ov-b-ds", by, 5, "Direct sales & inn (yesterday)", $"{HexGood}+{FiefdomView.FormatNum(b.YesterdayDirectSales)} cats", kvW);
+        by = AddKvRow(budget, keys, "ov-b-tr", by, 6, "Caravan profit (yesterday)", $"{HexGood}+{FiefdomView.FormatNum(b.YesterdayTraderProfit)} cats", kvW);
+        by = AddKvRow(budget, keys, "ov-b-tt", by, 7, $"{HexBright}Yesterday's total takings", $"{HexGood}+{FiefdomView.FormatNum(b.YesterdayTakings)} cats", kvW);
         by += 6f;
-        by = AddKvRow(budget, keys, "ov-b-td", by, 8, "Today's takings so far", $"{HexGold}+{FiefdomView.FormatNum(b.TodayTakings)} cats");
+        by = AddKvRow(budget, keys, "ov-b-td", by, 8, "Today's takings so far", $"{HexGold}+{FiefdomView.FormatNum(b.TodayTakings)} cats", kvW);
         if (town.LastPaid > 0 || town.LastUnpaid > 0)
         {
             string unpaidPart = town.LastUnpaid > 0 ? $", {HexBad}{town.LastUnpaid} unpaid" : "";
-            AddKvRow(budget, keys, "ov-b-last", by, 9, "Last day change", $"{HexInk}{FiefdomView.FormatNum(town.LastPaid)} cats paid{unpaidPart}");
+            AddKvRow(budget, keys, "ov-b-last", by, 9, "Last day change", $"{HexInk}{FiefdomView.FormatNum(town.LastPaid)} cats paid{unpaidPart}", kvW);
         }
         parent.Children.Add(budget);
 
         float footY = y + budgetH + 6f;
+        const string ovHint = "Select a building or box to set its rules.";
+        float hintW = Math.Max(80f, colW - 146f);
+        string fitHint = FitText(ovHint, hintW, 0.85f);
         parent.Children.Add(new UiNode(keys.Node("ov-hint"), UiNodeKind.Label)
         {
-            Placement = P(colW - 144f, 26f, rightX, footY), Style = keys.Note, Text = "Select a building or box to set its rules.",
+            Placement = P(hintW, 26f, rightX, footY), Style = keys.Note, Text = fitHint,
+            Tooltip = fitHint != ovHint ? ovHint : "",
         });
         parent.Children.Add(new UiNode(keys.Node("window-stop"), UiNodeKind.Button)
         {
@@ -1547,17 +1587,24 @@ sealed class FiefdomUi : IUiExtension
             return;
         }
 
-        // Row 1: Toolbar (Search + Clear, All/Open/Assigned, Sort, Put idle to work)
+        // Row 1: Toolbar (Search + Clear, All/Open/Assigned, Sort, + New custom job, Put idle to work)
         float x = 0f;
         const float barH = 26f;
+        bool hasIdle = town.Unposted.Count > 0;
+        bool narrowBar = w < 780f;
+        float idleBtnW = hasIdle ? (narrowBar ? 132f : 162f) : 0f;
+        float newCustomW = narrowBar ? 106f : 122f;
+        float sortW = narrowBar ? 98f : 122f;
+        float rightUsed = newCustomW + (hasIdle ? idleBtnW + 6f : 0f);
+        float fixedLeft = 56f + 44f + 2f + 56f + 2f + 74f + 6f + sortW + 14f;
+        float maxSearch = Math.Clamp(w - fixedLeft - rightUsed, 64f, 168f);
+        float searchW = s_workSearch.Length > 0 ? Math.Max(46f, maxSearch - 24f) : maxSearch;
+
         parent.Children.Add(new UiNode(keys.Node("work-search-lbl"), UiNodeKind.Label)
         {
-            Placement = P(58f, barH, x, 0f), Style = keys.Note, Text = "Search:",
+            Placement = P(54f, barH, x, 0f), Style = keys.Note, Text = "Search:",
         });
-        x += 60f;
-        float idleBtnW = town.Unposted.Count > 0 ? 166f : 0f;
-        float maxSearch = Math.Clamp(w - 384f - idleBtnW, 84f, 168f);
-        float searchW = s_workSearch.Length > 0 ? Math.Max(66f, maxSearch - 24f) : maxSearch;
+        x += 56f;
         parent.Children.Add(new UiNode(keys.Node("work-search"), UiNodeKind.TextBox)
         {
             Placement = P(searchW, barH, x, 0f), Style = keys.Input, Text = s_workSearch, Action = keys.TextAction, Argument = "search:work", MaxLength = 40,
@@ -1588,45 +1635,61 @@ sealed class FiefdomUi : IUiExtension
             });
             x += f.W + 2f;
         }
-        x += 6f;
+        x += 4f;
 
+        string sortText = FitText(WorkSortLabels[s_workSort], sortW - 10f, SmallButtonScale);
         parent.Children.Add(new UiNode(keys.Node("work-sort"), UiNodeKind.Button)
         {
-            Placement = P(126f, barH, x, 0f), Style = keys.Small, Text = WorkSortLabels[s_workSort], Action = keys.Do, Argument = "work-sort",
+            Placement = P(sortW, barH, x, 0f), Style = keys.Small, Text = sortText,
+            Tooltip = sortText != WorkSortLabels[s_workSort] ? WorkSortLabels[s_workSort] : "",
+            Action = keys.Do, Argument = "work-sort",
         });
 
+        string newCustomText = narrowBar ? "+ Custom job" : "+ New custom job";
         parent.Children.Add(new UiNode(keys.Node("work-new-custom"), UiNodeKind.Button)
         {
-            Placement = P(122f, barH, Right: town.Unposted.Count > 0 ? 168f : 0f, Top: 0f),
+            Placement = P(newCustomW, barH, Right: hasIdle ? idleBtnW + 6f : 0f, Top: 0f),
             Style = s_creatingCustomJob ? keys.SmallChosen : keys.Small,
-            Text = "+ New custom job", Action = keys.Do, Argument = "cj-open-new",
+            Text = newCustomText, Tooltip = "Create a new custom town job", Action = keys.Do, Argument = "cj-open-new",
         });
 
-        if (town.Unposted.Count > 0)
+        if (hasIdle)
         {
+            string idleLabel = $"Put {town.Unposted.Count} idle to work";
+            string fitIdle = FitText(idleLabel, idleBtnW - 10f, SmallButtonScale);
             parent.Children.Add(new UiNode(keys.Node("work-idle"), UiNodeKind.Button)
             {
-                Placement = P(162f, barH, Right: 0f, Top: 0f), Style = keys.SmallChosen,
-                Text = $"Put {town.Unposted.Count} idle to work", Action = keys.Do, Argument = "work-idle",
+                Placement = P(idleBtnW, barH, Right: 0f, Top: 0f), Style = keys.SmallChosen,
+                Text = fitIdle, Tooltip = fitIdle != idleLabel ? idleLabel : "", Action = keys.Do, Argument = "work-idle",
             });
         }
 
-        // Row 2: Category pills with counts
+        // Row 2: Category pills with counts (scaled cleanly to stay within w)
         int[] catCounts = new int[WorkCategoryNames.Length];
         catCounts[0] = town.Lines.Count;
         foreach (var line in town.Lines) catCounts[WorkCategoryOf(line)]++;
         if (s_workCat > 0 && catCounts[s_workCat] == 0) s_workCat = 0;
-        float cx = 0f;
-        const float catY = 30f, catH = 22f;
+        var shownCats = new List<(int Idx, string Cap, float RawW)>(WorkCategoryNames.Length);
+        float totalCatW = 0f;
         for (int c = 0; c < WorkCategoryNames.Length; c++)
         {
             if (c > 0 && catCounts[c] == 0) continue;
             string cap = $"{WorkCategoryNames[c]} ({catCounts[c]})";
-            float cw = Math.Max(64f, cap.Length * 7.2f + 16f);
+            float cw = Math.Max(60f, cap.Length * 7.2f + 16f);
+            shownCats.Add((c, cap, cw));
+            totalCatW += cw + 4f;
+        }
+        float catScale = totalCatW - 4f > w && totalCatW > 4f ? (w - 4f * (shownCats.Count - 1)) / Math.Max(1f, totalCatW - 4f * shownCats.Count) : 1f;
+        float cx = 0f;
+        const float catY = 30f, catH = 22f;
+        foreach (var (c, cap, rawW) in shownCats)
+        {
+            float cw = MathF.Floor(rawW * catScale);
+            string fitCap = FitText(cap, cw - 10f, SmallButtonScale);
             parent.Children.Add(new UiNode(keys.Node($"work-cat-{c}"), UiNodeKind.Button)
             {
                 Placement = P(cw, catH, cx, catY), Style = s_workCat == c ? keys.SmallChosen : keys.Small,
-                Text = cap, Action = keys.Do, Argument = $"work-cat:{c}",
+                Text = fitCap, Tooltip = fitCap != cap ? cap : "", Action = keys.Do, Argument = $"work-cat:{c}",
             });
             cx += cw + 4f;
         }
@@ -1693,11 +1756,11 @@ sealed class FiefdomUi : IUiExtension
         var colHead = new UiNode(keys.Node("work-col-head")) { Placement = P(leftW - 4f, 22f, 2f, 2f), Style = keys.HeaderBar, Pickable = false };
         colHead.Children.Add(new UiNode(keys.Node("work-ch-name"), UiNodeKind.Label)
         {
-            Placement = P(new UiLength(-178f, 1f), 20f, 8f, 1f), Style = keys.CardTitle, Text = "WORKSTATION & LOCATION",
+            Placement = P(new UiLength(-182f, 1f), 20f, 8f, 1f), Style = keys.CardTitle, Text = "WORKSTATION & LOCATION",
         });
         colHead.Children.Add(new UiNode(keys.Node("work-ch-hours"), UiNodeKind.Label)
         {
-            Placement = P(74f, 20f, Right: 96f, Top: 1f), Style = keys.CardTitle, Text = "SHIFT",
+            Placement = P(78f, 20f, Right: 96f, Top: 1f), Style = keys.CardTitle, Text = "SHIFT",
         });
         colHead.Children.Add(new UiNode(keys.Node("work-ch-staff"), UiNodeKind.Label)
         {
@@ -1749,13 +1812,22 @@ sealed class FiefdomUi : IUiExtension
                 }
 
                 string shortWhere = line.Where.StartsWith("in the ", StringComparison.OrdinalIgnoreCase) ? line.Where[7..] : line.Where;
-                string wageTag = line.CustomWage is { } cw ? $" {HexDim}({cw}c)" : "";
-                string labelText = $"{(isSel ? HexGold : HexBright)}{Esc(line.Name)} {HexDim}· {Esc(shortWhere)}{wageTag}";
+                string wagePlain = line.CustomWage is { } cw ? $" ({cw}c)" : "";
+                string fullRowPlain = $"{line.Name} · {shortWhere}{wagePlain}";
+                float rowLabelW = Math.Max(80f, leftW - 206f);
+                string fitRowPlain = FitText(fullRowPlain, rowLabelW, 0.90f);
+                string labelText;
+                int dotIdx = fitRowPlain.IndexOf(" · ", StringComparison.Ordinal);
+                if (dotIdx >= 0)
+                    labelText = $"{(isSel ? HexGold : HexBright)}{Esc(fitRowPlain[..dotIdx])} {HexDim}{Esc(fitRowPlain[(dotIdx + 1)..])}";
+                else
+                    labelText = $"{(isSel ? HexGold : HexBright)}{Esc(fitRowPlain)}";
                 row.Children.Add(new UiNode(keys.Node($"work-people-{i}"), UiNodeKind.Button)
                 {
-                    Placement = P(new UiLength(-174f, 1f), 26f, 3f, 1f),
+                    Placement = P(new UiLength(-178f, 1f), 26f, 3f, 1f),
                     Style = isSel ? keys.RowBtnSelected : keys.RowBtn,
                     Text = labelText,
+                    Tooltip = fitRowPlain != fullRowPlain ? fullRowPlain : "",
                     Action = keys.Do,
                     Argument = $"people:{i}",
                 });
@@ -1766,14 +1838,14 @@ sealed class FiefdomUi : IUiExtension
                 {
                     row.Children.Add(new UiNode(keys.Node($"work-hours-{i}"), UiNodeKind.Label)
                     {
-                        Placement = P(74f, 22f, Right: 92f, Top: 3f), Style = keys.Note, Text = line.Kind == PostKind.RoadGuard ? "As patrol" : "All day",
+                        Placement = P(78f, 22f, Right: 92f, Top: 3f), Style = keys.Note, Text = line.Kind == PostKind.RoadGuard ? "As patrol" : "All day",
                     });
                 }
                 else
                 {
                     row.Children.Add(new UiNode(keys.Node($"work-hours-{i}"), UiNodeKind.Button)
                     {
-                        Placement = P(74f, 22f, Right: 92f, Top: 3f), Style = line.Hours != Hours.DayAndNight ? keys.SmallChosen : keys.Small,
+                        Placement = P(78f, 22f, Right: 92f, Top: 3f), Style = line.Hours != Hours.DayAndNight ? keys.SmallChosen : keys.Small,
                         Text = HoursShort(line.Hours), Action = keys.Do, Argument = $"hours:{i}",
                     });
                 }
@@ -1810,15 +1882,16 @@ sealed class FiefdomUi : IUiExtension
         parent.Children.Add(leftCard);
 
         // Right pane: Inspector for selected work line
+        float inspW = Math.Max(180f, rightW - 32f);
         var rightCard = new UiNode(keys.Node("work-right")) { Placement = P(rightW, splitH, leftW + splitGap, splitY), Style = keys.Card };
         var detailScroll = new UiNode(keys.Node("work-detail-scroll"), UiNodeKind.ScrollView)
         {
             Placement = P(rightW - 8f, splitH - 8f, 4f, 4f), Flow = UiFlow.Column, Gap = Px(5f), Padding = Px(4f), ScrollBar = true, ScrollStep = Px(26f),
         };
         if (s_creatingCustomJob)
-            BuildNewCustomJobPanel(detailScroll, keys, town);
+            BuildNewCustomJobPanel(detailScroll, keys, town, inspW);
         else if (selected is not null)
-            BuildWorkInspector(detailScroll, keys, town, selected);
+            BuildWorkInspector(detailScroll, keys, town, selected, inspW);
         else
             detailScroll.Children.Add(new UiNode(keys.Node("work-det-empty"), UiNodeKind.Label)
             {
@@ -1828,17 +1901,13 @@ sealed class FiefdomUi : IUiExtension
         parent.Children.Add(rightCard);
     }
 
-    static void BuildNewCustomJobPanel(UiNode into, Keys keys, TownView town)
+    static void BuildNewCustomJobPanel(UiNode into, Keys keys, TownView town, float inspW)
     {
         into.Children.Add(new UiNode(keys.Node("cj-new-head"), UiNodeKind.Label)
         {
             Placement = P(UiLength.Fill, 26f), Style = keys.GroupHead, Text = $"  {HexGold}New Custom Job",
         });
-        into.Children.Add(new UiNode(keys.Node("cj-new-tip"), UiNodeKind.Label)
-        {
-            Placement = P(UiLength.Fill, 22f), Style = keys.Note,
-            Text = "  Name your job and optionally copy an existing job as a baseline.",
-        });
+        AddWrappedLines(into, keys, "cj-new-tip", "Name your job and optionally copy an existing job as a baseline.", inspW - 8f, keys.Note, 0.85f, 17f, "  ");
 
         var nameRow = new UiNode(keys.Node("cj-new-name-row")) { Placement = P(UiLength.Fill, 26f), Pickable = false };
         nameRow.Children.Add(new UiNode(keys.Node("cj-new-name-lbl"), UiNodeKind.Label)
@@ -1873,15 +1942,17 @@ sealed class FiefdomUi : IUiExtension
         {
             var b = town.CustomJobBaselines[i];
             bool chosen = s_newCustomBaseline == b.Key;
+            string fullCap = $"{(chosen ? "[x] " : "[ ] ")}{b.Label}";
+            string fitCap = FitText(fullCap, inspW - 14f, SmallButtonScale);
             into.Children.Add(new UiNode(keys.Node($"cj-base-{i}"), UiNodeKind.Button)
             {
                 Placement = P(UiLength.Fill, 22f), Style = chosen ? keys.SmallChosen : keys.Small,
-                Text = $"{(chosen ? "[x] " : "[ ] ")}{Esc(b.Label)}", Action = keys.Do, Argument = $"cj-base:{b.Key}",
+                Text = Esc(fitCap), Tooltip = fitCap != fullCap ? b.Label : "", Action = keys.Do, Argument = $"cj-base:{b.Key}",
             });
         }
     }
 
-    static void BuildCustomJobEditor(UiNode into, Keys keys, TownView town, CustomJobView cj)
+    static void BuildCustomJobEditor(UiNode into, Keys keys, TownView town, CustomJobView cj, float inspW)
     {
         var nameRow = new UiNode(keys.Node("cj-edit-name-row")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
         nameRow.Children.Add(new UiNode(keys.Node("cj-edit-name-lbl"), UiNodeKind.Label)
@@ -1900,37 +1971,23 @@ sealed class FiefdomUi : IUiExtension
         });
         into.Children.Add(nameRow);
 
-        var optRow = new UiNode(keys.Node("cj-opt-row")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
-        optRow.Children.Add(new UiNode(keys.Node("cj-cap-btn"), UiNodeKind.Button)
-        {
-            Placement = P(112f, 22f, 0f, 1f), Style = keys.Small,
-            Text = cj.Capacity == 0 ? "Limit: None" : $"Limit: {cj.Capacity}", Action = keys.Do, Argument = "cj-cap",
-        });
-        string guardText = cj.EffectiveGuardClass && !cj.GuardClass ? "Guard: Yes (duty)"
+        string capText = cj.Capacity == 0 ? "Limit: None" : $"Limit: {cj.Capacity}";
+        string guardText = cj.EffectiveGuardClass && !cj.GuardClass ? "Guard: Duty"
             : cj.GuardClass ? "Guard: Yes" : "Guard: No";
-        optRow.Children.Add(new UiNode(keys.Node("cj-guard-btn"), UiNodeKind.Button)
-        {
-            Placement = P(120f, 22f, 116f, 1f), Style = cj.EffectiveGuardClass ? keys.SmallChosen : keys.Small,
-            Text = guardText, Action = keys.Do, Argument = "cj-guard",
-        });
-        optRow.Children.Add(new UiNode(keys.Node("cj-steward-btn"), UiNodeKind.Button)
-        {
-            Placement = P(124f, 22f, 240f, 1f), Style = cj.StewardFills ? keys.SmallChosen : keys.Small,
-            Text = cj.StewardFills ? "Steward fills: Yes" : "Steward fills: No", Action = keys.Do, Argument = "cj-steward",
-        });
-        into.Children.Add(optRow);
+        string stewardText = cj.StewardFills ? "Steward: Yes" : "Steward: No";
+        into.Children.Add(MakeButtonRow(keys, "cj-opt-row", 22f, inspW,
+            ("cj-cap-btn", capText, "cj-cap", false),
+            ("cj-guard-btn", guardText, "cj-guard", cj.EffectiveGuardClass),
+            ("cj-steward-btn", stewardText, "cj-steward", cj.StewardFills)));
 
-        into.Children.Add(new UiNode(keys.Node("cj-wage-note"), UiNodeKind.Label)
-        {
-            Placement = P(UiLength.Fill, 20f), Style = keys.Note,
-            Text = $"Wage: {HexBright}{FiefdomView.FormatNum(cj.DailyWageEstimate)} cats/day{HexDim} (automatic from role and shift)",
-        });
+        AddWrappedLines(into, keys, "cj-wage-note",
+            $"Wage: {FiefdomView.FormatNum(cj.DailyWageEstimate)} cats/day (automatic from role and shift)", inspW, keys.Note, 0.85f, 17f);
 
         var dutyHdr = new UiNode(keys.Node("cj-duty-hdr")) { Placement = P(UiLength.Fill, 22f), Pickable = false };
         dutyHdr.Children.Add(new UiNode(keys.Node("cj-duty-hdr-lbl"), UiNodeKind.Label)
         {
             Placement = P(new UiLength(-100f, 1f), 20f, 0f, 1f), Style = keys.Text,
-            Text = $"{HexGold}Duties (priority order):",
+            Text = $"{HexGold}{FitText("Duties (priority order):", inspW - 102f, 0.90f)}",
         });
         dutyHdr.Children.Add(new UiNode(keys.Node("cj-add-duty-btn"), UiNodeKind.Button)
         {
@@ -1948,6 +2005,7 @@ sealed class FiefdomUi : IUiExtension
         }
         else
         {
+            float dutyLabelW = Math.Max(80f, inspW - 96f);
             for (int i = 0; i < cj.Duties.Count; i++)
             {
                 var d = cj.Duties[i];
@@ -1955,10 +2013,13 @@ sealed class FiefdomUi : IUiExtension
                 {
                     Placement = P(UiLength.Fill, 24f), Style = i % 2 == 0 ? keys.RowEven : keys.RowOdd,
                 };
+                string numPrefix = $"{i + 1}. ";
+                string fitDuty = FitText(d.Label, dutyLabelW - numPrefix.Length * 7f, 0.90f);
                 drow.Children.Add(new UiNode(keys.Node($"cj-duty-lbl-{i}"), UiNodeKind.Label)
                 {
                     Placement = P(new UiLength(-86f, 1f), 22f, 6f, 1f), Style = keys.Text,
-                    Text = $"{HexGold}{i + 1}.{HexBright} {Esc(d.Label)}",
+                    Text = $"{HexGold}{i + 1}.{HexBright} {Esc(fitDuty)}",
+                    Tooltip = fitDuty != d.Label ? d.Label : "",
                 });
                 drow.Children.Add(new UiNode(keys.Node($"cj-duty-up-{i}"), UiNodeKind.Button)
                 {
@@ -1989,10 +2050,12 @@ sealed class FiefdomUi : IUiExtension
             {
                 var k = CustomDuty.AllTownWide[i];
                 bool has = cj.Duties.Any(d => d.Kind == k);
+                string fullTw = $"{(has ? "[added] " : "+ ")}{CustomDuty.TownWideLabel(k)}";
+                string fitTw = FitText(fullTw, inspW - 14f, SmallButtonScale);
                 into.Children.Add(new UiNode(keys.Node($"cj-pick-tw-{i}"), UiNodeKind.Button)
                 {
                     Placement = P(UiLength.Fill, 20f), Style = has ? keys.SmallChosen : keys.Small,
-                    Text = $"{(has ? "[added] " : "+ ")}{CustomDuty.TownWideLabel(k)}",
+                    Text = Esc(fitTw), Tooltip = fitTw != fullTw ? fullTw : "",
                     Enabled = !has, Action = keys.Do, Argument = $"cj-add-tw:{(int)k}",
                 });
             }
@@ -2006,10 +2069,12 @@ sealed class FiefdomUi : IUiExtension
                 {
                     var opt = town.CustomDutyOptions[i];
                     bool has = cj.Duties.Any(d => d.Kind == opt.Kind && d.Site == opt.Site && d.Offer == opt.Offer);
+                    string fullOpt = $"{(has ? "[added] " : "+ ")}{opt.Label}";
+                    string fitOpt = FitText(fullOpt, inspW - 14f, SmallButtonScale);
                     into.Children.Add(new UiNode(keys.Node($"cj-pick-opt-{i}"), UiNodeKind.Button)
                     {
                         Placement = P(UiLength.Fill, 20f), Style = has ? keys.SmallChosen : keys.Small,
-                        Text = $"{(has ? "[added] " : "+ ")}{Esc(opt.Label)}",
+                        Text = Esc(fitOpt), Tooltip = fitOpt != fullOpt ? opt.Label : "",
                         Enabled = !has, Action = keys.Do, Argument = $"cj-add-opt:{i}",
                     });
                 }
@@ -2017,7 +2082,7 @@ sealed class FiefdomUi : IUiExtension
         }
     }
 
-    static void BuildWorkInspector(UiNode into, Keys keys, TownView town, WorkLine line)
+    static void BuildWorkInspector(UiNode into, Keys keys, TownView town, WorkLine line, float inspW)
     {
         bool unlimited = line.Kind is PostKind.Guard or PostKind.CaravanGuard or PostKind.RoadGuard
             || (line.Kind == PostKind.CustomJob && line.Capacity == int.MaxValue);
@@ -2026,10 +2091,16 @@ sealed class FiefdomUi : IUiExtension
 
         // Inspector header row
         var head = new UiNode(keys.Node("insp-head")) { Placement = P(UiLength.Fill, 26f), Style = keys.GroupHead };
+        string fullHeadPlain = $"{line.Name} · {line.Where}";
+        string fitHeadPlain = FitText(fullHeadPlain, inspW - 92f, 0.90f);
+        int headDot = fitHeadPlain.IndexOf(" · ", StringComparison.Ordinal);
+        string headText = headDot >= 0
+            ? $"{HexBright}{Esc(fitHeadPlain[..headDot])} {HexDim}{Esc(fitHeadPlain[(headDot + 1)..])}"
+            : $"{HexBright}{Esc(fitHeadPlain)}";
         head.Children.Add(new UiNode(keys.Node("insp-title"), UiNodeKind.Label)
         {
             Placement = P(new UiLength(-84f, 1f), 24f, 4f, 1f), Style = keys.Text,
-            Text = $"{HexBright}{Esc(line.Name)} {HexDim}· {Esc(line.Where)}",
+            Text = headText, Tooltip = fitHeadPlain != fullHeadPlain ? fullHeadPlain : "",
         });
         head.Children.Add(new UiNode(keys.Node("insp-cap"), UiNodeKind.Label)
         {
@@ -2041,19 +2112,19 @@ sealed class FiefdomUi : IUiExtension
         // Station-specific controls
         if (isGuard)
         {
-            into.Children.Add(MakeShiftRow(keys, line.Hours));
-            into.Children.Add(new UiNode(keys.Node("people-duty-how"), UiNodeKind.Label)
-            {
-                Placement = P(UiLength.Fill, 20f), Style = keys.Note,
-                Text = line.Kind == PostKind.GateGuard
-                    ? "Flanks the inside of the gate facing out; sleeps in barracks first, else resident beds."
-                    : "Patrols buildings on shift; sleeps in barracks first, else resident beds.",
-            });
+            into.Children.Add(MakeShiftRow(keys, line.Hours, inspW));
+            string dutyHow = line.Kind == PostKind.GateGuard
+                ? "Flanks the inside of the gate facing out; sleeps in barracks first, else resident beds."
+                : "Patrols buildings on shift; sleeps in barracks first, else resident beds.";
+            AddWrappedLines(into, keys, "people-duty-how", dutyHow, inspW, keys.Note, 0.85f, 17f);
 
             var capRow = new UiNode(keys.Node("insp-cap-row")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+            string fullCapText = $"Captain: {town.Captain}";
+            string fitCapText = FitText(fullCapText, inspW - 112f, 0.90f);
             capRow.Children.Add(new UiNode(keys.Node("people-captain"), UiNodeKind.Label)
             {
-                Placement = P(new UiLength(-108f, 1f), 22f, 0f, 1f), Style = keys.Text, Text = $"Captain: {Esc(town.Captain)}",
+                Placement = P(new UiLength(-108f, 1f), 22f, 0f, 1f), Style = keys.Text,
+                Text = Esc(fitCapText), Tooltip = fitCapText != fullCapText ? fullCapText : "",
             });
             capRow.Children.Add(new UiNode(keys.Node("people-captain-title-btn"), UiNodeKind.Button)
             {
@@ -2063,28 +2134,38 @@ sealed class FiefdomUi : IUiExtension
             into.Children.Add(capRow);
             if (s_editCaptainTitle)
                 AddCompactTitleEditor(into, keys, "people-captain-title", FiefdomSystem.CaptainTitleKey,
-                    town.Captain is "none" or "away" ? "Steve" : town.Captain, "Captain title");
+                    town.Captain is "none" or "away" ? "Steve" : town.Captain, "Captain title", inspW);
         }
         else if (line.Kind == PostKind.CustomJob && line.CustomJob is { } cj)
         {
-            into.Children.Add(MakeShiftRow(keys, line.Hours));
-            BuildCustomJobEditor(into, keys, town, cj);
+            into.Children.Add(MakeShiftRow(keys, line.Hours, inspW));
+            BuildCustomJobEditor(into, keys, town, cj, inspW);
         }
         else if (line.Kind == PostKind.Counter)
         {
-            into.Children.Add(MakeShiftRow(keys, line.Hours));
+            into.Children.Add(MakeShiftRow(keys, line.Hours, inspW));
             var tier = FiefdomSystem.ShopTierOf(line.Sells);
-            into.Children.Add(new UiNode(keys.Node("people-shop-status"), UiNodeKind.Label)
+            string shopPlain = $"Purse: {FiefdomView.FormatNum(line.Purse)}c  |  Stock: {line.StockCount}  |  {tier.Label}";
+            if (shopPlain.Length <= CharsFor(inspW, 0.85f))
             {
-                Placement = P(UiLength.Fill, 20f), Style = keys.Note,
-                Text = $"Purse: {HexBright}{FiefdomView.FormatNum(line.Purse)}c  {HexDim}|  Stock: {HexBright}{line.StockCount}  {HexDim}|  {HexGold}{tier.Label}",
-            });
-            AddGoodsGrid(into, keys, "people-sells", "sells", line.Sells);
+                into.Children.Add(new UiNode(keys.Node("people-shop-status"), UiNodeKind.Label)
+                {
+                    Placement = P(UiLength.Fill, 20f), Style = keys.Note,
+                    Text = $"Purse: {HexBright}{FiefdomView.FormatNum(line.Purse)}c  {HexDim}|  Stock: {HexBright}{line.StockCount}  {HexDim}|  {HexGold}{tier.Label}",
+                });
+            }
+            else
+            {
+                AddWrappedLines(into, keys, "people-shop-status", shopPlain, inspW, keys.Note, 0.85f, 17f);
+            }
+            AddGoodsGrid(into, keys, "people-sells", "sells", line.Sells, inspW);
             var surp = new UiNode(keys.Node("insp-surplus")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+            string surpFull = $"Buy town surplus ({FiefdomSettings.Current.MerchantWholesalePercent}% wholesale)";
+            string surpFit = FitText(surpFull, inspW - 74f, 0.90f);
             surp.Children.Add(new UiNode(keys.Node("insp-surplus-lbl"), UiNodeKind.Label)
             {
                 Placement = P(new UiLength(-72f, 1f), 22f, 0f, 1f), Style = keys.Text,
-                Text = $"Buy town surplus ({FiefdomSettings.Current.MerchantWholesalePercent}% wholesale)",
+                Text = surpFit, Tooltip = surpFit != surpFull ? surpFull : "",
             });
             surp.Children.Add(new UiNode(keys.Node("people-buy-surplus"), UiNodeKind.Button)
             {
@@ -2101,47 +2182,45 @@ sealed class FiefdomUi : IUiExtension
             var destRow = new UiNode(keys.Node("insp-dest")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
             destRow.Children.Add(new UiNode(keys.Node("insp-dest-lbl"), UiNodeKind.Label)
             {
-                Placement = P(90f, 22f, 0f, 1f), Style = keys.Text, Text = "Destination:",
+                Placement = P(86f, 22f, 0f, 1f), Style = keys.Text, Text = "Destination:",
             });
+            string fitDest = FitText(destName, inspW - 104f, SmallButtonScale);
             destRow.Children.Add(new UiNode(keys.Node("people-trader-dest"), UiNodeKind.Button)
             {
-                Placement = P(new UiLength(-94f, 1f), 22f, 94f, 1f), Style = !string.IsNullOrEmpty(town.TraderDestination) ? keys.SmallChosen : keys.Small,
-                Text = destName, Action = keys.Do, Argument = "trader-dest",
+                Placement = P(new UiLength(-90f, 1f), 22f, 90f, 1f), Style = !string.IsNullOrEmpty(town.TraderDestination) ? keys.SmallChosen : keys.Small,
+                Text = Esc(fitDest), Tooltip = fitDest != destName ? destName : "", Action = keys.Do, Argument = "trader-dest",
             });
             into.Children.Add(destRow);
             into.Children.Add(new UiNode(keys.Node("people-trader-goods"), UiNodeKind.Label)
             {
                 Placement = P(UiLength.Fill, 18f), Style = keys.Note, Text = "Surplus goods to export:",
             });
-            AddGoodsGrid(into, keys, "people-tgoods", "trader-goods", town.TraderGoods);
-            int noteLine = 0;
-            foreach (string part in WrapText("Each trader leads a caravan of their own. A caravan waits at home until you press Send out; Hold keeps it home once its current run is over.", InspectorNoteChars))
-                into.Children.Add(new UiNode(keys.Node(noteLine++ == 0 ? "people-trader-caravans" : $"people-trader-caravans-{noteLine}"), UiNodeKind.Label)
-                {
-                    Placement = P(UiLength.Fill, 18f), Style = keys.Note, Text = part,
-                });
+            AddGoodsGrid(into, keys, "people-tgoods", "trader-goods", town.TraderGoods, inspW);
+            AddWrappedLines(into, keys, "people-trader-caravans",
+                "Each trader leads a caravan of their own. A caravan waits at home until you press Send out; Hold keeps it home once its current run is over.",
+                inspW, keys.Note, 0.85f, 17f);
             foreach (var cv in line.Caravans)
             {
                 string where = cv.Stage.Length > 0 ? (cv.Approved ? cv.Stage : $"{cv.Stage}, then held") : cv.Approved ? "at home" : "held at home";
                 string leader = cv.Leader.Length > 0 ? cv.Leader : "no trader";
-                into.Children.Add(new UiNode(keys.Node($"insp-caravan-{cv.Number}"), UiNodeKind.Label)
-                {
-                    Placement = P(UiLength.Fill, 18f), Style = keys.Text,
-                    Text = Esc($"Caravan {cv.Number}: {leader}, {CaravanCounts(cv)} · {where}"),
-                });
+                AddWrappedLines(into, keys, $"insp-caravan-{cv.Number}",
+                    $"Caravan {cv.Number}: {leader}, {CaravanCounts(cv)} · {where}", inspW, keys.Text, 0.90f, 18f);
             }
         }
         else if (line.Kind is PostKind.Machine or PostKind.Turret or PostKind.Offer or PostKind.Custom or PostKind.Cosmetic)
         {
-            into.Children.Add(MakeShiftRow(keys, line.Hours));
+            into.Children.Add(MakeShiftRow(keys, line.Hours, inspW));
         }
         else if (line.Kind == PostKind.PatrolLeader)
         {
-            into.Children.Add(MakeShiftRow(keys, line.Hours));
+            into.Children.Add(MakeShiftRow(keys, line.Hours, inspW));
             var defendRow = new UiNode(keys.Node("insp-patrol-defend")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+            const string defFull = "Come home to defend the town in a raid";
+            string defFit = FitText(defFull, inspW - 74f, 0.90f);
             defendRow.Children.Add(new UiNode(keys.Node("insp-patrol-defend-lbl"), UiNodeKind.Label)
             {
-                Placement = P(new UiLength(-72f, 1f), 22f, 0f, 1f), Style = keys.Text, Text = "Come home to defend the town in a raid",
+                Placement = P(new UiLength(-72f, 1f), 22f, 0f, 1f), Style = keys.Text,
+                Text = defFit, Tooltip = defFit != defFull ? defFull : "",
             });
             defendRow.Children.Add(new UiNode(keys.Node("people-patrol-defend"), UiNodeKind.Button)
             {
@@ -2149,24 +2228,17 @@ sealed class FiefdomUi : IUiExtension
                 Text = line.PatrolsDefend ? "On" : "Off", Action = keys.Do, Argument = "patrol-defend",
             });
             into.Children.Add(defendRow);
-            int noteLine = 0;
-            foreach (string part in WrapText($"Each leader takes a Road patrol along the road to the town you pick (click a leader's road to change it) and fights what it meets ({FiefdomSettings.Current.PatrolWagePerDay}c/day). A short road is walked back and forth all shift; a long one once a shift, resting at the far end.", InspectorNoteChars))
-                into.Children.Add(new UiNode(keys.Node(noteLine++ == 0 ? "people-patrol-note" : $"people-patrol-note-{noteLine}"), UiNodeKind.Label)
-                {
-                    Placement = P(UiLength.Fill, 18f), Style = keys.Note, Text = part,
-                });
+            AddWrappedLines(into, keys, "people-patrol-note",
+                $"Each leader takes a Road patrol along the road to the town you pick (click a leader's road to change it) and fights what it meets ({FiefdomSettings.Current.PatrolWagePerDay}c/day). A short road is walked back and forth all shift; a long one once a shift, resting at the far end.",
+                inspW, keys.Note, 0.85f, 17f);
             foreach (var pt in line.Patrols)
             {
                 string leader = pt.Leader.Length > 0 ? pt.Leader : "no leader";
                 string guards = pt.Guards == 1 ? "1 road guard" : $"{pt.Guards} road guards";
                 string regionSuffix = pt.RoadRegion.Length > 0 ? $" ({pt.RoadRegion})" : "";
                 string road = pt.RoadName.Length > 0 ? $"road to {pt.RoadName}{regionSuffix}" : "no road";
-                int part = 0;
-                foreach (string piece in WrapText($"Road patrol {pt.Number}: {leader}, {guards}, {road} · {pt.Stage}", InspectorNoteChars))
-                    into.Children.Add(new UiNode(keys.Node(part++ == 0 ? $"insp-patrol-{pt.Number}" : $"insp-patrol-{pt.Number}-{part}"), UiNodeKind.Label)
-                    {
-                        Placement = P(UiLength.Fill, 18f), Style = keys.Text, Text = Esc(piece),
-                    });
+                AddWrappedLines(into, keys, $"insp-patrol-{pt.Number}",
+                    $"Road patrol {pt.Number}: {leader}, {guards}, {road} · {pt.Stage}", inspW, keys.Text, 0.90f, 18f);
             }
         }
         else
@@ -2183,40 +2255,29 @@ sealed class FiefdomUi : IUiExtension
                 _ when line.Key.StartsWith(FiefdomSystem.CaravanAnimalLine, StringComparison.Ordinal) => "Caravan guard animals walk and fight alongside their own caravan's trader. Click an animal's caravan to move it (* = set by hand).",
                 _ => "Town animals assigned to this building's job.",
             };
-            int noteLine = 0;
-            foreach (string part in WrapText(roleNote, InspectorNoteChars))
-                into.Children.Add(new UiNode(keys.Node(noteLine++ == 0 ? "insp-role-note" : $"insp-role-note-{noteLine}"), UiNodeKind.Label)
-                {
-                    Placement = P(UiLength.Fill, 18f), Style = keys.Note, Text = part,
-                });
+            AddWrappedLines(into, keys, "insp-role-note", roleNote, inspW, keys.Note, 0.85f, 17f);
             if (line.Kind == PostKind.CaravanGuard || IsCaravanAnimalLine(line))
             {
-                var arrangeRow = new UiNode(keys.Node("insp-caravan-arrange")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
                 string caravanSummary = line.Caravans.Count == 0 ? "No caravans yet: assign a caravan trader."
                     : string.Join("  ", line.Caravans.Select(cv => $"{cv.Number}: {(cv.Leader.Length > 0 ? cv.Leader : "no trader")} ({(line.Kind == PostKind.CaravanGuard ? cv.Guards : line.Key.StartsWith(FiefdomSystem.PackAnimalLine, StringComparison.Ordinal) ? cv.PackAnimals : cv.GuardAnimals)})"));
-                arrangeRow.Children.Add(new UiNode(keys.Node("insp-caravan-summary"), UiNodeKind.Label)
-                {
-                    Placement = P(new UiLength(-150f, 1f), 22f, 0f, 1f), Style = keys.Note, Text = Esc(caravanSummary),
-                });
+                AddWrappedLines(into, keys, "insp-caravan-summary", caravanSummary, inspW, keys.Note, 0.85f, 17f);
+                var arrangeRow = new UiNode(keys.Node("insp-caravan-arrange")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
                 arrangeRow.Children.Add(new UiNode(keys.Node("people-caravan-arrange"), UiNodeKind.Button)
                 {
-                    Placement = P(140f, 22f, Right: 2f, Top: 1f), Style = keys.Small,
+                    Placement = P(140f, 22f, Right: 0f, Top: 1f), Style = keys.Small,
                     Text = "Arrange evenly", Action = keys.Do, Argument = "caravan-arrange",
                 });
                 into.Children.Add(arrangeRow);
             }
             if (line.Kind == PostKind.RoadGuard)
             {
-                var arrangeRow = new UiNode(keys.Node("insp-patrol-arrange")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
                 string summary = line.Patrols.Count == 0 ? "No road patrols yet: assign a patrol leader."
                     : string.Join("  ", line.Patrols.Select(pt => $"{pt.Number}: {(pt.Leader.Length > 0 ? pt.Leader : "no leader")} ({pt.Guards})"));
-                arrangeRow.Children.Add(new UiNode(keys.Node("insp-patrol-summary"), UiNodeKind.Label)
-                {
-                    Placement = P(new UiLength(-150f, 1f), 22f, 0f, 1f), Style = keys.Note, Text = Esc(summary),
-                });
+                AddWrappedLines(into, keys, "insp-patrol-summary", summary, inspW, keys.Note, 0.85f, 17f);
+                var arrangeRow = new UiNode(keys.Node("insp-patrol-arrange")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
                 arrangeRow.Children.Add(new UiNode(keys.Node("people-patrol-arrange"), UiNodeKind.Button)
                 {
-                    Placement = P(140f, 22f, Right: 2f, Top: 1f), Style = keys.Small,
+                    Placement = P(140f, 22f, Right: 0f, Top: 1f), Style = keys.Small,
                     Text = "Arrange evenly", Action = keys.Do, Argument = "patrol-arrange",
                 });
                 into.Children.Add(arrangeRow);
@@ -2243,24 +2304,53 @@ sealed class FiefdomUi : IUiExtension
                 var h = line.Holders[j];
                 bool canSwap = !isGuard && !isAnimal && line.Hours == Hours.TwoShifts;
                 bool caravanBtn = line.Kind is PostKind.Trader or PostKind.CaravanGuard or PostKind.PatrolLeader or PostKind.RoadGuard || IsCaravanAnimalLine(line);
-                string status = h.Unpaid ? $" {HexBad}(unpaid)" : h.Eating ? $" {HexDim}(eating)" : "";
-                string shiftStr = isAnimal ? "" : $" {HexDim}· {Names.Of(h.Shift)}";
+                string groupSuffix = line.Kind switch
+                {
+                    PostKind.Trader when h.Group > 0 => $" (Caravan {h.Group})",
+                    PostKind.PatrolLeader when h.Group > 0 => $" (Road patrol {h.Group})",
+                    _ => "",
+                };
+                string shiftPlain = isAnimal ? "" : $" · {Names.Of(h.Shift)}";
+                string statusPlain = h.Unpaid ? " (unpaid)" : h.Eating ? " (eating)" : "";
+                string fullHolderPlain = $"{h.Name}{groupSuffix}{shiftPlain}{statusPlain}";
+
                 var wrow = new UiNode(keys.Node($"insp-wrow-{j}"))
                 {
                     Placement = P(UiLength.Fill, 24f), Style = j % 2 == 0 ? keys.RowEven : keys.RowOdd,
                 };
-                float btnsW = canSwap || caravanBtn ? 160f : 68f;
+                float btnsW = 68f + (canSwap ? 68f : 0f) + (caravanBtn ? 92f : 0f);
+                float nameMaxW = Math.Max(60f, inspW - btnsW - 12f);
+                string fitHolderPlain = FitText(fullHolderPlain, nameMaxW, 0.90f);
+                string holderText;
+                int sep = fitHolderPlain.IndexOf(" · ", StringComparison.Ordinal);
+                if (sep >= 0)
+                    holderText = $"{HexBright}{Esc(fitHolderPlain[..sep])} {HexDim}{Esc(fitHolderPlain[(sep + 1)..])}";
+                else
+                    holderText = $"{HexBright}{Esc(fitHolderPlain)}";
                 wrow.Children.Add(new UiNode(keys.Node($"people-name-{j}"), UiNodeKind.Label)
                 {
                     Placement = P(new UiLength(-btnsW - 8f, 1f), 22f, 6f, 1f), Style = keys.Text,
                     // A trader's or patrol leader's group is shown beside their name here only, so the job title preview keeps the bare name.
-                    Text = $"{HexBright}{Esc(h.Name)}{line.Kind switch
-                    {
-                        PostKind.Trader when h.Group > 0 => $" (Caravan {h.Group})",
-                        PostKind.PatrolLeader when h.Group > 0 => $" (Road patrol {h.Group})",
-                        _ => "",
-                    }}{shiftStr}{status}",
+                    Text = holderText,
+                    Tooltip = fitHolderPlain != fullHolderPlain ? fullHolderPlain : "",
                 });
+                float btnRight = 2f;
+                string offArg = isAnimal ? $"animal-off:{j}" : isGuard ? $"guard-off:{j}" : $"take-off:{j}";
+                wrow.Children.Add(new UiNode(keys.Node($"people-off-{j}"), UiNodeKind.Button)
+                {
+                    Placement = P(64f, 20f, Right: btnRight, Top: 2f), Style = keys.Small,
+                    Text = "Take off", Action = keys.Do, Argument = offArg,
+                });
+                btnRight += 68f;
+                if (canSwap)
+                {
+                    wrow.Children.Add(new UiNode(keys.Node($"people-swap-{j}"), UiNodeKind.Button)
+                    {
+                        Placement = P(64f, 20f, Right: btnRight, Top: 2f), Style = keys.Small,
+                        Text = h.Shift == Shift.Day ? "To night" : "To day", Action = keys.Do, Argument = $"swap:{j}",
+                    });
+                    btnRight += 68f;
+                }
                 if (caravanBtn)
                 {
                     string caravanText = line.Kind switch
@@ -2270,11 +2360,12 @@ sealed class FiefdomUi : IUiExtension
                         PostKind.RoadGuard => (h.Group == 0 ? "No patrol" : $"Patrol {h.Group}") + (h.Pinned ? "*" : ""),
                         _ => (h.Group == 0 ? "No caravan" : $"Caravan {h.Group}") + (h.Pinned ? "*" : ""),
                     };
+                    string fitCaravan = FitText(caravanText, 78f, SmallButtonScale);
                     wrow.Children.Add(new UiNode(keys.Node($"people-caravan-{j}"), UiNodeKind.Button)
                     {
-                        Placement = P(88f, 20f, Right: 70f, Top: 2f),
+                        Placement = P(88f, 20f, Right: btnRight, Top: 2f),
                         Style = line.Kind == PostKind.Trader && !h.Approved ? keys.SmallChosen : keys.Small,
-                        Text = caravanText, Action = keys.Do,
+                        Text = Esc(fitCaravan), Tooltip = fitCaravan != caravanText ? caravanText : "", Action = keys.Do,
                         Argument = line.Kind switch
                         {
                             PostKind.Trader => $"caravan-approve:{j}",
@@ -2284,20 +2375,6 @@ sealed class FiefdomUi : IUiExtension
                         },
                     });
                 }
-                if (canSwap)
-                {
-                    wrow.Children.Add(new UiNode(keys.Node($"people-swap-{j}"), UiNodeKind.Button)
-                    {
-                        Placement = P(64f, 20f, Right: 70f, Top: 2f), Style = keys.Small,
-                        Text = h.Shift == Shift.Day ? "To night" : "To day", Action = keys.Do, Argument = $"swap:{j}",
-                    });
-                }
-                string offArg = isAnimal ? $"animal-off:{j}" : isGuard ? $"guard-off:{j}" : $"take-off:{j}";
-                wrow.Children.Add(new UiNode(keys.Node($"people-off-{j}"), UiNodeKind.Button)
-                {
-                    Placement = P(64f, 20f, Right: 2f, Top: 2f), Style = keys.Small,
-                    Text = "Take off", Action = keys.Do, Argument = offArg,
-                });
                 into.Children.Add(wrow);
             }
         }
@@ -2311,7 +2388,7 @@ sealed class FiefdomUi : IUiExtension
             into.Children.Add(new UiNode(keys.Node("people-pick"), UiNodeKind.Button)
             {
                 Placement = P(UiLength.Fill, 24f), Style = s_picking ? keys.SmallChosen : keys.Small,
-                Text = pickLabel, Action = keys.Do, Argument = "pick",
+                Text = FitText(pickLabel, inspW - 12f, SmallButtonScale), Action = keys.Do, Argument = "pick",
             });
             if (s_picking)
             {
@@ -2331,7 +2408,7 @@ sealed class FiefdomUi : IUiExtension
                         var pair = town.FreeAnimals.Skip(i).Take(2)
                             .Select((a, k) => ($"people-person-{i + k}", packLine ? $"{a.Name}{(a.HasBackpack ? " [pack]" : "")}" : a.Name, $"add-animal:{i + k}", false))
                             .ToArray();
-                        into.Children.Add(MakeButtonRow(keys, $"insp-apick-{i}", 22f, pair));
+                        into.Children.Add(MakeButtonRow(keys, $"insp-apick-{i}", 22f, inspW, pair));
                     }
                 }
                 else
@@ -2341,48 +2418,44 @@ sealed class FiefdomUi : IUiExtension
                         var pair = town.Unposted.Skip(i).Take(2)
                             .Select((p, k) => ($"people-person-{i + k}", p.Name, $"add-name:{i + k}", false))
                             .ToArray();
-                        into.Children.Add(MakeButtonRow(keys, $"insp-pick-{i}", 22f, pair));
+                        into.Children.Add(MakeButtonRow(keys, $"insp-pick-{i}", 22f, inspW, pair));
                     }
                 }
             }
         }
-
         else if (isGuard)
         {
-            into.Children.Add(new UiNode(keys.Node("people-full"), UiNodeKind.Label)
-            {
-                Placement = P(UiLength.Fill, 20f), Style = keys.Note, Text = "Every bed is taken: build more beds here for more guards.",
-            });
+            AddWrappedLines(into, keys, "people-full", "Every bed is taken: build more beds here for more guards.", inspW, keys.Note, 0.85f, 17f);
         }
 
         // Uniform section
         string uniKey = isGuard ? FiefdomSystem.GuardUniformKey : line.UniformKey;
         string uniText = isGuard ? town.Uniform : line.Uniform;
         if (!isAnimal && uniKey.Length > 0)
-            AddCompactUniformRow(into, keys, "people-uniform", "Uniform", uniText, uniKey);
+            AddCompactUniformRow(into, keys, "people-uniform", "Uniform", uniText, uniKey, inspW);
 
         // Job title editor
         if (!isAnimal && line.TitleKey.Length > 0)
-            AddCompactTitleEditor(into, keys, "people-title-edit", line.TitleKey, line.Holders.Count > 0 ? line.Holders[0].Name : "Bob", "Job title");
+            AddCompactTitleEditor(into, keys, "people-title-edit", line.TitleKey, line.Holders.Count > 0 ? line.Holders[0].Name : "Bob", "Job title", inspW);
     }
 
-    static UiNode MakeShiftRow(Keys keys, Hours current)
+    static UiNode MakeShiftRow(Keys keys, Hours current, float rowWidthPx)
     {
         Hours[] all = [Hours.DayAndNight, Hours.Day, Hours.Night, Hours.TwoShifts];
-        return MakeButtonRow(keys, "insp-shifts", 22f,
+        return MakeButtonRow(keys, "insp-shifts", 22f, rowWidthPx,
             [.. all.Select(h => ($"people-hours-{(int)h}", HoursShort(h), $"set-hours:{(int)h}", current == h))]);
     }
 
-    static void AddGoodsGrid(UiNode into, Keys keys, string idPrefix, string verb, Goods current)
+    static void AddGoodsGrid(UiNode into, Keys keys, string idPrefix, string verb, Goods current, float rowWidthPx)
     {
         Goods[] kinds = [Goods.Food, Goods.Medicine, Goods.Drugs, Goods.Weapons, Goods.Armour, Goods.Bags, Goods.Robotics, Goods.Other];
         var row1 = kinds[..4].Select(k => ($"{idPrefix}-{(int)k}", GoodsName(k), $"{verb}:{(int)k}", (current & k) != 0)).ToArray();
         var row2 = kinds[4..].Select(k => ($"{idPrefix}-{(int)k}", GoodsName(k), $"{verb}:{(int)k}", (current & k) != 0)).ToArray();
-        into.Children.Add(MakeButtonRow(keys, $"{idPrefix}-r1", 22f, row1));
-        into.Children.Add(MakeButtonRow(keys, $"{idPrefix}-r2", 22f, row2));
+        into.Children.Add(MakeButtonRow(keys, $"{idPrefix}-r1", 22f, rowWidthPx, row1));
+        into.Children.Add(MakeButtonRow(keys, $"{idPrefix}-r2", 22f, rowWidthPx, row2));
     }
 
-    static void AddCompactUniformRow(UiNode into, Keys keys, string prefix, string label, string uniformText, string uniformKey)
+    static void AddCompactUniformRow(UiNode into, Keys keys, string prefix, string label, string uniformText, string uniformKey, float inspW)
     {
         var row = new UiNode(keys.Node(prefix + "-row")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
         bool has = uniformText.Length > 0;
@@ -2390,12 +2463,13 @@ sealed class FiefdomUi : IUiExtension
         row.Children.Add(new UiNode(keys.Node(prefix), UiNodeKind.Label)
         {
             Placement = P(new UiLength(-btnW - 6f, 1f), 22f, 0f, 1f), Style = keys.Note,
-            Text = has ? $"{label}: {HexInk}{Esc(uniformText)}" : $"{label}: none",
+            Text = has ? $"{label}:" : $"{label}: none",
+            Tooltip = has ? $"{label}: {uniformText}" : "",
         });
         row.Children.Add(new UiNode(keys.Node(prefix + "-set"), UiNodeKind.Button)
         {
             Placement = P(has ? 92f : 104f, 22f, Right: has ? 52f : 0f, Top: 1f), Style = keys.Small,
-            Text = has ? "Use selected" : "Use selected", Action = keys.Do, Argument = $"set-uniform:{uniformKey}",
+            Text = "Use selected", Action = keys.Do, Argument = $"set-uniform:{uniformKey}",
         });
         if (has)
         {
@@ -2406,47 +2480,53 @@ sealed class FiefdomUi : IUiExtension
             });
         }
         into.Children.Add(row);
+        if (has)
+            AddWrappedLines(into, keys, prefix + "-items", uniformText, inspW - 6f, keys.Note, 0.85f, 17f, "  ");
     }
 
-    static void AddCompactTitleEditor(UiNode into, Keys keys, string idPrefix, string titleKey, string sampleName, string heading)
+    static void AddCompactTitleEditor(UiNode into, Keys keys, string idPrefix, string titleKey, string sampleName, string heading, float inspW)
     {
         var cur = CurrentTitle(titleKey);
-        var head = new UiNode(keys.Node(idPrefix + "-head-row")) { Placement = P(UiLength.Fill, 18f), Pickable = false };
-        head.Children.Add(new UiNode(keys.Node(idPrefix + "-head"), UiNodeKind.Label)
+        into.Children.Add(new UiNode(keys.Node(idPrefix + "-head"), UiNodeKind.Label)
         {
-            Placement = P(new UiLength(0f, 0.46f), 18f, 0f, 0f), Style = keys.Note, Text = $"{heading} (all towns):",
+            Placement = P(UiLength.Fill, 18f), Style = keys.Note, Text = FitText($"{heading} (all towns):", inspW, 0.85f),
         });
-        head.Children.Add(new UiNode(keys.Node(idPrefix + "-preview"), UiNodeKind.Label)
+        string previewPlain = cur.IsEmpty ? $"Shown as: {sampleName}" : $"Shown as: {cur.Format(sampleName)}";
+        string previewFit = FitText(previewPlain, inspW, 0.90f);
+        into.Children.Add(new UiNode(keys.Node(idPrefix + "-preview"), UiNodeKind.Label)
         {
-            Placement = P(new UiLength(0f, 0.54f), 18f, new UiLength(0f, 0.46f), 0f), Style = keys.RightText,
-            Text = cur.IsEmpty ? $"{HexDim}Shown as: {Esc(sampleName)}" : $"{HexGold}Shown as: {Esc(cur.Format(sampleName))}",
+            Placement = P(UiLength.Fill, 18f), Style = keys.Text,
+            Text = cur.IsEmpty ? $"{HexDim}{Esc(previewFit)}" : $"{HexGold}{Esc(previewFit)}",
+            Tooltip = previewFit != previewPlain ? previewPlain : "",
         });
-        into.Children.Add(head);
 
-        var row = new UiNode(keys.Node(idPrefix + "-inputs")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
-        row.Children.Add(new UiNode(keys.Node(idPrefix + "-lbl1"), UiNodeKind.Label)
+        var row1 = new UiNode(keys.Node(idPrefix + "-inputs")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+        row1.Children.Add(new UiNode(keys.Node(idPrefix + "-lbl1"), UiNodeKind.Label)
         {
-            Placement = P(52f, 22f, 0f, 1f), Style = keys.Note, Text = "Prefix:",
+            Placement = P(50f, 22f, 0f, 1f), Style = keys.Note, Text = "Prefix:",
         });
-        row.Children.Add(new UiNode(keys.Node(idPrefix + "-before"), UiNodeKind.TextBox)
+        row1.Children.Add(new UiNode(keys.Node(idPrefix + "-before"), UiNodeKind.TextBox)
         {
-            Placement = P(new UiLength(-82f, 0.50f), 22f, 54f, 1f), Style = keys.Input, Text = cur.Before,
+            Placement = P(new UiLength(-52f, 1f), 22f, 52f, 1f), Style = keys.Input, Text = cur.Before,
             Action = keys.TextAction, Argument = $"before:{titleKey}", MaxLength = 24,
         });
-        row.Children.Add(new UiNode(keys.Node(idPrefix + "-lbl2"), UiNodeKind.Label)
+        into.Children.Add(row1);
+
+        var row2 = new UiNode(keys.Node(idPrefix + "-inputs-2")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+        row2.Children.Add(new UiNode(keys.Node(idPrefix + "-lbl2"), UiNodeKind.Label)
         {
-            Placement = P(52f, 22f, new UiLength(-24f, 0.50f), 1f), Style = keys.Note, Text = "Suffix:",
+            Placement = P(50f, 22f, 0f, 1f), Style = keys.Note, Text = "Suffix:",
         });
-        row.Children.Add(new UiNode(keys.Node(idPrefix + "-after"), UiNodeKind.TextBox)
+        row2.Children.Add(new UiNode(keys.Node(idPrefix + "-after"), UiNodeKind.TextBox)
         {
-            Placement = P(new UiLength(-82f, 0.50f), 22f, new UiLength(30f, 0.50f), 1f), Style = keys.Input, Text = cur.After,
+            Placement = P(new UiLength(-104f, 1f), 22f, 52f, 1f), Style = keys.Input, Text = cur.After,
             Action = keys.TextAction, Argument = $"after:{titleKey}", MaxLength = 24,
         });
-        row.Children.Add(new UiNode(keys.Node(idPrefix + "-clear"), UiNodeKind.Button)
+        row2.Children.Add(new UiNode(keys.Node(idPrefix + "-clear"), UiNodeKind.Button)
         {
-            Placement = P(46f, 22f, Right: 0f, Top: 1f), Style = keys.Small, Text = "Clear", Action = keys.Do, Argument = $"title-clear:{titleKey}",
+            Placement = P(48f, 22f, Right: 0f, Top: 1f), Style = keys.Small, Text = "Clear", Action = keys.Do, Argument = $"title-clear:{titleKey}",
         });
-        into.Children.Add(row);
+        into.Children.Add(row2);
     }
 
     #endregion
@@ -2462,8 +2542,7 @@ sealed class FiefdomUi : IUiExtension
         bool showLaw = town.Crimes.Count > 0;
         if (!showLaw && s_resSubTab == 5) s_resSubTab = 0;
 
-        // Top sub-tabs + People search/filter
-        float x = 0f;
+        // Top sub-tabs + People search/filter (drops search/filter to row 2 whenever sub-tabs would collide with it)
         const float barH = 26f;
         (string Id, string Label, int Val, bool Show)[] subs =
         [
@@ -2474,18 +2553,32 @@ sealed class FiefdomUi : IUiExtension
             ("res-sub-4", $"Prisoners ({town.Prisoners.Count})", 4, showPrisoners),
             ("res-sub-5", $"Law ({town.Crimes.Count})", 5, showLaw),
         ];
+        var shownSubs = new List<(string Id, string Label, int Val, float RawW)>(subs.Length);
+        float totalSubW = 0f;
         foreach (var s in subs)
         {
             if (!s.Show) continue;
-            float sw = Math.Max(78f, s.Label.Length * 7.5f + 18f);
+            float sw = Math.Max(74f, s.Label.Length * 7.4f + 16f);
+            shownSubs.Add((s.Id, s.Label, s.Val, sw));
+            totalSubW += sw + 4f;
+        }
+        float subScale = totalSubW - 4f > w && totalSubW > 4f
+            ? (w - 4f * (shownSubs.Count - 1)) / Math.Max(1f, totalSubW - 4f * shownSubs.Count) : 1f;
+        float x = 0f;
+        foreach (var s in shownSubs)
+        {
+            float sw = MathF.Floor(s.RawW * subScale);
+            string fitLbl = FitText(s.Label, sw - 10f, SmallButtonScale);
             parent.Children.Add(new UiNode(keys.Node(s.Id), UiNodeKind.Button)
             {
                 Placement = P(sw, barH, x, 0f), Style = s_resSubTab == s.Val ? keys.SmallChosen : keys.Small,
-                Text = s.Label, Action = keys.Do, Argument = $"res-sub:{s.Val}",
+                Text = fitLbl, Tooltip = fitLbl != s.Label ? s.Label : "", Action = keys.Do, Argument = $"res-sub:{s.Val}",
             });
             x += sw + 4f;
         }
 
+        bool resFilterSecondRow = s_resSubTab == 0 && (x + 392f > w);
+        float resFilterY = resFilterSecondRow ? barH + 4f : 0f;
         if (s_resSubTab == 0)
         {
             float right = 0f;
@@ -2499,7 +2592,7 @@ sealed class FiefdomUi : IUiExtension
             {
                 parent.Children.Add(new UiNode(keys.Node(rf.Id), UiNodeKind.Button)
                 {
-                    Placement = P(rf.W, barH, Right: right, Top: 0f), Style = s_resFilter == rf.Val ? keys.SmallChosen : keys.Small,
+                    Placement = P(rf.W, barH, Right: right, Top: resFilterY), Style = s_resFilter == rf.Val ? keys.SmallChosen : keys.Small,
                     Text = rf.Label, Action = keys.Do, Argument = $"res-filter:{rf.Val}",
                 });
                 right += rf.W + 2f;
@@ -2509,23 +2602,25 @@ sealed class FiefdomUi : IUiExtension
             {
                 parent.Children.Add(new UiNode(keys.Node("res-search-clr"), UiNodeKind.Button)
                 {
-                    Placement = P(21f, barH, Right: right, Top: 0f), Style = keys.Small, Text = "X", Action = keys.Do, Argument = "clear-search:res",
+                    Placement = P(21f, barH, Right: right, Top: resFilterY), Style = keys.Small, Text = "X", Action = keys.Do, Argument = "clear-search:res",
                 });
                 right += 24f;
             }
+            float resSearchW = resFilterSecondRow ? Math.Clamp(w - right - 68f, 120f, 220f) : 156f;
             parent.Children.Add(new UiNode(keys.Node("res-search"), UiNodeKind.TextBox)
             {
-                Placement = P(156f, barH, Right: right, Top: 0f), Style = keys.Input, Text = s_resSearch,
+                Placement = P(resSearchW, barH, Right: right, Top: resFilterY), Style = keys.Input, Text = s_resSearch,
                 Action = keys.TextAction, Argument = "search:res", MaxLength = 40,
             });
             parent.Children.Add(new UiNode(keys.Node("res-search-lbl"), UiNodeKind.Label)
             {
-                Placement = P(58f, barH, Right: right + 160f, Top: 0f), Style = keys.Note, Text = "Search:",
+                Placement = P(56f, barH, Right: right + resSearchW + 4f, Top: resFilterY), Style = keys.Note, Text = "Search:",
             });
         }
 
-        const float cardY = barH + 8f;
+        float cardY = (resFilterSecondRow ? barH * 2f + 12f : barH + 8f);
         float cardH = Math.Max(100f, h - cardY);
+        float rowW = Math.Max(200f, w - 26f);
         var card = new UiNode(keys.Node("res-card")) { Placement = P(w, cardH, 0f, cardY), Style = keys.Card };
         var rhead = new UiNode(keys.Node("res-col-head")) { Placement = P(w - 6f, 22f, 3f, 3f), Style = keys.HeaderBar, Pickable = false };
         if (s_resSubTab == 0)
@@ -2583,16 +2678,21 @@ sealed class FiefdomUi : IUiExtension
                 {
                     Placement = P(UiLength.Fill, 26f), Style = shown % 2 == 0 ? keys.RowEven : keys.RowOdd,
                 };
+                string fitName = FitText(p.Name, rowW * 0.34f - 14f, 0.90f);
                 row.Children.Add(new UiNode(keys.Node($"res-person-{i}"), UiNodeKind.Label)
                 {
-                    Placement = P(new UiLength(0f, 0.34f), 24f, 8f, 1f), Style = keys.Text, Text = $"{HexBright}{Esc(p.Name)}",
+                    Placement = P(new UiLength(0f, 0.34f), 24f, 8f, 1f), Style = keys.Text, Text = $"{HexBright}{Esc(fitName)}",
+                    Tooltip = fitName != p.Name ? p.Name : "",
                 });
                 bool hasTitleHook = FiefdomSystem.HasCustomTitleEditor;
                 float rightOffset = 8f + (p.FromPlayer ? 84f : 0f) + (hasTitleHook ? 52f : 0f);
+                float postW = Math.Max(60f, rowW * 0.66f - rightOffset - 80f);
+                string fitPost = working ? FitText(p.Post, postW, 0.90f) : "No post";
                 row.Children.Add(new UiNode(keys.Node($"res-post-{i}"), UiNodeKind.Label)
                 {
                     Placement = P(new UiLength(-(rightOffset + 74f), 0.66f), 24f, new UiLength(8f, 0.34f), 1f), Style = keys.Text,
-                    Text = working ? $"{HexInk}{Esc(p.Post)}" : $"{HexDim}No post",
+                    Text = working ? $"{HexInk}{Esc(fitPost)}" : $"{HexDim}No post",
+                    Tooltip = working && fitPost != p.Post ? p.Post : "",
                 });
                 row.Children.Add(new UiNode(keys.Node($"res-state-{i}"), UiNodeKind.Label)
                 {
@@ -2646,9 +2746,11 @@ sealed class FiefdomUi : IUiExtension
                     {
                         Placement = P(UiLength.Fill, 26f), Style = i % 2 == 0 ? keys.RowEven : keys.RowOdd,
                     };
+                    string fitHome = FitText(hm.Name, rowW - 224f, 0.90f);
                     row.Children.Add(new UiNode(keys.Node($"res-home-n-{i}"), UiNodeKind.Label)
                     {
-                        Placement = P(new UiLength(-220f, 1f), 24f, 8f, 1f), Style = keys.Text, Text = $"{HexBright}{Esc(hm.Name)}",
+                        Placement = P(new UiLength(-220f, 1f), 24f, 8f, 1f), Style = keys.Text, Text = $"{HexBright}{Esc(fitHome)}",
+                        Tooltip = fitHome != hm.Name ? hm.Name : "",
                     });
                     row.Children.Add(new UiNode(keys.Node($"res-home-b-{i}"), UiNodeKind.Label)
                     {
@@ -2663,11 +2765,9 @@ sealed class FiefdomUi : IUiExtension
             {
                 Placement = P(UiLength.Fill, 24f, Top: 8f), Style = keys.Text, Text = $"  {HexGold}Town Beds",
             });
-            scroll.Children.Add(new UiNode(keys.Node("res-beds-caveat"), UiNodeKind.Label)
-            {
-                Placement = P(UiLength.Fill, 22f), Style = keys.Note,
-                Text = "  Forbid beds to keep townsfolk out (assignments pause until allowed). Robots and animals cannot be assigned to regular beds.",
-            });
+            AddWrappedLines(scroll, keys, "res-beds-caveat",
+                "Forbid beds to keep townsfolk out (assignments pause until allowed). Robots and animals cannot be assigned to regular beds.",
+                rowW - 12f, keys.Note, 0.85f, 18f, "  ");
 
             if (town.TownBeds.Count == 0)
             {
@@ -2686,18 +2786,37 @@ sealed class FiefdomUi : IUiExtension
                     var bed = town.TownBeds[i];
                     bool picking = s_bedPickSite == bed.Site;
 
-                    string statusText;
+                    string statusPlain;
+                    string statusHex;
                     if (bed.IsRepairBed)
-                        statusText = bed.Forbidden ? $"{HexBad}Forbidden (repair bed){HexInk}" : $"{HexDim}Repair bed (forbid only){HexInk}";
+                    {
+                        statusPlain = bed.Forbidden ? "Forbidden (repair bed)" : "Repair bed (forbid only)";
+                        statusHex = bed.Forbidden ? HexBad : HexDim;
+                    }
                     else if (bed.Owners.Count == 0)
-                        statusText = bed.Forbidden ? $"{HexBad}Forbidden{HexInk}" : $"{HexDim}Anyone{HexInk}";
+                    {
+                        statusPlain = bed.Forbidden ? "Forbidden" : "Anyone";
+                        statusHex = bed.Forbidden ? HexBad : HexDim;
+                    }
                     else
                     {
                         string names = string.Join(", ", bed.Owners.Select(o => o.Name));
-                        statusText = bed.Forbidden
-                            ? $"{HexBad}Forbidden{HexInk} {HexDim}(paused: {Esc(names)}){HexInk}"
-                            : $"{HexGood}{Esc(names)}{HexInk}";
+                        statusPlain = bed.Forbidden ? $"Forbidden (paused: {names})" : names;
+                        statusHex = bed.Forbidden ? HexBad : HexGood;
                     }
+
+                    float bedBtnsW = 8f + 76f + (!bed.IsRepairBed ? 76f + (bed.Owners.Count > 0 ? 68f : 0f) : 0f);
+                    string bedFullPlain = $"{bed.Name} ({bed.BuildingName})  {statusPlain}";
+                    string bedFitPlain = FitText(bedFullPlain, Math.Max(80f, rowW - bedBtnsW - 16f), 0.90f);
+                    string bedStyled;
+                    int spIdx = bedFitPlain.IndexOf("  ", StringComparison.Ordinal);
+                    int pIdx = bedFitPlain.IndexOf(" (", StringComparison.Ordinal);
+                    if (spIdx >= 0 && pIdx >= 0 && pIdx < spIdx)
+                        bedStyled = $"{HexBright}{Esc(bedFitPlain[..pIdx])}{HexDim}{Esc(bedFitPlain[pIdx..spIdx])}  {statusHex}{Esc(bedFitPlain[(spIdx + 2)..])}";
+                    else if (pIdx >= 0)
+                        bedStyled = $"{HexBright}{Esc(bedFitPlain[..pIdx])}{HexDim}{Esc(bedFitPlain[pIdx..])}";
+                    else
+                        bedStyled = $"{HexBright}{Esc(bedFitPlain)}";
 
                     var row = new UiNode(keys.Node($"res-bed-{i}"))
                     {
@@ -2705,8 +2824,8 @@ sealed class FiefdomUi : IUiExtension
                     };
                     row.Children.Add(new UiNode(keys.Node($"res-bed-name-{i}"), UiNodeKind.Label)
                     {
-                        Placement = P(new UiLength(-250f, 1f), 24f, 8f, 2f), Style = keys.Text,
-                        Text = $"{HexBright}{Esc(bed.Name)} {HexDim}({Esc(bed.BuildingName)}){HexInk}  {statusText}",
+                        Placement = P(new UiLength(-bedBtnsW - 8f, 1f), 24f, 8f, 2f), Style = keys.Text,
+                        Text = bedStyled, Tooltip = bedFitPlain != bedFullPlain ? bedFullPlain : "",
                     });
 
                     float rightX = 8f;
@@ -2808,14 +2927,22 @@ sealed class FiefdomUi : IUiExtension
                     {
                         Placement = P(UiLength.Fill, 26f), Style = i % 2 == 0 ? keys.RowEven : keys.RowOdd,
                     };
+                    string animalFull = $"{a.Name} ({a.Race}{tags})";
+                    string animalFit = FitText(animalFull, rowW * 0.44f - 14f, 0.90f);
+                    int aParen = animalFit.IndexOf(" (", StringComparison.Ordinal);
+                    string animalStyled = aParen >= 0
+                        ? $"{HexBright}{Esc(animalFit[..aParen])} {HexDim}{Esc(animalFit[(aParen + 1)..])}"
+                        : $"{HexBright}{Esc(animalFit)}";
                     row.Children.Add(new UiNode(keys.Node($"res-animal-{i}"), UiNodeKind.Label)
                     {
                         Placement = P(new UiLength(0f, 0.44f), 24f, 8f, 1f), Style = keys.Text,
-                        Text = $"{HexBright}{Esc(a.Name)} {HexDim}({Esc(a.Race)}{tags})",
+                        Text = animalStyled, Tooltip = animalFit != animalFull ? animalFull : "",
                     });
+                    string roleFit = FitText(a.Role, rowW * 0.56f - (a.FromPlayer ? 102f : 16f), 0.90f);
                     row.Children.Add(new UiNode(keys.Node($"res-animal-role-{i}"), UiNodeKind.Label)
                     {
-                        Placement = P(new UiLength(-104f, 0.56f), 24f, new UiLength(8f, 0.44f), 1f), Style = keys.Text, Text = Esc(a.Role),
+                        Placement = P(new UiLength(-104f, 0.56f), 24f, new UiLength(8f, 0.44f), 1f), Style = keys.Text,
+                        Text = Esc(roleFit), Tooltip = roleFit != a.Role ? a.Role : "",
                     });
                     if (a.FromPlayer)
                     {
@@ -2837,11 +2964,17 @@ sealed class FiefdomUi : IUiExtension
                 {
                     Placement = P(UiLength.Fill, 26f), Style = i % 2 == 0 ? keys.RowEven : keys.RowOdd,
                 };
-                string faction = pr.Faction.Length == 0 ? "" : $" {HexDim}· {HexInk}{Esc(pr.Faction)}{(pr.Enemy ? " (enemy)" : "")}";
+                string factionPlain = pr.Faction.Length == 0 ? "" : $" · {pr.Faction}{(pr.Enemy ? " (enemy)" : "")}";
+                string prFull = $"{pr.Name}{factionPlain} · {SentenceText(pr, town)}";
+                string prFit = FitText(prFull, rowW - 210f, 0.90f);
+                int prDot = prFit.IndexOf(" · ", StringComparison.Ordinal);
+                string prStyled = prDot >= 0
+                    ? $"{HexBright}{Esc(prFit[..prDot])} {HexDim}{Esc(prFit[(prDot + 1)..])}"
+                    : $"{HexBright}{Esc(prFit)}";
                 row.Children.Add(new UiNode(keys.Node($"res-prisoner-{i}"), UiNodeKind.Label)
                 {
                     Placement = P(new UiLength(-206f, 1f), 24f, 8f, 1f), Style = keys.Text,
-                    Text = $"{HexBright}{Esc(pr.Name)}{faction} {HexDim}· {HexInk}{Esc(SentenceText(pr, town))}",
+                    Text = prStyled, Tooltip = prFit != prFull ? prFull : "",
                 });
                 row.Children.Add(new UiNode(keys.Node($"res-sentence-{i}"), UiNodeKind.Button)
                 {
@@ -2865,10 +2998,16 @@ sealed class FiefdomUi : IUiExtension
                 {
                     Placement = P(UiLength.Fill, 26f), Style = i % 2 == 0 ? keys.RowEven : keys.RowOdd,
                 };
+                string crFull = $"{cr.CulpritName} · {cr.Offense} (by {cr.Witness}; {cr.SentenceStatus})";
+                string crFit = FitText(crFull, rowW - 284f, 0.90f);
+                int crDot = crFit.IndexOf(" · ", StringComparison.Ordinal);
+                string crStyled = crDot >= 0
+                    ? $"{HexBright}{Esc(crFit[..crDot])} {HexBad}{Esc(crFit[(crDot + 1)..])}"
+                    : $"{HexBright}{Esc(crFit)}";
                 row.Children.Add(new UiNode(keys.Node($"res-crime-{i}"), UiNodeKind.Label)
                 {
                     Placement = P(new UiLength(-286f, 1f), 24f, 8f, 1f), Style = keys.Text,
-                    Text = $"{HexBright}{Esc(cr.CulpritName)} {HexDim}· {HexBad}{Esc(cr.Offense)} {HexDim}(by {Esc(cr.Witness)}; {Esc(cr.SentenceStatus)})",
+                    Text = crStyled, Tooltip = crFit != crFull ? crFull : "",
                 });
                 if (cr.Caged)
                 {
@@ -2947,10 +3086,16 @@ sealed class FiefdomUi : IUiExtension
                     {
                         Placement = P(UiLength.Fill, 26f), Style = i % 2 == 0 ? keys.RowEven : keys.RowOdd,
                     };
+                    string slFull = $"{s.Name} · {s.Status}";
+                    string slFit = FitText(slFull, rowW - 88f, 0.90f);
+                    int slDot = slFit.IndexOf(" · ", StringComparison.Ordinal);
+                    string slStyled = slDot >= 0
+                        ? $"{HexBright}{Esc(slFit[..slDot])} {HexDim}{Esc(slFit[(slDot + 1)..])}"
+                        : $"{HexBright}{Esc(slFit)}";
                     row.Children.Add(new UiNode(keys.Node($"res-slave-{i}"), UiNodeKind.Label)
                     {
                         Placement = P(new UiLength(-84f, 1f), 24f, 8f, 1f), Style = keys.Text,
-                        Text = $"{HexBright}{Esc(s.Name)} {HexDim}· {HexInk}{Esc(s.Status)}",
+                        Text = slStyled, Tooltip = slFit != slFull ? slFull : "",
                     });
                     row.Children.Add(new UiNode(keys.Node($"res-free-slave-{i}"), UiNodeKind.Button)
                     {
@@ -2974,6 +3119,8 @@ sealed class FiefdomUi : IUiExtension
         const float gap = 10f;
         float leftW = MathF.Floor((w - gap) * 0.52f);
         float rightW = w - gap - leftW;
+        float leftInnerW = Math.Max(160f, leftW - 32f);
+        float rightInnerW = Math.Max(160f, rightW - 30f);
 
         // Left card: single-line settler rules and steward
         var left = MakeCard(keys, "set-left", "SETTLER RULES AND STEWARD", "", 0f, 0f, leftW, h);
@@ -2983,7 +3130,7 @@ sealed class FiefdomUi : IUiExtension
         };
 
         // Settlers Open/Closed
-        var rOpen = MakeSettingRow(keys, "set-r-open", 0, "Settlers");
+        var rOpen = MakeSettingRow(keys, "set-r-open", 0, "Settlers", leftInnerW - 100f);
         rOpen.Children.Add(new UiNode(keys.Node("set-open"), UiNodeKind.Button)
         {
             Placement = P(78f, 22f, Right: 4f, Top: 3f), Style = town.Open ? keys.SmallChosen : keys.Small,
@@ -2991,13 +3138,10 @@ sealed class FiefdomUi : IUiExtension
         });
         lscroll.Children.Add(rOpen);
 
-        lscroll.Children.Add(new UiNode(keys.Node("set-next"), UiNodeKind.Label)
-        {
-            Placement = P(UiLength.Fill, 20f), Style = keys.Note, Text = $"  {Esc(town.NextGroup)}",
-        });
+        AddWrappedLines(lscroll, keys, "set-next", town.NextGroup, leftInnerW - 8f, keys.Note, 0.85f, 17f, "  ");
 
         // Resident cap
-        var rCap = MakeSettingRow(keys, "set-r-cap", 1, "Resident cap");
+        var rCap = MakeSettingRow(keys, "set-r-cap", 1, "Resident cap", leftInnerW - 144f);
         rCap.Children.Add(new UiNode(keys.Node("set-cap-down"), UiNodeKind.Button)
         {
             Placement = P(32f, 22f, Right: 96f, Top: 3f), Style = keys.Small, Text = "-5", Action = keys.Do, Argument = "cap:-5",
@@ -3013,7 +3157,7 @@ sealed class FiefdomUi : IUiExtension
         lscroll.Children.Add(rCap);
 
         // Animal cap
-        var rACap = MakeSettingRow(keys, "set-r-acap", 2, "Animal cap");
+        var rACap = MakeSettingRow(keys, "set-r-acap", 2, "Animal cap", leftInnerW - 144f);
         rACap.Children.Add(new UiNode(keys.Node("set-acap-down"), UiNodeKind.Button)
         {
             Placement = P(32f, 22f, Right: 96f, Top: 3f), Style = keys.Small, Text = "-2", Action = keys.Do, Argument = "animal-cap:-2",
@@ -3029,7 +3173,7 @@ sealed class FiefdomUi : IUiExtension
         lscroll.Children.Add(rACap);
 
         // Arrival pace
-        var rPace = MakeSettingRow(keys, "set-r-pace", 3, "Arrival pace");
+        var rPace = MakeSettingRow(keys, "set-r-pace", 3, "Arrival pace", leftInnerW - 112f);
         rPace.Children.Add(new UiNode(keys.Node("set-pace"), UiNodeKind.Button)
         {
             Placement = P(96f, 22f, Right: 4f, Top: 3f), Style = keys.Small, Text = town.Pace.ToString(), Action = keys.Do, Argument = "pace",
@@ -3038,7 +3182,7 @@ sealed class FiefdomUi : IUiExtension
 
         // Weather & harmed settlers
         string weatherLabel = town.Harms.Length > 0 ? $"Weather ({town.Harms})" : $"Weather ({town.Region}: none)";
-        var rWeather = MakeSettingRow(keys, "set-r-weather", 4, weatherLabel);
+        var rWeather = MakeSettingRow(keys, "set-r-weather", 4, weatherLabel, leftInnerW - 148f);
         rWeather.Children.Add(new UiNode(keys.Node("set-harmed"), UiNodeKind.Button)
         {
             Placement = P(132f, 22f, Right: 4f, Top: 3f), Style = town.AllowHarmed ? keys.SmallChosen : keys.Small,
@@ -3047,27 +3191,17 @@ sealed class FiefdomUi : IUiExtension
         lscroll.Children.Add(rWeather);
 
         // Town pull
-        var rPull = MakeSettingRow(keys, "set-r-pull", 5, "Town pull");
+        var rPull = MakeSettingRow(keys, "set-r-pull", 5, "Town pull", leftInnerW - 110f);
         rPull.Children.Add(new UiNode(keys.Node("set-pull"), UiNodeKind.Label)
         {
             Placement = P(90f, 22f, Right: 8f, Top: 3f), Style = keys.RightText, Text = $"{HexGold}{town.Pull} / 100",
         });
         lscroll.Children.Add(rPull);
         if (town.PullReasons.Count > 0)
-        {
-            int maxPullChars = Math.Max(28, (int)((leftW - 36f) / 6.8f));
-            int pi = 0;
-            foreach (string chunk in WrapText(string.Join(", ", town.PullReasons), maxPullChars))
-            {
-                lscroll.Children.Add(new UiNode(keys.Node($"set-pull-why-{pi++}"), UiNodeKind.Label)
-                {
-                    Placement = P(UiLength.Fill, 17f), Style = keys.Note, Text = $"  {Esc(chunk)}",
-                });
-            }
-        }
+            AddWrappedLines(lscroll, keys, "set-pull-why", string.Join(", ", town.PullReasons), leftInnerW - 8f, keys.Note, 0.85f, 17f, "  ");
 
         // Steward
-        var rStew = MakeSettingRow(keys, "set-r-steward", 6, $"Steward: {town.Steward}");
+        var rStew = MakeSettingRow(keys, "set-r-steward", 6, $"Steward: {town.Steward}", leftInnerW - (town.StewardId.IsNone ? 16f : 90f));
         if (!town.StewardId.IsNone)
         {
             rStew.Children.Add(new UiNode(keys.Node("set-steward-clear"), UiNodeKind.Button)
@@ -3076,19 +3210,11 @@ sealed class FiefdomUi : IUiExtension
             });
         }
         lscroll.Children.Add(rStew);
-        int si = 0, maxNoteChars = Math.Max(28, (int)((leftW - 36f) / 6.8f));
-        foreach (string chunk in WrapText(town.StewardNote, maxNoteChars))
-        {
-            lscroll.Children.Add(new UiNode(keys.Node(si == 0 ? "set-steward-note" : $"set-steward-note-{si}"), UiNodeKind.Label)
-            {
-                Placement = P(UiLength.Fill, 17f), Style = keys.Note, Text = $"  {Esc(chunk)}",
-            });
-            si++;
-        }
+        AddWrappedLines(lscroll, keys, "set-steward-note", town.StewardNote, leftInnerW - 8f, keys.Note, 0.85f, 17f, "  ");
 
         string stewardSample = town.Steward is "none" or "away" ? "Bob"
             : town.Steward.IndexOf(" (", StringComparison.Ordinal) is int paren and > 0 ? town.Steward[..paren] : town.Steward;
-        AddCompactTitleEditor(lscroll, keys, "set-steward-title", FiefdomSystem.StewardTitleKey, stewardSample, "Steward title");
+        AddCompactTitleEditor(lscroll, keys, "set-steward-title", FiefdomSystem.StewardTitleKey, stewardSample, "Steward title", leftInnerW);
 
         left.Children.Add(lscroll);
         parent.Children.Add(left);
@@ -3134,7 +3260,7 @@ sealed class FiefdomUi : IUiExtension
                     var pair = races.Skip(i).Take(2)
                         .Select(r => ($"race-{n++}", r.Blocked ? $"{r.Name}: out" : r.Name, $"race:{r.Id}", !r.Blocked))
                         .ToArray();
-                    rscroll.Children.Add(MakeButtonRow(keys, $"race-row-{n}", 24f, pair));
+                    rscroll.Children.Add(MakeButtonRow(keys, $"race-row-{n}", 24f, rightInnerW, pair));
                 }
             }
         }
@@ -3153,13 +3279,19 @@ sealed class FiefdomUi : IUiExtension
         // The Town law row shows only while crime can happen (a mod supplies resident traits) or a caught case is still open.
         bool lawShown = town.LawShown;
         bool mpShown = FiefdomSystem.LocalViewer.IsMultiplayer;
+        float topInnerW = Math.Max(200f, w - 12f);
         float topH = 94f + (lawShown ? 28f : 0f) + (mpShown ? 28f : 0f);
         var top = new UiNode(keys.Node("pol-top")) { Placement = P(w, topH, 0f, 0f), Style = keys.Card };
-        var r0 = new UiNode(keys.Node("pol-r0")) { Placement = P(w - 12f, 26f, 6f, 6f), Style = keys.RowEven };
+        var r0 = new UiNode(keys.Node("pol-r0")) { Placement = P(topInnerW, 26f, 6f, 6f), Style = keys.RowEven };
+        const string cageTitle = "Auto-cage hostiles";
+        const string cageDesc = "Guards and jailors haul downed hostiles into free town cages (off leaves cages free for you or other mods)";
+        string cageFull = $"{cageTitle}  · {cageDesc}";
+        string cageFit = FitText(cageFull, topInnerW - 86f, 0.90f);
         r0.Children.Add(new UiNode(keys.Node("pol-cage-lbl"), UiNodeKind.Label)
         {
             Placement = P(new UiLength(-78f, 1f), 24f, 8f, 1f), Style = keys.Text,
-            Text = $"{HexBright}Auto-cage hostiles  {HexDim}· Guards and jailors haul downed hostiles into free town cages (off leaves cages free for you or other mods)",
+            Text = cageFit.Length > cageTitle.Length ? $"{HexBright}{cageTitle}{HexDim}{Esc(cageFit[cageTitle.Length..])}" : $"{HexBright}{Esc(cageFit)}",
+            Tooltip = cageFit != cageFull ? cageDesc : "",
         });
         r0.Children.Add(new UiNode(keys.Node("policy-auto-cage"), UiNodeKind.Button)
         {
@@ -3168,11 +3300,16 @@ sealed class FiefdomUi : IUiExtension
         });
         top.Children.Add(r0);
 
-        var r1 = new UiNode(keys.Node("pol-r1")) { Placement = P(w - 12f, 26f, 6f, 34f), Style = keys.RowOdd };
+        var r1 = new UiNode(keys.Node("pol-r1")) { Placement = P(topInnerW, 26f, 6f, 34f), Style = keys.RowOdd };
+        const string ensTitle = "Allow slavery";
+        const string ensDesc = "Jailors enslave prisoners sentenced to it (Residents, Prisoners) and put slaves to work by day";
+        string ensFull = $"{ensTitle}  · {ensDesc}";
+        string ensFit = FitText(ensFull, topInnerW - 86f, 0.90f);
         r1.Children.Add(new UiNode(keys.Node("pol-ens-lbl"), UiNodeKind.Label)
         {
             Placement = P(new UiLength(-78f, 1f), 24f, 8f, 1f), Style = keys.Text,
-            Text = $"{HexBright}Allow slavery  {HexDim}· Jailors enslave prisoners sentenced to it (Residents, Prisoners) and put slaves to work by day",
+            Text = ensFit.Length > ensTitle.Length ? $"{HexBright}{ensTitle}{HexDim}{Esc(ensFit[ensTitle.Length..])}" : $"{HexBright}{Esc(ensFit)}",
+            Tooltip = ensFit != ensFull ? ensDesc : "",
         });
         r1.Children.Add(new UiNode(keys.Node("policy-enslave"), UiNodeKind.Button)
         {
@@ -3181,12 +3318,18 @@ sealed class FiefdomUi : IUiExtension
         });
         top.Children.Add(r1);
 
-        var r2 = new UiNode(keys.Node("pol-r2")) { Placement = P(w - 12f, 26f, 6f, 62f), Style = keys.RowEven };
+        var r2 = new UiNode(keys.Node("pol-r2")) { Placement = P(topInnerW, 26f, 6f, 62f), Style = keys.RowEven };
         bool hasSlaveUni = town.SlaveUniform.Length > 0;
+        const string suPrefix = "Slave uniform: ";
+        string suFull = hasSlaveUni ? suPrefix + town.SlaveUniform : suPrefix + "none (stripped to shackles)";
+        string suFit = FitText(suFull, topInnerW - (hasSlaveUni ? 218f : 168f), 0.90f);
         r2.Children.Add(new UiNode(keys.Node("policy-slave-uniform"), UiNodeKind.Label)
         {
             Placement = P(new UiLength(hasSlaveUni ? -210f : -160f, 1f), 24f, 8f, 1f), Style = keys.Text,
-            Text = hasSlaveUni ? $"{HexBright}Slave uniform: {HexInk}{Esc(town.SlaveUniform)}" : $"{HexBright}Slave uniform: {HexDim}none (stripped to shackles)",
+            Text = suFit.Length > suPrefix.Length
+                ? $"{HexBright}{suPrefix}{(hasSlaveUni ? HexInk : HexDim)}{Esc(suFit[suPrefix.Length..])}"
+                : $"{HexBright}{Esc(suFit)}",
+            Tooltip = suFit != suFull ? suFull : "",
         });
         r2.Children.Add(new UiNode(keys.Node("policy-slave-uniform-set"), UiNodeKind.Button)
         {
@@ -3205,11 +3348,16 @@ sealed class FiefdomUi : IUiExtension
 
         if (lawShown)
         {
-            var r3 = new UiNode(keys.Node("pol-r3")) { Placement = P(w - 12f, 26f, 6f, 90f), Style = keys.RowOdd };
+            var r3 = new UiNode(keys.Node("pol-r3")) { Placement = P(topInnerW, 26f, 6f, 90f), Style = keys.RowOdd };
+            const string lawTitle = "Town law";
+            const string lawDesc = "When a resident is caught committing a crime:";
+            string lawFull = $"{lawTitle}  · {lawDesc}";
+            string lawFit = FitText(lawFull, Math.Max(80f, topInnerW - 324f), 0.90f);
             r3.Children.Add(new UiNode(keys.Node("policy-law-lbl"), UiNodeKind.Label)
             {
                 Placement = P(new UiLength(-316f, 1f), 24f, 8f, 1f), Style = keys.Text,
-                Text = $"{HexBright}Town law  {HexDim}· When a resident is caught committing a crime:",
+                Text = lawFit.Length > lawTitle.Length ? $"{HexBright}{lawTitle}{HexDim}{Esc(lawFit[lawTitle.Length..])}" : $"{HexBright}{Esc(lawFit)}",
+                Tooltip = lawFit != lawFull ? lawDesc : "",
             });
             LawPolicy[] lawChoices = [LawPolicy.NotifyOnly, LawPolicy.FineAuto, LawPolicy.Exile, LawPolicy.ArrestAndCage, LawPolicy.StewardDecides];
             for (int li = 0; li < lawChoices.Length; li++)
@@ -3228,11 +3376,16 @@ sealed class FiefdomUi : IUiExtension
         {
             float mpY = lawShown ? 118f : 90f;
             bool leads = FiefdomSystem.LocalViewer.LeadsFaction;
-            var rMp = new UiNode(keys.Node("pol-mp")) { Placement = P(w - 12f, 26f, 6f, mpY), Style = lawShown ? keys.RowEven : keys.RowOdd };
+            var rMp = new UiNode(keys.Node("pol-mp")) { Placement = P(topInnerW, 26f, 6f, mpY), Style = lawShown ? keys.RowEven : keys.RowOdd };
+            const string mpTitle = "Member management";
+            const string mpDesc = "Owner and Leaders always manage; toggle to let regular Members edit this town";
+            string mpFull = $"{mpTitle}  · {mpDesc}";
+            string mpFit = FitText(mpFull, topInnerW - 126f, 0.90f);
             rMp.Children.Add(new UiNode(keys.Node("policy-mp-lbl"), UiNodeKind.Label)
             {
                 Placement = P(new UiLength(-118f, 1f), 24f, 8f, 1f), Style = keys.Text,
-                Text = $"{HexBright}Member management  {HexDim}· Owner and Leaders always manage; toggle to let regular Members edit this town",
+                Text = mpFit.Length > mpTitle.Length ? $"{HexBright}{mpTitle}{HexDim}{Esc(mpFit[mpTitle.Length..])}" : $"{HexBright}{Esc(mpFit)}",
+                Tooltip = mpFit != mpFull ? mpDesc : "",
             });
             rMp.Children.Add(new UiNode(keys.Node("policy-allow-members"), UiNodeKind.Button)
             {
@@ -3246,7 +3399,7 @@ sealed class FiefdomUi : IUiExtension
         }
         parent.Children.Add(top);
 
-        // Races or factions, then the search toolbar
+        // Races or factions, then the search toolbar, followed by a clean full-width note line so it never overflows the right edge
         float barY = topH + 8f;
         const float barH = 26f;
         float sx = 0f;
@@ -3274,34 +3427,41 @@ sealed class FiefdomUi : IUiExtension
         sx += 8f;
         parent.Children.Add(new UiNode(keys.Node("policy-search-lbl"), UiNodeKind.Label)
         {
-            Placement = P(58f, barH, sx, barY), Style = keys.Note, Text = "Search:",
+            Placement = P(56f, barH, sx, barY), Style = keys.Note, Text = "Search:",
         });
-        sx += 60f;
+        sx += 58f;
+        float polSearchW = Math.Clamp(w - sx - (s_policySearch.Length > 0 ? 30f : 4f), 100f, 220f);
         parent.Children.Add(new UiNode(keys.Node("policy-search"), UiNodeKind.TextBox)
         {
-            Placement = P(196f, barH, sx, barY), Style = keys.Input, Text = s_policySearch,
+            Placement = P(polSearchW, barH, sx, barY), Style = keys.Input, Text = s_policySearch,
             Action = keys.TextAction, Argument = "search:policy", MaxLength = 40,
         });
-        sx += 200f;
+        sx += polSearchW + 4f;
         if (s_policySearch.Length > 0)
         {
             parent.Children.Add(new UiNode(keys.Node("policy-search-clr"), UiNodeKind.Button)
             {
                 Placement = P(22f, barH, sx, barY), Style = keys.Small, Text = "X", Action = keys.Do, Argument = "clear-search:policy",
             });
-            sx += 26f;
         }
-        parent.Children.Add(new UiNode(keys.Node("policy-how"), UiNodeKind.Label)
+
+        string polHowText = s_policyFactions
+            ? "Guards attack anyone of a marked faction on sight inside town, whatever their race (costs relations)."
+            : "Guards attack marked races on sight inside town (costs faction relations).";
+        var polHowLines = WrapText(polHowText, CharsFor(w - 8f, 0.85f)).ToList();
+        float howY = barY + barH + 4f;
+        for (int hi = 0; hi < polHowLines.Count; hi++)
         {
-            Placement = P(w - sx - 4f, barH, sx + 6f, barY), Style = keys.Note,
-            Text = s_policyFactions
-                ? "Guards attack anyone of a marked faction on sight inside town, whatever their race (costs relations)."
-                : "Guards attack marked races on sight inside town (costs faction relations).",
-        });
+            parent.Children.Add(new UiNode(keys.Node(hi == 0 ? "policy-how" : $"policy-how-{hi}"), UiNodeKind.Label)
+            {
+                Placement = P(w - 8f, 17f, 4f, howY + hi * 17f), Style = keys.Note, Text = polHowLines[hi],
+            });
+        }
 
         // Scrollable race or faction list
-        float listY = barY + barH + 8f;
+        float listY = howY + polHowLines.Count * 17f + 6f;
         float listH = Math.Max(80f, h - listY);
+        float polRowW = Math.Max(200f, w - 26f);
         var card = new UiNode(keys.Node("pol-card")) { Placement = P(w, listH, 0f, listY), Style = keys.Card };
         var phead = new UiNode(keys.Node("pol-col-head")) { Placement = P(w - 6f, 22f, 3f, 3f), Style = keys.HeaderBar, Pickable = false };
         phead.Children.Add(new UiNode(keys.Node("pol-ch-1"), UiNodeKind.Label)
@@ -3330,10 +3490,16 @@ sealed class FiefdomUi : IUiExtension
             {
                 Placement = P(UiLength.Fill, 26f), Style = shown % 2 == 0 ? keys.RowEven : keys.RowOdd,
             };
+            string polFull = $"{p.Name} · {p.Seen}";
+            string polFit = FitText(polFull, polRowW - 144f, 0.90f);
+            int polDot = polFit.IndexOf(" · ", StringComparison.Ordinal);
+            string polStyled = polDot >= 0
+                ? $"{HexBright}{Esc(polFit[..polDot])} {HexDim}{Esc(polFit[(polDot + 1)..])}"
+                : $"{HexBright}{Esc(polFit)}";
             row.Children.Add(new UiNode(keys.Node($"policy-name-{i}"), UiNodeKind.Label)
             {
                 Placement = P(new UiLength(-136f, 1f), 24f, 8f, 1f), Style = keys.Text,
-                Text = $"{HexBright}{Esc(p.Name)} {HexDim}· {Esc(p.Seen)}",
+                Text = polStyled, Tooltip = polFit != polFull ? polFull : "",
             });
             row.Children.Add(new UiNode(keys.Node($"policy-attack-{i}"), UiNodeKind.Button)
             {
@@ -3364,64 +3530,81 @@ sealed class FiefdomUi : IUiExtension
     static UiNode MakeCard(Keys keys, string id, string title, string rightNote, float x, float y, float w, float h)
     {
         var card = new UiNode(keys.Node(id)) { Placement = P(w, h, x, y), Style = keys.Card };
+        float rightW = rightNote.Length > 0 ? Math.Min(185f, MathF.Floor(w * 0.44f)) : 0f;
+        float titleW = Math.Max(80f, w - rightW - 20f);
+        string fitTitle = FitText(title, titleW, 0.85f);
         card.Children.Add(new UiNode(keys.Node(id + "-t"), UiNodeKind.Label)
         {
-            Placement = P(w - 196f, 22f, 8f, 4f), Style = keys.CardTitle, Text = title,
+            Placement = P(titleW, 22f, 8f, 4f), Style = keys.CardTitle, Text = fitTitle,
+            Tooltip = fitTitle != title ? title : "",
         });
         if (rightNote.Length > 0)
         {
+            string shownRight = rightNote.IndexOf('#') >= 0 ? rightNote : FitText(rightNote, rightW, 0.90f);
             card.Children.Add(new UiNode(keys.Node(id + "-r"), UiNodeKind.Label)
             {
-                Placement = P(185f, 22f, Right: 8f, Top: 4f), Style = keys.RightText, Text = rightNote,
+                Placement = P(rightW, 22f, Right: 8f, Top: 4f), Style = keys.RightText, Text = shownRight,
+                Tooltip = shownRight != rightNote ? rightNote : "",
             });
         }
         return card;
     }
 
-    static float AddKvRow(UiNode card, Keys keys, string id, float y, int rowIdx, string keyText, string valueText)
+    static float AddKvRow(UiNode card, Keys keys, string id, float y, int rowIdx, string keyText, string valueText, float rowW = 420f)
     {
         var row = new UiNode(keys.Node(id))
         {
             Placement = P(new UiLength(-12f, 1f), 24f, 6f, y), Style = rowIdx % 2 == 0 ? keys.RowEven : keys.RowOdd,
         };
+        float keyPx = Math.Max(80f, rowW * 0.50f - 8f);
+        float valPx = Math.Max(80f, rowW * 0.50f - 10f);
+        string shownKey = keyText.IndexOf('#') >= 0 ? keyText : FitText(keyText, keyPx, 0.90f);
+        string shownVal = valueText.IndexOf('#') >= 0 ? valueText : FitText(valueText, valPx, 0.90f);
         row.Children.Add(new UiNode(keys.Node(id + "-k"), UiNodeKind.Label)
         {
-            Placement = P(new UiLength(0f, 0.56f), 22f, 6f, 1f), Style = keys.Text, Text = keyText,
+            Placement = P(new UiLength(-6f, 0.50f), 22f, 6f, 1f), Style = keys.Text, Text = shownKey,
+            Tooltip = shownKey != keyText ? keyText : "",
         });
         row.Children.Add(new UiNode(keys.Node(id + "-v"), UiNodeKind.Label)
         {
-            Placement = P(new UiLength(-12f, 0.44f), 22f, Right: 6f, Top: 1f), Style = keys.RightText, Text = valueText,
+            Placement = P(new UiLength(-10f, 0.50f), 22f, Right: 6f, Top: 1f), Style = keys.RightText, Text = shownVal,
+            Tooltip = shownVal != valueText ? valueText : "",
         });
         card.Children.Add(row);
         return y + 25f;
     }
 
-    static UiNode MakeSettingRow(Keys keys, string id, int rowIdx, string label)
+    static UiNode MakeSettingRow(Keys keys, string id, int rowIdx, string label, float labelMaxPx = 280f)
     {
         var row = new UiNode(keys.Node(id))
         {
             Placement = P(UiLength.Fill, 28f), Style = rowIdx % 2 == 0 ? keys.RowEven : keys.RowOdd,
         };
+        string fit = FitText(label, labelMaxPx, 0.90f);
         row.Children.Add(new UiNode(keys.Node(id + "-lbl"), UiNodeKind.Label)
         {
-            Placement = P(new UiLength(-148f, 1f), 24f, 8f, 2f), Style = keys.Text, Text = Esc(label),
+            Placement = P(new UiLength(-148f, 1f), 24f, 8f, 2f), Style = keys.Text, Text = Esc(fit),
+            Tooltip = fit != label ? label : "",
         });
         return row;
     }
 
-    static UiNode MakeButtonRow(Keys keys, string id, float height, params (string Id, string Caption, string Arg, bool Lit)[] buttons)
+    static UiNode MakeButtonRow(Keys keys, string id, float height, float rowWidthPx, params (string Id, string Caption, string Arg, bool Lit)[] buttons)
     {
         var row = new UiNode(keys.Node(id)) { Placement = P(UiLength.Fill, height), Pickable = false };
         if (buttons.Length == 0) return row;
         float share = 1f / buttons.Length;
+        float btnTextW = Math.Max(36f, rowWidthPx * share - 12f);
         for (int i = 0; i < buttons.Length; i++)
         {
             var (bid, cap, arg, lit) = buttons[i];
+            string fit = FitText(cap, btnTextW, SmallButtonScale);
             row.Children.Add(new UiNode(keys.Node(bid), UiNodeKind.Button)
             {
                 Placement = P(new UiLength(i == buttons.Length - 1 ? 0f : -4f, share), height, new UiLength(0f, i * share), 0f),
                 Style = lit ? keys.SmallChosen : keys.Small,
-                Text = cap,
+                Text = fit,
+                Tooltip = fit != cap ? cap : "",
                 Action = keys.Do,
                 Argument = arg,
             });
@@ -3504,7 +3687,12 @@ sealed class FiefdomUi : IUiExtension
 
         public void Title(string id, string text)
         {
-            _nodes.Add(new UiNode(keys.Node(id), UiNodeKind.Label) { Placement = P(width - Pad * 2, TitleH, Pad, _y), Style = keys.Title, Text = text });
+            string fit = FitText(text, width - Pad * 2, 1.0f);
+            _nodes.Add(new UiNode(keys.Node(id), UiNodeKind.Label)
+            {
+                Placement = P(width - Pad * 2, TitleH, Pad, _y), Style = keys.Title, Text = fit,
+                Tooltip = fit != text ? text : "",
+            });
             _y += TitleH;
         }
 
