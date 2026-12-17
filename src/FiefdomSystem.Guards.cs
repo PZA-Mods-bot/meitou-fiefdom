@@ -769,18 +769,7 @@ public sealed partial class FiefdomSystem
         var inVec = new Vector3(-outDir.X, 0f, -outDir.Y);
         var rightVec = new Vector3(-outDir.Y, 0f, outDir.X);
 
-        // Anchor the gate throat on walkable ground straight inside the gate opening.
-        Vector3 throat = doorPos + inVec * 32f;
-        ReadOnlySpan<float> throatDepths = [24f, 32f, 40f, 18f, 48f];
-        foreach (float d in throatDepths)
-        {
-            float tx = doorPos.X + inVec.X * d, tz = doorPos.Z + inVec.Z * d;
-            if (walk.TryStand(tx, tz, doorPos.Y, out float ty) && walk.IsOnSurface(tx, tz, ty) && MathF.Abs(ty - doorPos.Y) <= 35f)
-            {
-                throat = new Vector3(tx, ty, tz);
-                break;
-            }
-        }
+        var throat = GateThroat(walk, doorPos, inVec);
         bool throatOutdoors = walk.InteriorNear(throat, 2f) is null;
 
         // Stay inside the gate opening width rather than wider than halfWidth (where side piers and attached walls sit).
@@ -826,6 +815,31 @@ public sealed partial class FiefdomSystem
         }
 
         return (spots, outDir);
+    }
+
+    /// <summary>
+    /// The one way to find where people stand just inside a gate: walkable ground straight in from the gate's opening, on the town side. Never
+    /// send anyone to the gate building's own position, which lies in the doorway (blocked while the gate is shut).
+    /// </summary>
+    static Vector3 GateThroat(IWalkability walk, Vector3 doorPos, Vector3 inVec)
+    {
+        ReadOnlySpan<float> depths = [24f, 32f, 40f, 18f, 48f];
+        foreach (float d in depths)
+        {
+            float tx = doorPos.X + inVec.X * d, tz = doorPos.Z + inVec.Z * d;
+            if (walk.TryStand(tx, tz, doorPos.Y, out float ty) && walk.IsOnSurface(tx, tz, ty) && MathF.Abs(ty - doorPos.Y) <= 35f)
+                return new Vector3(tx, ty, tz);
+        }
+        return doorPos + inVec * 32f;
+    }
+
+    /// <summary>
+    /// The point just inside <paramref name="gate"/> where the town's guards rally (see <see cref="GateThroat"/>).
+    /// </summary>
+    static Vector3 GateRallyPoint(World world, PlayerTown town, BuildSite gate)
+    {
+        var (doorPos, outDir, _) = GateDoorFrame(world, town, gate);
+        return GateThroat(world.Walkability, doorPos, new Vector3(-outDir.X, 0f, -outDir.Y));
     }
 
     static Vector3 PickClearGateSpot(IWalkability walk, Vector3 doorPos, Vector3 throat, Vector3 inVec, Vector3 outVec, Vector3 rightVec,
@@ -956,7 +970,7 @@ public sealed partial class FiefdomSystem
                 var m = world.LastingIds.Find(new LastingId(id));
                 if (m.IsNone || !table.TryResolveNext(m, out int slot) || !table.Next[slot].Alive) continue;
                 if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold) continue;
-                if (cold.InCombat || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _hunts.ContainsKey(m)
+                if (cold.InCombat || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _hunts.ContainsKey(m)
                     || (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0))
                 {
                     _patrolWalks.Remove(id);
@@ -1010,7 +1024,7 @@ public sealed partial class FiefdomSystem
                     var m = world.LastingIds.Find(new LastingId(id));
                     if (m.IsNone || !table.TryResolveNext(m, out int slot) || !table.Next[slot].Alive) continue;
                     if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold) continue;
-                    if (cold.InCombat || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _hunts.ContainsKey(m)
+                    if (cold.InCombat || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _hunts.ContainsKey(m)
                         || (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0))
                     {
                         _gatePostActive.Remove(id);
@@ -1530,7 +1544,7 @@ public sealed partial class FiefdomSystem
             {
                 if (resident.Town != state.Key) continue;
                 if (!IsGuard(id) && !_jailors.ContainsKey(id) && !CustomDutyActive(world, id, CustomDutyKind.CorpseDisposal)) continue;
-                if (_corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id)
+                if (_corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id)
                     || _bedHealing.ContainsKey(id) || _jailorRounds.ContainsKey(id)) continue;
                 if (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0) continue;
                 var c = world.LastingIds.Find(new LastingId(id));

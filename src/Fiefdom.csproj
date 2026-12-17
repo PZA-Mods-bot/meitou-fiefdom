@@ -32,6 +32,7 @@
     <Reference Include="Meitou.Core" HintPath="$(MeitouBin)Meitou.Core.dll" Private="false" />
     <Reference Include="Meitou.Data" HintPath="$(MeitouBin)Meitou.Data.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(MeitouBin)0Harmony.dll" Private="false" />
+    <Reference Include="CoreMathSharp" HintPath="$(MeitouBin)CoreMathSharp.dll" Private="false" />
   </ItemGroup>
 
   <ItemGroup>

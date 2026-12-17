@@ -95,6 +95,11 @@ public sealed partial class FiefdomSystem
     const float RallyHold = 100;
 
     /// <summary>
+    /// When each town last logged what holds its muster up (by town key; log only, never saved).
+    /// </summary>
+    readonly Dictionary<string, double> _musterHeldLogged = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Last game hour a town posted a raid-muster news line, by town key (avoids news spam during prolonged fights).
     /// </summary>
     readonly Dictionary<string, double> _lastMusterNews = new(StringComparer.Ordinal);
@@ -199,27 +204,27 @@ public sealed partial class FiefdomSystem
                     continue;
                 }
                 // Prisoners, the carried, anyone held in a fixture and the player's own slaves are no threat, and the guards never go after them
-                // on sight either. An enemy outside the town counts only for its first minute there; one that comes inside the town or fights
-                // inside it always counts.
+                // on sight either. An enemy outside the town counts only for its first minute there or while it fights the player's people (not
+                // while it fights other outsiders beside the town); one that comes inside the town or fights inside it always counts.
                 bool held = cold.IsImprisoned || !cold.CarriedBy.IsNone || (cold.SlaveState == 1 && cold.SlaveOwner == playerFaction)
                     || cold.InSomething == Meitou.Simulation.Locks.HeldState.Imprisoned;
                 if (!held && d2 <= r2) outsiders.Add((i, d2));
-                if (watch && cold.Medical is { Incapacitated: false } && !held)
+                if (_aggro is not null && cold.Medical is { Incapacitated: false } && !held)
                 {
-                    if (cold.InCombat && d2 <= r2) hostiles.Add((i, at, cold.Faction));
-                    else if (AggroSystem.IsEnemy(_aggro!.Relations, playerFaction, cold.Faction))
+                    // Enemies standing outside the town are timed whether or not anyone watches, for the hauling step's NewlyNear too.
+                    bool enemy = AggroSystem.IsEnemy(_aggro.Relations, playerFaction, cold.Faction);
+                    long since = world.Tick;
+                    if (enemy && d2 > r2)
                     {
-                        if (d2 <= r2) hostiles.Add((i, at, cold.Faction));
-                        else
-                        {
-                            var who = table.IdOf(i);
-                            long since = _nearSince.TryGetValue(who, out var seen) ? seen.Since : world.Tick;
-                            _nearSince[who] = (since, world.Tick);
-                            if (world.Tick - since < LoiterTicks || cold.InCombat)
-                            {
-                                hostiles.Add((i, at, cold.Faction));
-                            }
-                        }
+                        var who = table.IdOf(i);
+                        if (_nearSince.TryGetValue(who, out var seen)) since = seen.Since;
+                        _nearSince[who] = (since, world.Tick);
+                    }
+                    if (watch)
+                    {
+                        if (cold.InCombat && d2 <= r2) hostiles.Add((i, at, cold.Faction));
+                        else if (enemy && (d2 <= r2 || world.Tick - since < LoiterTicks || FightingPlayers(world, i)))
+                            hostiles.Add((i, at, cold.Faction));
                     }
                 }
             }
@@ -270,6 +275,23 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
+    /// Whether an outsider near a town arrived there less than a minute ago (see <see cref="LoiterTicks"/>); one that lingers longer without
+    /// fighting the player's people no longer holds the town's guards back.
+    /// </summary>
+    bool NewlyNear(World world, CharacterId id) => _nearSince.TryGetValue(id, out var seen) && world.Tick - seen.Since < LoiterTicks;
+
+    /// <summary>
+    /// Whether the character in <paramref name="slot"/> is fighting one of the player's people. Outsiders fighting each other beside a town (a
+    /// camp's raiders against passing animals) are no threat to it and must not keep its guards mustered.
+    /// </summary>
+    bool FightingPlayers(World world, int slot)
+    {
+        var table = world.Characters;
+        if (_combat is null || table.Cold(slot) is not { InCombat: true }) return false;
+        return _combat.StateOf(table.IdOf(slot)) is { TargetSlot: >= 0 } cs && table.Next[cs.TargetSlot].Alive && table.Cold(cs.TargetSlot) is { IsPlayer: true };
+    }
+
+    /// <summary>
     /// When hostiles approach or enter a town that has a living, awake guard captain inside it, the captain musters all guards of the town
     /// (waking sleeping and off-shift guards) toward the nearest wall gate—or a defensive rally point facing the threat when the town has no gates.
     /// Calls off the muster once the perimeter has been clear for 30 seconds.
@@ -297,6 +319,14 @@ public sealed partial class FiefdomSystem
         {
             // Hostiles still about: guards who drifted off (their patrol package takes over once the walk ends) go back to the rally point.
             muster.LastSeen = world.Tick;
+            if (!_musterHeldLogged.TryGetValue(state.Key, out double heldAt) || world.GameHours - heldAt >= 1.0)
+            {
+                _musterHeldLogged[state.Key] = world.GameHours;
+                var (hs, hat, _) = hostiles[0];
+                var c0 = Centre(town);
+                Log($"{town.Name}: muster held by {hostiles.Count} hostile(s), such as {world.Characters.Cold(hs)?.Name} "
+                    + $"{(int)Vector2.Distance(new(hat.X, hat.Z), c0)} from the centre (town radius {(int)town.Radius})");
+            }
             var held = world.Characters;
             foreach (var g in muster.Guards)
             {
@@ -333,7 +363,7 @@ public sealed partial class FiefdomSystem
         Vector3 rally;
         if (gate is not null)
         {
-            rally = gate.Position;
+            rally = GateRallyPoint(world, town, gate);
         }
         else
         {

@@ -194,6 +194,18 @@ public sealed record TownView(
 
     /// <summary>Whether guards and jailors automatically haul downed hostiles into free cages in this town.</summary>
     public bool AutoCageHostiles { get; init; } = true;
+
+    /// <summary>The sentence for prisoners nobody sentenced while the town has no steward.</summary>
+    public Sentence NoStewardSentence { get; init; } = Sentence.Keep;
+
+    /// <summary>What the town does with runaway slaves.</summary>
+    public RunawayRule Runaways { get; init; }
+
+    /// <summary>The days of service after which slaves go free (0: never).</summary>
+    public int FreeAfterDays { get; init; }
+
+    /// <summary>What porters strip from fallen attackers.</summary>
+    public LootRule Loot { get; init; }
 }
 
 /// <summary>
@@ -205,7 +217,7 @@ public sealed record CrimeLine(int Serial, string CulpritName, string Offense, s
 /// One prisoner in the town's cages: who they are, whether their faction is the player's enemy, and their sentence (none: the steward decides)
 /// and who gave it.
 /// </summary>
-public sealed record PrisonerLine(CharacterId Id, string Name, string Faction, bool Enemy, Sentence Sentence, bool ByPlayer);
+public sealed record PrisonerLine(CharacterId Id, string Name, string Faction, bool Enemy, Sentence Sentence, bool ByPlayer, bool ByPolicy = false);
 
 /// <summary>
 /// One settled town animal for the Residents tab and animal role pickers.
@@ -221,7 +233,7 @@ public sealed record SlaveLine(CharacterId Id, string Name, string Status);
 /// A race (people or animals) or a faction for the Policies tab: its string id and name, whether the guards attack it on sight, when it was last
 /// seen near town, and whether it is a faction.
 /// </summary>
-public sealed record PolicyLine(string Id, string Name, bool Attack, string Seen, bool Faction = false);
+public sealed record PolicyLine(string Id, string Name, bool Attack, string Seen, bool Faction = false, DownedFate Fate = DownedFate.Cage);
 
 /// <summary>
 /// One line of work: the same furniture in the same building (or outside). Its key, the furniture's name with how many there are, where it
@@ -616,7 +628,10 @@ public sealed partial class FiefdomSystem
             state.AnimalCap, animalLines, freeAnimals, VisitorDrawSummary(world, town), PrisonerLines(world, town, state),
             state.Law, CrimeActive || _crimes.Values.Any(c => c.Town == state.Key), CrimeLines(world, state), TownBedViews(world, town), BedEligibleResidentList(world, state),
             TownCustomJobViews(world, state), TownCustomDutyOptionList(world, town), TownCustomJobBaselineList(world, town, state))
-        { Key = state.Key, OwnerFaction = town.Owner, AllowMembersManage = state.AllowMembersManage, AutoCageHostiles = state.AutoCageHostiles };
+        {
+            Key = state.Key, OwnerFaction = town.Owner, AllowMembersManage = state.AllowMembersManage, AutoCageHostiles = state.AutoCageHostiles,
+            NoStewardSentence = state.NoStewardSentence, Runaways = state.Runaways, FreeAfterDays = state.FreeAfterDays, Loot = state.Loot,
+        };
     }
 
     CustomJobView MakeCustomJobView(World world, CustomJobDef def)
@@ -1255,7 +1270,7 @@ public sealed partial class FiefdomSystem
             string seen = state.Seen.TryGetValue(id, out double at)
                 ? world.GameHours - at < 1 ? "here now" : world.GameHours - at < 24 ? "seen today" : $"seen {Math.Floor((world.GameHours - at) / 24)} days ago"
                 : own.Contains(id) ? "in your faction" : "not seen lately";
-            return new PolicyLine(id, SettlerData.RaceName(id), state.AttackOnSight.Contains(id), seen);
+            return new PolicyLine(id, SettlerData.RaceName(id), state.AttackOnSight.Contains(id), seen, Fate: state.RaceFates.GetValueOrDefault(id));
         }).OrderBy(p => p.Name, StringComparer.Ordinal), .. FactionPolicyLines(world, state)];
     }
 
@@ -1273,7 +1288,7 @@ public sealed partial class FiefdomSystem
                 ? world.GameHours - at < 1 ? "here now" : world.GameHours - at < 24 ? "seen today" : $"seen {Math.Floor((world.GameHours - at) / 24)} days ago"
                 : "not seen lately";
             string name = FactionName(id) is { } known ? known : $"{id} (not in this game)";
-            return new PolicyLine(id, name, state.AttackFactions.Contains(id), seen, Faction: true);
+            return new PolicyLine(id, name, state.AttackFactions.Contains(id), seen, Faction: true, Fate: state.FactionFates.GetValueOrDefault(id));
         }).OrderBy(p => p.Name, StringComparer.Ordinal);
     }
 

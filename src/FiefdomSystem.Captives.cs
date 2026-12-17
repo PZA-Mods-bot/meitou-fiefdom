@@ -145,6 +145,11 @@ public sealed partial class FiefdomSystem
     /// </summary>
     readonly Dictionary<string, (int Count, long Tick)> _cageFails = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// When each town last logged why its downed wait (by town key; log only, never saved).
+    /// </summary>
+    readonly Dictionary<string, double> _haulHeldLogged = new(StringComparer.Ordinal);
+
     void NoteBodyFailure(Dictionary<CharacterId, (int Count, Vector3 At, long Tick)> fails, long tick, CharacterId body, Vector3 at, string prefix,
         string bodyName, string why)
     {
@@ -308,6 +313,7 @@ public sealed partial class FiefdomSystem
 
             // Who is fighting: the town's guards, anyone near fighting one of the player's people, any enemy still standing within reach.
             bool fighting = false;
+            string? heldBy = null;   // who keeps the fight going, for the log
             var downed = new List<(CharacterId Id, Vector3 Pos, string Name, bool Inside, bool MayCarryOut)>();
             for (int s = 0; s < table.HighWater; s++)
             {
@@ -326,16 +332,21 @@ public sealed partial class FiefdomSystem
                     {
                         _foughtTown[id] = world.Tick;
                         fighting = true;
+                        heldBy ??= $"{cold.Name} fighting your people";
                     }
                     else if (_foughtTown.ContainsKey(id)
-                        || (_aggro is not null && AggroSystem.IsEnemy(_aggro.Relations, playerFaction, cold.Faction)))
-                        fighting = true;   // an enemy still on its feet near the town: not over yet
+                        || (_aggro is not null && AggroSystem.IsEnemy(_aggro.Relations, playerFaction, cold.Faction)
+                            && (d2 <= r2 || NewlyNear(world, id))))
+                    {
+                        fighting = true;   // an enemy on its feet in town, or just arrived beside it: not over yet
+                        heldBy ??= $"{cold.Name} {(_foughtTown.ContainsKey(id) ? "fought the town lately" : d2 <= r2 ? "in town" : "just arrived beside the town")}";
+                    }
                     continue;
                 }
 
                 if (!cold.CarriedBy.IsNone || cold.Race is not { Carriable: true } || SquadRegistry.IsAnimal(cold)) continue;
                 if (_captiveRetry.ContainsKey(id) || CaptiveClaimed(id) || IsClaimedByOtherJailor(id) || ReachGivenUp(id, pos)) continue;
-                if (!CageableHostile(id, cold, state, playerFaction)) continue;
+                if (!CageableHostile(id, cold, state, playerFaction) || ExecutedWhenDown(state, cold)) continue;
                 downed.Add((id, pos, cold.Name, d2 <= r2, MayCarryOut(cold, playerFaction) && !_noCarryOut.Contains(id)));
             }
 
@@ -350,7 +361,7 @@ public sealed partial class FiefdomSystem
                 if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold) continue;
                 if (cold.InCombat) { fighting = true; continue; }
                 if (_captiveJobs.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id)
-                    || _bedHealing.ContainsKey(id) || _hunts.ContainsKey(c)) continue;
+                    || _bedHealing.ContainsKey(id) || _hunts.ContainsKey(c) || _executions.ContainsKey(id)) continue;
                 if (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0)
                 {
                     if (CarriesCaptive(table, cold)) PutCaptiveDown(world, c, slot, cold.Carrying);
@@ -362,7 +373,17 @@ public sealed partial class FiefdomSystem
                 workers.Add((id, c, table.Next[slot].Position));
             }
 
-            if (fighting || _mustered.ContainsKey(state.Key)) { _lastFight[state.Key] = world.Tick; continue; }
+            if (fighting || _mustered.ContainsKey(state.Key))
+            {
+                _lastFight[state.Key] = world.Tick;
+                // Once a game hour while downed people wait: what holds the guards back (a player's log then shows why nobody is hauled).
+                if (downed.Count > 0 && (!_haulHeldLogged.TryGetValue(state.Key, out double loggedAt) || world.GameHours - loggedAt >= 1.0))
+                {
+                    _haulHeldLogged[state.Key] = world.GameHours;
+                    Log($"{town.Name}: {downed.Count} downed wait; the fight is not over: {heldBy ?? "the guards are mustered"}");
+                }
+                continue;
+            }
             if (_lastFight.TryGetValue(state.Key, out long last) && world.Tick - last < FightOverTicks) continue;
 
             // Free cages in the town, nearest first is not needed: the cage order walks to the one named.

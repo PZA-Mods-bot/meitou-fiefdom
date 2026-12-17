@@ -276,8 +276,54 @@ public interface IFiefdomCrime
     void Fine(World world, ulong culpritLastingId, string townKey, CrimeKind kind, ref long amount) { }
 }
 
+/// <summary>
+/// A mod that carries out Fiefdom's executions its own way (its own walk, swing, skill or animation). When a town condemns someone (a caged
+/// prisoner sentenced to death, or a downed person of a race or faction whose fate is execution), Fiefdom picks a guard and asks each registered
+/// hook in id order; the first to answer true takes it over and Fiefdom only watches. If the condemned is still alive two minutes later, Fiefdom's
+/// own executioner finishes it (the game's prison executioner blow). Asked on the simulation thread; the answer must depend only on the world.
+/// A hook that throws is switched off for that world and logged once.
+/// </summary>
+public interface IFiefdomExecutions
+{
+    /// <summary>
+    /// Whether this mod carries out the execution of <paramref name="condemned"/> by <paramref name="executioner"/> (a guard of the town
+    /// <paramref name="townKey"/>); <paramref name="caged"/> is true for a prisoner in a cage, false for someone lying downed.
+    /// </summary>
+    bool CarryOut(World world, string townKey, CharacterId executioner, CharacterId condemned, bool caged);
+}
+
 public static partial class FiefdomApi
 {
+    static volatile (string Id, IFiefdomExecutions Hook)[] s_executions = [];
+
+    /// <summary>
+    /// Registers (or replaces, under the same id) a mod that carries out executions its own way.
+    /// </summary>
+    public static void RegisterExecutions(string hookId, IFiefdomExecutions hook)
+    {
+        if (string.IsNullOrWhiteSpace(hookId)) throw new ArgumentException("Hook id is required.", nameof(hookId));
+        ArgumentNullException.ThrowIfNull(hook);
+        lock (s_gate) s_executions = WithHook(s_executions, hookId, hook);
+    }
+
+    /// <summary>
+    /// Removes a mod's execution hook; true when there was one.
+    /// </summary>
+    public static bool UnregisterExecutions(string hookId)
+    {
+        lock (s_gate)
+        {
+            var before = s_executions;
+            s_executions = WithoutHook(before, hookId);
+            return s_executions.Length != before.Length;
+        }
+    }
+
+    /// <summary>
+    /// The registered execution hooks, in the order they are asked.
+    /// </summary>
+    internal static (string Id, IFiefdomExecutions Hook)[] ExecutionHooks => s_executions;
+
     static volatile (string Id, IFiefdomDecisions Hook)[] s_decisions = [];
     static volatile (string Id, IFiefdomCrime Hook)[] s_crime = [];
 

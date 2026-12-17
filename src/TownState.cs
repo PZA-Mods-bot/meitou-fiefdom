@@ -177,6 +177,39 @@ public sealed class TownState
     public LawPolicy Law { get; set; } = LawPolicy.NotifyOnly;
 
     /// <summary>
+    /// What happens to people of a race the town attacks on sight once they are down (RACE string id; only fates other than
+    /// <see cref="DownedFate.Cage"/> are kept; saved in format 36).
+    /// </summary>
+    public SortedDictionary<string, DownedFate> RaceFates { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// What happens to people of a faction the town attacks on sight once they are down (FACTION string id; only fates other than
+    /// <see cref="DownedFate.Cage"/> are kept; saved in format 36).
+    /// </summary>
+    public SortedDictionary<string, DownedFate> FactionFates { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The sentence given to prisoners nobody has sentenced while the town has no steward: <see cref="Sentence.Keep"/> holds them indefinitely
+    /// (the behaviour before the policy existed, and the default); saved in format 36.
+    /// </summary>
+    public Sentence NoStewardSentence { get; set; } = Sentence.Keep;
+
+    /// <summary>
+    /// What the town does with a slave who ran off and is caught again (saved in format 36).
+    /// </summary>
+    public RunawayRule Runaways { get; set; } = RunawayRule.BringBack;
+
+    /// <summary>
+    /// The days of work after which a slave goes free (0: never; saved in format 36).
+    /// </summary>
+    public int FreeAfterDays { get; set; }
+
+    /// <summary>
+    /// What porters strip from attackers lying in town (saved in format 36).
+    /// </summary>
+    public LootRule Loot { get; set; } = LootRule.Off;
+
+    /// <summary>
     /// Adds a line to the news, dropping the oldest past <see cref="NewsLines"/>.
     /// </summary>
     public void Tell(double hours, string line)
@@ -245,12 +278,29 @@ public sealed class TownState
         w.Write(NextCaravan);
         w.Write(AllowMembersManage);
         w.Write(AutoCageHostiles);
+        w.Write(RaceFates.Count);
+        foreach (var (race, fate) in RaceFates)
+        {
+            w.Write(race);
+            w.Write((byte)fate);
+        }
+        w.Write(FactionFates.Count);
+        foreach (var (faction, fate) in FactionFates)
+        {
+            w.Write(faction);
+            w.Write((byte)fate);
+        }
+        w.Write((byte)NoStewardSentence);
+        w.Write((byte)Runaways);
+        w.Write(FreeAfterDays);
+        w.Write((byte)Loot);
     }
 
     /// <summary>
     /// Reads what <see cref="Write"/> wrote, in the save data's format <paramref name="version"/> (format 2 had no hungry leavings, formats before
     /// 7 no policies, before 8 no visits, before 15 no guard captain, before 16 no uniform, before 18 no enslave policy or trader settings, before
-    /// 21 no per-job uniforms, before 22 no animal cap, before 33 no faction policies, before 34 no caravan time).
+    /// 21 no per-job uniforms, before 22 no animal cap, before 33 no faction policies, before 34 no caravan time, before 35 no co-op management or auto-caging switch, before 36 no fates,
+    /// no-steward sentence, runaway rule, freedom after service or looting).
     /// </summary>
     public static TownState Read(BinaryReader r, int version)
     {
@@ -305,6 +355,15 @@ public sealed class TownState
             town.AllowMembersManage = r.ReadBoolean();
             town.AutoCageHostiles = r.ReadBoolean();
         }
+        if (version >= 36)
+        {
+            for (int n = r.ReadInt32(); n > 0; n--) town.RaceFates[r.ReadString()] = (DownedFate)r.ReadByte();
+            for (int n = r.ReadInt32(); n > 0; n--) town.FactionFates[r.ReadString()] = (DownedFate)r.ReadByte();
+            town.NoStewardSentence = (Sentence)r.ReadByte();
+            town.Runaways = (RunawayRule)r.ReadByte();
+            town.FreeAfterDays = r.ReadInt32();
+            town.Loot = (LootRule)r.ReadByte();
+        }
         return town;
     }
 
@@ -344,6 +403,12 @@ public sealed class TownState
         h.Add(EnslavePrisoners ? 1 : 0);
         h.Add(AllowMembersManage ? 1 : 0);
         h.Add(AutoCageHostiles ? 1 : 0);
+        foreach (var (race, fate) in RaceFates) h.Add((long)Meitou.Simulation.Rng.StableHash(race) + 5 + (int)fate);
+        foreach (var (faction, fate) in FactionFates) h.Add((long)Meitou.Simulation.Rng.StableHash(faction) + 7 + (int)fate);
+        h.Add((int)NoStewardSentence + 40);
+        h.Add((int)Runaways + 50);
+        h.Add(FreeAfterDays + 60);
+        h.Add((int)Loot + 70);
         h.Add(Meitou.Simulation.Rng.StableHash(TraderDestination));
         h.Add((int)TraderGoods);
     }

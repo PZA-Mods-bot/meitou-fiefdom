@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// The save data's format number. Each format adds to the one before and older ones still load; FEATURES.md "How it is built" lists what
     /// each adds.
     /// </summary>
-    const int SaveVersion = 35;
+    const int SaveVersion = 36;
 
     /// <summary>
     /// How often, in ticks, the view is rebuilt when nothing the system knows of has changed.
@@ -439,6 +439,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         bool settle = world.Tick % SettlerEvery == 0;
         if (_captiveJobs.Count > 0) CatchCaptivePickups(world);
         if (_corpseJobs.Count > 0) CatchCorpsePickups(world);
+        if (_executions.Count > 0) StepExecutions(world);
         if (settle)
         {
             KeyOldTowns(world);
@@ -451,6 +452,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             StepTraders(world);
             StepPatrols(world);
             StepStewards(world);
+            StepPolicies(world);
             StepAnimals(world);
             StepCrimes(world);
             StepBeds(world);
@@ -514,6 +516,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _brokenDecisions.Clear();
         _brokenCrime.Clear();
         _brokenCageFilters.Clear();
+        _brokenExecutions.Clear();
+        _executionRetry.Clear();
         _testingThieves.Clear();
         FiefdomApi.UnregisterCrime(TestingCrimeId);
         _reportedRoles.Clear();
@@ -536,6 +540,9 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _patrolWalks.Clear();
         _gatePostActive.Clear();
         _foughtTown.Clear();
+        _nearSince.Clear();
+        _haulHeldLogged.Clear();
+        _musterHeldLogged.Clear();
         _lastFight.Clear();
         _slaveUnwatchedSince.Clear();
         _traderCooldown.Clear();
@@ -761,6 +768,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         WriteCrimes(w);
         WriteCaravanTrade(w);
         WriteErrands(w);
+        WritePolicies(w);
     }
 
     /// <summary>
@@ -805,6 +813,9 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _gateGuards.Clear();
         _gatePostActive.Clear();
         _foughtTown.Clear();
+        _nearSince.Clear();
+        _haulHeldLogged.Clear();
+        _musterHeldLogged.Clear();
         _lastFight.Clear();
         _slaves.Clear();
         _slaveUnwatchedSince.Clear();
@@ -824,6 +835,9 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _roadHomeless.Clear();
         ClearPatrols();
         _sentences.Clear();
+        _policySentences.Clear();
+        _enslavedAt.Clear();
+        _executions.Clear();
         _stewardDuty.Clear();
         _sentenceOutSince.Clear();
         ClearCrimeState();
@@ -979,6 +993,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             ReadCaravanTrade(r);
             ReadErrands(r);
         }
+        if (version >= 36) ReadPolicies(r);
         _dirty = true;
     }
 
@@ -1002,6 +1017,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     public void Hash(ref StateHasher hasher)
     {
         HashSentences(ref hasher);
+        HashPolicies(ref hasher);
         HashGuards(ref hasher);
         HashCrimes(ref hasher);
         HashBeds(ref hasher);

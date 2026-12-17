@@ -324,7 +324,7 @@ public sealed class FiefdomViewCodec
         WritePeople(w, t.People);
         w.Write(t.LastPaid); w.Write(t.LastUnpaid);
         w.Write(t.Policies.Count);
-        foreach (var pol in t.Policies) { w.Write(pol.Id); w.Write(pol.Name); w.Write(pol.Attack); w.Write(pol.Seen); w.Write(pol.Faction); }
+        foreach (var pol in t.Policies) { w.Write(pol.Id); w.Write(pol.Name); w.Write(pol.Attack); w.Write(pol.Seen); w.Write(pol.Faction); w.Write((byte)pol.Fate); }
         w.Write(t.Captain); WriteCharId(w, t.CaptainId); w.Write(t.Uniform);
         var b = t.Budget;
         w.Write(b.WorkerWagesPerDay); w.Write(b.GuardWagesPerDay); w.Write(b.RoleWagesPerDay);
@@ -339,7 +339,7 @@ public sealed class FiefdomViewCodec
         WriteAnimals(w, t.FreeAnimals);
         w.Write(t.VisitorDrawNote);
         w.Write(t.Prisoners.Count);
-        foreach (var pr in t.Prisoners) { WriteCharId(w, pr.Id); w.Write(pr.Name); w.Write(pr.Faction); w.Write(pr.Enemy); w.Write((byte)pr.Sentence); w.Write(pr.ByPlayer); }
+        foreach (var pr in t.Prisoners) { WriteCharId(w, pr.Id); w.Write(pr.Name); w.Write(pr.Faction); w.Write(pr.Enemy); w.Write((byte)pr.Sentence); w.Write(pr.ByPlayer); w.Write(pr.ByPolicy); }
         w.Write((byte)t.Law); w.Write(t.LawShown);
         w.Write(t.Crimes.Count);
         foreach (var cr in t.Crimes) { w.Write(cr.Serial); w.Write(cr.CulpritName); w.Write(cr.Offense); w.Write(cr.Witness); w.Write(cr.Amount); w.Write(cr.Caged); w.Write(cr.Indefinite); w.Write(cr.SentenceStatus); }
@@ -354,6 +354,7 @@ public sealed class FiefdomViewCodec
         w.Write(t.CustomJobBaselines.Count);
         foreach (var bl in t.CustomJobBaselines) { w.Write(bl.Key); w.Write(bl.Label); }
         w.Write(t.Key); w.Write(t.OwnerFaction); w.Write(t.AllowMembersManage); w.Write(t.AutoCageHostiles);
+        w.Write((byte)t.NoStewardSentence); w.Write((byte)t.Runaways); w.Write(t.FreeAfterDays); w.Write((byte)t.Loot);
     }
 
     static TownView ReadTownView(BinaryReader r)
@@ -381,7 +382,7 @@ public sealed class FiefdomViewCodec
         var people = ReadPeople(r);
         long lastPaid = r.ReadInt64(); int lastUnpaid = r.ReadInt32();
         n = r.ReadInt32(); var policies = new List<PolicyLine>(n);
-        for (int i = 0; i < n; i++) policies.Add(new PolicyLine(r.ReadString(), r.ReadString(), r.ReadBoolean(), r.ReadString(), r.ReadBoolean()));
+        for (int i = 0; i < n; i++) policies.Add(new PolicyLine(r.ReadString(), r.ReadString(), r.ReadBoolean(), r.ReadString(), r.ReadBoolean(), (DownedFate)r.ReadByte()));
         string captain = r.ReadString(); var captainId = ReadCharId(r); string uniform = r.ReadString();
         var budget = new TownBudget(r.ReadInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadInt64());
         bool enslave = r.ReadBoolean(); string traderDest = r.ReadString(); var traderGoods = (Goods)r.ReadInt32();
@@ -394,7 +395,7 @@ public sealed class FiefdomViewCodec
         var freeAnimals = ReadAnimals(r);
         string visitorDraw = r.ReadString();
         n = r.ReadInt32(); var prisoners = new List<PrisonerLine>(n);
-        for (int i = 0; i < n; i++) prisoners.Add(new PrisonerLine(ReadCharId(r), r.ReadString(), r.ReadString(), r.ReadBoolean(), (Sentence)r.ReadByte(), r.ReadBoolean()));
+        for (int i = 0; i < n; i++) prisoners.Add(new PrisonerLine(ReadCharId(r), r.ReadString(), r.ReadString(), r.ReadBoolean(), (Sentence)r.ReadByte(), r.ReadBoolean(), r.ReadBoolean()));
         var law = (LawPolicy)r.ReadByte(); bool lawShown = r.ReadBoolean();
         n = r.ReadInt32(); var crimes = new List<CrimeLine>(n);
         for (int i = 0; i < n; i++) crimes.Add(new CrimeLine(r.ReadInt32(), r.ReadString(), r.ReadString(), r.ReadString(), r.ReadInt64(), r.ReadBoolean(), r.ReadBoolean(), r.ReadString()));
@@ -409,6 +410,7 @@ public sealed class FiefdomViewCodec
         n = r.ReadInt32(); var baselines = new List<CustomJobBaseline>(n);
         for (int i = 0; i < n; i++) baselines.Add(new CustomJobBaseline(r.ReadString(), r.ReadString()));
         string key = r.ReadString(); int ownerFaction = r.ReadInt32(); bool allowMembers = r.ReadBoolean(); bool autoCage = r.ReadBoolean();
+        var noSteward = (Sentence)r.ReadByte(); var runaways = (RunawayRule)r.ReadByte(); int freeAfter = r.ReadInt32(); var loot = (LootRule)r.ReadByte();
 
         return new TownView(number, name, region, open, cap, pace, allowHarmed, harms, races, steward, stewardNote, pull, pullReasons, nextGroup,
             residents, beds, freeBeds, homes, groups, news, stewardId, posts, unposted, lines, people, lastPaid, lastUnpaid, policies, captain,
@@ -419,6 +421,10 @@ public sealed class FiefdomViewCodec
             OwnerFaction = ownerFaction,
             AllowMembersManage = allowMembers,
             AutoCageHostiles = autoCage,
+            NoStewardSentence = noSteward,
+            Runaways = runaways,
+            FreeAfterDays = freeAfter,
+            Loot = loot,
         };
     }
 

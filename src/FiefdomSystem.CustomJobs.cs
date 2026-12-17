@@ -885,7 +885,7 @@ public sealed partial class FiefdomSystem
 
         bool busy = cold.InCombat || cold.Medical is { Incapacitated: true } || cold.IsImprisoned || _mustered.ContainsKey(res.Town)
             || _jailorRounds.ContainsKey(id) || _rounds.ContainsKey(id) || _handlerRounds.ContainsKey(id)
-            || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _treating.ContainsKey(id)
+            || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _treating.ContainsKey(id)
             || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id);
 
         if (!on && def.EffectiveGuardClass)

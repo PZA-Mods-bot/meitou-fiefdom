@@ -278,7 +278,7 @@ public sealed partial class FiefdomSystem
             bool treating = alive && table.Next[gs].Task == (byte)CharacterTask.Treat;
             bool onWay = alive && OnTreatWay(world, gs);
             bool needs = !p.IsNone && table.TryResolveNext(p, out int ps) && table.Next[ps].Alive && table.Cold(ps) is { } pc
-                && (FirstAidSystem.NeedsFirstAid(world, pc) || NeedsRobotRepair(world, pc));
+                && !(pc.IsImprisoned && Condemned(pc)) && (FirstAidSystem.NeedsFirstAid(world, pc) || NeedsRobotRepair(world, pc));
             long age = world.Tick - job.Sent;
             if (treating && needs) continue;
             if (!treating && needs && (age < TreatStartTicks || onWay && age < TreatWalkTicks)) continue;
@@ -302,7 +302,8 @@ public sealed partial class FiefdomSystem
             if (resident.Town != key) continue;
             bool guard = IsGuard(id);
             if (!guard && _kitTrips.ContainsKey(id)) residentFetchingKit = true;
-            if (_treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id)) continue;
+            if (_treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id)
+                || _executions.ContainsKey(id)) continue;
             if (guard && _pay.TryGetValue(id, out var pay) && pay.Unpaid > 0) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
@@ -354,6 +355,7 @@ public sealed partial class FiefdomSystem
                     && !pc.LastingId.IsNone && _slaves.TryGetValue(pc.LastingId.Value, out var sr) && sr.Town == key
                     && InTown(table.Next[s].Position, town);
                 if (!inTownCage && !townSlave) continue;
+                if (Condemned(pc)) continue;   // nobody bandages someone about to be executed
                 bool needAid = FirstAidSystem.NeedsFirstAid(world, pc);
                 bool needRobot = !needAid && NeedsRobotRepair(world, pc);
                 if (!needAid && !needRobot) continue;
@@ -646,7 +648,7 @@ public sealed partial class FiefdomSystem
             if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, CarriedBy.IsNone: true, Carrying.IsNone: true } cold) continue;
             if (!InTown(table.Next[slot].Position, town)) continue;
             if (_treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _hunts.ContainsKey(c) || _traderTrips.ContainsKey(id)
-                || _captiveJobs.ContainsKey(id) || _corpseJobs.ContainsKey(id)) continue;
+                || _captiveJobs.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _executions.ContainsKey(id)) continue;
             if (_caravanGuards.ContainsKey(id) && _traderTrips.Values.Any(t => t.Town == r.Town && t.Stage == TraderStage.Loading)) continue;
             if (table.Next[slot].Task == (byte)CharacterTask.Sleep || cold.InSomething == HeldState.Bed || HoldsOtherOrder(world, slot, id)) continue;
 

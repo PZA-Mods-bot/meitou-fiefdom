@@ -39,6 +39,7 @@ public sealed class FiefdomMod : IMod
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.SlaveCageRow, "Returning to cage");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.StandPostRow, "Working at post");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.BeastHandlerRow, "Tending beasts");
+        context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.ExecutionRow, "Carrying out an execution");
         context.AddSystem(FiefdomSystem.ModId, FiefdomSystem.Create, SystemAnchor.End);
         var viewCodec = new FiefdomViewCodec();
         if (MpBridge.Available)
@@ -185,7 +186,7 @@ public sealed class FiefdomMod : IMod
         AddRow(context, "Fiefdom: add a caravan guard animal (testing)", context => AddAnimalNow(context, FiefdomSystem.CaravanAnimalLine));
         AddRow(context, "Fiefdom: move the first caravan animal to the next caravan (testing)", CycleAnimalNow);
         AddRow(context, "Fiefdom: let the town keep ten animals (testing)", AnimalCapNow);
-        AddRow(context, "Fiefdom: make a townsperson steward, by name or the first idle (testing)", StewardByNameNow, hasField: true);
+        AddRow(context, "Fiefdom: make a townsperson steward, by name or the first idle; none dismisses (testing)", StewardByNameNow, hasField: true);
         AddRow(context, "Fiefdom: log the steward and the prisoners (testing)", LogStewardNow);
         AddRow(context, "Fiefdom: sentence a prisoner: none, keep, enslave or free, and its number (testing)", SentenceNow, hasField: true);
         AddRow(context, "Fiefdom: send the selected character to an inn bed (testing)", InnBedNow, hasField: true);
@@ -226,6 +227,7 @@ public sealed class FiefdomMod : IMod
             }
             return "No Fiefdom town.";
         }, hasField: true);
+        AddRow(context, "Fiefdom: set town policy: race|faction <id> cage|enslave|execute, attack race|faction <id> on|off, nosteward keep|free|enslave|execute, runaways back|letgo|execute, freeafter 0|15|30, loot off|gear|all, ageslaves <days> (testing)", PolicyNow, hasField: true);
         AddRow(context, "Fiefdom: trigger test crime on first resident (testing)", context =>
         {
             string raw = (context.Field ?? "").Trim().ToLowerInvariant();
@@ -597,11 +599,16 @@ public sealed class FiefdomMod : IMod
 
     /// <summary>
     /// The F10 row for testing: makes the townsperson whose name holds the field (any case) the steward of their town; with the field empty, the
-    /// first townsperson with no post.
+    /// first townsperson with no post; "none" dismisses every town's steward.
     /// </summary>
     static string StewardByNameNow(DebugCommandContext context)
     {
         string name = context.Field.Trim();
+        if (name == "none")
+        {
+            foreach (int number in FiefdomSystem.View.Towns) context.Enqueue(new AppointSteward(number, CharacterId.None) { Tick = context.Tick });
+            return "Stewards dismissed.";
+        }
         foreach (var town in FiefdomSystem.View.Details.Values.OrderBy(t => t.Number))
         {
             var who = name.Length == 0 ? town.People.FirstOrDefault(p => p.Post.Length == 0)
@@ -623,7 +630,7 @@ public sealed class FiefdomMod : IMod
         {
             string doing = town.People.FirstOrDefault(p => p.Id == town.StewardId)?.Post ?? "";
             string prisoners = string.Join("; ", town.Prisoners.Select((p, i) =>
-                $"{i} {p.Name} ({p.Faction}{(p.Enemy ? ", enemy" : "")}) {p.Sentence}{(p.ByPlayer ? " by player" : p.Sentence != Sentence.None ? " by steward" : "")}"));
+                $"{i} {p.Name} ({p.Faction}{(p.Enemy ? ", enemy" : "")}) {p.Sentence}{(p.ByPlayer ? " by player" : p.ByPolicy ? " by policy" : p.Sentence != Sentence.None ? " by steward" : "")}"));
             parts.Add($"{town.Name} steward {town.Steward} [{doing}]; prisoners: {(prisoners.Length > 0 ? prisoners : "none")}; news: "
                 + string.Join(" / ", town.News.TakeLast(3)));
         }
@@ -643,6 +650,7 @@ public sealed class FiefdomMod : IMod
             "keep" => Sentence.Keep,
             "enslave" => Sentence.Enslave,
             "free" => Sentence.Free,
+            "execute" => Sentence.Execute,
             _ => Sentence.None,
         };
         int n = words.Length > 1 && int.TryParse(words[1], out int v) ? v : 0;
@@ -654,6 +662,37 @@ public sealed class FiefdomMod : IMod
             return $"{town.Name}: {who.Name} sentenced: {sentence}.";
         }
         return "No such prisoner.";
+    }
+
+    /// <summary>
+    /// The F10 row for testing: sets one of the first town's policies, as the Policies tab's buttons do.
+    /// </summary>
+    static string PolicyNow(DebugCommandContext context)
+    {
+        var w = (context.Field ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (w.Length < 2) return "Give a policy and a value.";
+        var town = FiefdomSystem.View.Details.Values.OrderBy(t => t.Number).FirstOrDefault();
+        if (town is null) return "No Fiefdom town.";
+        string v = w[^1].ToLowerInvariant();
+        SimCommand? cmd = w[0].ToLowerInvariant() switch
+        {
+            "race" or "faction" when w.Length >= 3 => new SetTownPolicy(town.Number, w[0] == "race" ? PolicyKind.RaceFate : PolicyKind.FactionFate,
+                string.Join(' ', w[1..^1]), (byte)(v switch { "enslave" => DownedFate.Enslave, "execute" => DownedFate.Execute, _ => DownedFate.Cage })) { Tick = context.Tick },
+            "attack" when w.Length >= 4 && w[1] == "race" => new SetAttackOnSight(town.Number, string.Join(' ', w[2..^1]), v == "on") { Tick = context.Tick },
+            "attack" when w.Length >= 4 && w[1] == "faction" => new SetFactionAttack(town.Number, string.Join(' ', w[2..^1]), v == "on") { Tick = context.Tick },
+            "nosteward" => new SetTownPolicy(town.Number, PolicyKind.NoStewardSentence, "",
+                (byte)(v switch { "free" => Sentence.Free, "enslave" => Sentence.Enslave, "execute" => Sentence.Execute, _ => Sentence.Keep })) { Tick = context.Tick },
+            "runaways" => new SetTownPolicy(town.Number, PolicyKind.Runaways, "",
+                (byte)(v switch { "letgo" => RunawayRule.LetGo, "execute" => RunawayRule.Execute, _ => RunawayRule.BringBack })) { Tick = context.Tick },
+            "freeafter" => new SetTownPolicy(town.Number, PolicyKind.FreeAfterDays, "", byte.TryParse(v, out byte d) ? d : (byte)0) { Tick = context.Tick },
+            "loot" => new SetTownPolicy(town.Number, PolicyKind.Loot, "",
+                (byte)(v switch { "gear" => LootRule.Gear, "all" => LootRule.Everything, _ => LootRule.Off })) { Tick = context.Tick },
+            "ageslaves" => new AgeTownSlaves(town.Number, int.TryParse(v, out int days) ? days : 0) { Tick = context.Tick },
+            _ => null,
+        };
+        if (cmd is null) return "Unknown policy.";
+        context.Enqueue(cmd);
+        return $"{town.Name}: {context.Field}";
     }
 
     static string LogPatrolsNow(DebugCommandContext context)

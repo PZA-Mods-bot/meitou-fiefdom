@@ -875,6 +875,30 @@ sealed class FiefdomUi : IUiExtension
             case "allow-members" when town is not null && FiefdomSystem.LocalViewer.LeadsFaction:
                 Send(new SetAllowMembersManage(town.Number, !town.AllowMembersManage) { Tick = 0 });
                 break;
+            case "fate" when town is not null && town.Policies.FirstOrDefault(p => !p.Faction && p.Id == value) is { } fr:
+                Send(new SetTownPolicy(town.Number, PolicyKind.RaceFate, fr.Id, (byte)NextFate(fr.Fate)) { Tick = 0 });
+                break;
+            case "fate-faction" when town is not null && town.Policies.FirstOrDefault(p => p.Faction && p.Id == value) is { } ff:
+                Send(new SetTownPolicy(town.Number, PolicyKind.FactionFate, ff.Id, (byte)NextFate(ff.Fate)) { Tick = 0 });
+                break;
+            case "no-steward" when town is not null:
+                Send(new SetTownPolicy(town.Number, PolicyKind.NoStewardSentence, "", (byte)(town.NoStewardSentence switch
+                {
+                    Sentence.Keep => Sentence.Free,
+                    Sentence.Free => Sentence.Enslave,
+                    Sentence.Enslave => Sentence.Execute,
+                    _ => Sentence.Keep,
+                })) { Tick = 0 });
+                break;
+            case "runaways" when town is not null:
+                Send(new SetTownPolicy(town.Number, PolicyKind.Runaways, "", (byte)(((int)town.Runaways + 1) % 3)) { Tick = 0 });
+                break;
+            case "free-after" when town is not null:
+                Send(new SetTownPolicy(town.Number, PolicyKind.FreeAfterDays, "", (byte)(town.FreeAfterDays switch { 0 => 15, 15 => 30, _ => 0 })) { Tick = 0 });
+                break;
+            case "loot" when town is not null:
+                Send(new SetTownPolicy(town.Number, PolicyKind.Loot, "", (byte)(((int)town.Loot + 1) % 3)) { Tick = 0 });
+                break;
             case "auto-cage" when town is not null:
                 Send(new SetAutoCageHostiles(town.Number, !town.AutoCageHostiles) { Tick = 0 });
                 break;
@@ -1099,23 +1123,42 @@ sealed class FiefdomUi : IUiExtension
     static T? Pick<T>(IReadOnlyList<T> list, int index) where T : class => index >= 0 && index < list.Count ? list[index] : null;
 
     /// <summary>
-    /// The player's next sentence for a prisoner: the steward decides, then keep caged, then enslave, then round again.
+    /// The next fate a race or faction row's button gives: cage, enslave, execute, then round again.
+    /// </summary>
+    static DownedFate NextFate(DownedFate fate) => fate switch
+    {
+        DownedFate.Cage => DownedFate.Enslave,
+        DownedFate.Enslave => DownedFate.Execute,
+        _ => DownedFate.Cage,
+    };
+
+    /// <summary>
+    /// The player's next sentence for a prisoner: the town decides (steward or policy), then hold, enslave, execute, then round again.
     /// </summary>
     static Sentence NextSentence(PrisonerLine prisoner) =>
-        !prisoner.ByPlayer ? Sentence.Keep : prisoner.Sentence == Sentence.Keep ? Sentence.Enslave : Sentence.None;
+        !prisoner.ByPlayer ? Sentence.Keep
+        : prisoner.Sentence switch { Sentence.Keep => Sentence.Enslave, Sentence.Enslave => Sentence.Execute, _ => Sentence.None };
+
+    /// <summary>
+    /// The Prisoners list's sentence button.
+    /// </summary>
+    static string SentenceButton(PrisonerLine prisoner) =>
+        !prisoner.ByPlayer ? "Town decides"
+        : prisoner.Sentence switch { Sentence.Enslave => "Enslave", Sentence.Execute => "Execute", _ => "Hold" };
 
     /// <summary>
     /// A prisoner's sentence as the Prisoners list shows it.
     /// </summary>
     static string SentenceText(PrisonerLine prisoner, TownView town)
     {
-        string by = prisoner.ByPlayer ? "by you" : "by the steward";
+        string by = prisoner.ByPlayer ? "by you" : prisoner.ByPolicy ? "by town policy" : "by the steward";
         return prisoner.Sentence switch
         {
-            Sentence.Keep => $"kept caged ({by})",
+            Sentence.Keep => $"held indefinitely ({by})",
+            Sentence.Execute => $"to be executed ({by})",
             Sentence.Enslave when !town.EnslavePrisoners => $"to be enslaved ({by}); slavery is off in Policies",
             Sentence.Enslave => $"to be enslaved ({by})",
-            _ when town.StewardId.IsNone => "no sentence: stays caged until you or a steward give one",
+            _ when town.StewardId.IsNone && town.NoStewardSentence == Sentence.Keep => "no sentence: held until you or a steward give one",
             _ => "awaiting the steward's sentence",
         };
     }
@@ -2979,7 +3022,7 @@ sealed class FiefdomUi : IUiExtension
                 row.Children.Add(new UiNode(keys.Node($"res-sentence-{i}"), UiNodeKind.Button)
                 {
                     Placement = P(126f, 20f, Right: 70f, Top: 3f), Style = pr.ByPlayer ? keys.SmallChosen : keys.Small,
-                    Text = !pr.ByPlayer ? "Steward decides" : pr.Sentence == Sentence.Enslave ? "Enslave" : "Keep caged",
+                    Text = SentenceButton(pr),
                     Action = keys.Do, Argument = $"sentence:{IdText(pr.Id)}",
                 });
                 row.Children.Add(new UiNode(keys.Node($"res-let-go-{i}"), UiNodeKind.Button)
@@ -3280,7 +3323,8 @@ sealed class FiefdomUi : IUiExtension
         bool lawShown = town.LawShown;
         bool mpShown = FiefdomSystem.LocalViewer.IsMultiplayer;
         float topInnerW = Math.Max(200f, w - 12f);
-        float topH = 94f + (lawShown ? 28f : 0f) + (mpShown ? 28f : 0f);
+        const float policyRowsH = 2 * 28f;
+        float topH = 94f + policyRowsH + (lawShown ? 28f : 0f) + (mpShown ? 28f : 0f);
         var top = new UiNode(keys.Node("pol-top")) { Placement = P(w, topH, 0f, 0f), Style = keys.Card };
         var r0 = new UiNode(keys.Node("pol-r0")) { Placement = P(topInnerW, 26f, 6f, 6f), Style = keys.RowEven };
         const string cageTitle = "Auto-cage hostiles";
@@ -3346,9 +3390,57 @@ sealed class FiefdomUi : IUiExtension
         }
         top.Children.Add(r2);
 
+        // Prisoners and slaves, two to a line: the no-steward sentence, runaways, freedom after service, looting the fallen.
+        float halfW = MathF.Floor((topInnerW - 4f) / 2f);
+        void PolicyRow(string id, float y, bool right, string title, string desc, string value, string arg, float buttonW)
+        {
+            var row = new UiNode(keys.Node($"pol-{id}"))
+            {
+                Placement = P(halfW, 26f, right ? 10f + halfW : 6f, y), Style = right ? keys.RowEven : keys.RowOdd,
+            };
+            string full = $"{title}  · {desc}";
+            string fit = FitText(full, halfW - buttonW - 20f, 0.90f);
+            row.Children.Add(new UiNode(keys.Node($"policy-{id}-lbl"), UiNodeKind.Label)
+            {
+                Placement = P(new UiLength(-(buttonW + 12f), 1f), 24f, 8f, 1f), Style = keys.Text,
+                Text = fit.Length > title.Length ? $"{HexBright}{title}{HexDim}{Esc(fit[title.Length..])}" : $"{HexBright}{Esc(fit)}",
+                Tooltip = fit != full ? desc : "",
+            });
+            row.Children.Add(new UiNode(keys.Node($"policy-{id}"), UiNodeKind.Button)
+            {
+                Placement = P(buttonW, 22f, Right: 4f, Top: 2f), Style = keys.Small, Text = value, Action = keys.Do, Argument = arg,
+            });
+            top.Children.Add(row);
+        }
+        PolicyRow("no-steward", 90f, false, "With no steward", "unsentenced prisoners are", town.NoStewardSentence switch
+        {
+            Sentence.Free => "Let go",
+            Sentence.Enslave => "Enslaved",
+            Sentence.Execute => "Executed",
+            _ => "Held",
+        }, "no-steward", 96f);
+        PolicyRow("runaways", 90f, true, "Runaway slaves", "once caught they are", town.Runaways switch
+        {
+            RunawayRule.LetGo => "Let go",
+            RunawayRule.Execute => "Executed",
+            _ => "Brought back",
+        }, "runaways", 96f);
+        PolicyRow("free-after", 118f, false, "Slaves go free", "after this much service", town.FreeAfterDays switch
+        {
+            15 => "15 days",
+            30 => "30 days",
+            _ => "Never",
+        }, "free-after", 96f);
+        PolicyRow("loot", 118f, true, "Loot the fallen", "porters strip them", town.Loot switch
+        {
+            LootRule.Gear => "Weapons, armor",
+            LootRule.Everything => "Everything",
+            _ => "Off",
+        }, "loot", 112f);
+
         if (lawShown)
         {
-            var r3 = new UiNode(keys.Node("pol-r3")) { Placement = P(topInnerW, 26f, 6f, 90f), Style = keys.RowOdd };
+            var r3 = new UiNode(keys.Node("pol-r3")) { Placement = P(topInnerW, 26f, 6f, 90f + policyRowsH), Style = keys.RowEven };
             const string lawTitle = "Town law";
             const string lawDesc = "When a resident is caught committing a crime:";
             string lawFull = $"{lawTitle}  · {lawDesc}";
@@ -3374,7 +3466,7 @@ sealed class FiefdomUi : IUiExtension
         }
         if (mpShown)
         {
-            float mpY = lawShown ? 118f : 90f;
+            float mpY = (lawShown ? 118f : 90f) + policyRowsH;
             bool leads = FiefdomSystem.LocalViewer.LeadsFaction;
             var rMp = new UiNode(keys.Node("pol-mp")) { Placement = P(topInnerW, 26f, 6f, mpY), Style = lawShown ? keys.RowEven : keys.RowOdd };
             const string mpTitle = "Member management";
@@ -3446,8 +3538,8 @@ sealed class FiefdomUi : IUiExtension
         }
 
         string polHowText = s_policyFactions
-            ? "Guards attack anyone of a marked faction on sight inside town, whatever their race (costs relations)."
-            : "Guards attack marked races on sight inside town (costs faction relations).";
+            ? "Guards attack anyone of a marked faction on sight inside town, whatever their race (costs relations). Once down they are caged, enslaved or executed; a sentence you give a prisoner yourself always wins."
+            : "Guards attack marked races on sight inside town (costs faction relations). Once down they are caged, enslaved or executed; a sentence you give a prisoner yourself always wins.";
         var polHowLines = WrapText(polHowText, CharsFor(w - 8f, 0.85f)).ToList();
         float howY = barY + barH + 4f;
         for (int hi = 0; hi < polHowLines.Count; hi++)
@@ -3466,7 +3558,11 @@ sealed class FiefdomUi : IUiExtension
         var phead = new UiNode(keys.Node("pol-col-head")) { Placement = P(w - 6f, 22f, 3f, 3f), Style = keys.HeaderBar, Pickable = false };
         phead.Children.Add(new UiNode(keys.Node("pol-ch-1"), UiNodeKind.Label)
         {
-            Placement = P(new UiLength(-136f, 1f), 20f, 8f, 1f), Style = keys.CardTitle, Text = s_policyFactions ? "FACTION & LAST SEEN" : "RACE & LAST SEEN",
+            Placement = P(new UiLength(-246f, 1f), 20f, 8f, 1f), Style = keys.CardTitle, Text = s_policyFactions ? "FACTION & LAST SEEN" : "RACE & LAST SEEN",
+        });
+        phead.Children.Add(new UiNode(keys.Node("pol-ch-3"), UiNodeKind.Label)
+        {
+            Placement = P(100f, 20f, Right: 136f, Top: 1f), Style = keys.RightText, Text = $"{HexDim}ONCE DOWN",
         });
         phead.Children.Add(new UiNode(keys.Node("pol-ch-2"), UiNodeKind.Label)
         {
@@ -3491,16 +3587,26 @@ sealed class FiefdomUi : IUiExtension
                 Placement = P(UiLength.Fill, 26f), Style = shown % 2 == 0 ? keys.RowEven : keys.RowOdd,
             };
             string polFull = $"{p.Name} · {p.Seen}";
-            string polFit = FitText(polFull, polRowW - 144f, 0.90f);
+            string polFit = FitText(polFull, polRowW - 254f, 0.90f);
             int polDot = polFit.IndexOf(" · ", StringComparison.Ordinal);
             string polStyled = polDot >= 0
                 ? $"{HexBright}{Esc(polFit[..polDot])} {HexDim}{Esc(polFit[(polDot + 1)..])}"
                 : $"{HexBright}{Esc(polFit)}";
             row.Children.Add(new UiNode(keys.Node($"policy-name-{i}"), UiNodeKind.Label)
             {
-                Placement = P(new UiLength(-136f, 1f), 24f, 8f, 1f), Style = keys.Text,
+                Placement = P(new UiLength(-246f, 1f), 24f, 8f, 1f), Style = keys.Text,
                 Text = polStyled, Tooltip = polFit != polFull ? polFull : "",
             });
+            if (p.Attack)
+            {
+                row.Children.Add(new UiNode(keys.Node($"policy-fate-{i}"), UiNodeKind.Button)
+                {
+                    Placement = P(104f, 22f, Right: 130f, Top: 2f), Style = p.Fate == DownedFate.Cage ? keys.Small : keys.SmallChosen,
+                    Text = p.Fate switch { DownedFate.Enslave => "Enslave", DownedFate.Execute => "Execute", _ => "Cage" },
+                    Tooltip = p.Fate == DownedFate.Enslave && !town.EnslavePrisoners ? "Slavery is off: they are only caged until you allow it" : "",
+                    Action = keys.Do, Argument = p.Faction ? $"fate-faction:{p.Id}" : $"fate:{p.Id}",
+                });
+            }
             row.Children.Add(new UiNode(keys.Node($"policy-attack-{i}"), UiNodeKind.Button)
             {
                 Placement = P(122f, 22f, Right: 4f, Top: 2f), Style = p.Attack ? keys.SmallChosen : keys.Small,

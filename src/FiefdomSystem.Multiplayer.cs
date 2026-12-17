@@ -341,6 +341,7 @@ public sealed partial class FiefdomSystem
             case SetFactionAttack c: return TownManageableBySeat(world, c.Town, seat);
             case SetEnslavePolicy c: return TownManageableBySeat(world, c.Town, seat);
             case SetAutoCageHostiles c: return TownManageableBySeat(world, c.Town, seat);
+            case SetTownPolicy c: return TownManageableBySeat(world, c.Town, seat);
             case FreeTownSlave c: return TownManageableBySeat(world, c.Town, seat);
             case SetSentence c: return TownManageableBySeat(world, c.Town, seat);
             case SetLawPolicy c: return TownManageableBySeat(world, c.Town, seat);

@@ -761,7 +761,7 @@ public sealed partial class FiefdomSystem
             bool hostile = escapedSlave
                 || AggroSystem.IsEnemy(_data.Relations, playerFaction, cold.Faction)
                 || MarkedOnSight(state, cold);
-            if (!hostile) continue;
+            if (!hostile || ExecutedWhenDown(state, cold)) continue;
 
             var cid = table.IdOf(s);
             if (IsClaimedByOtherJailor(cid) || ReachGivenUp(cid, pos)) continue;

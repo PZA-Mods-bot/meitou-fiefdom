@@ -61,6 +61,9 @@ public enum Sentence : byte
 
     /// <summary>Let out of the cage and let go.</summary>
     Free = 3,
+
+    /// <summary>Executed in the cage by a guard or the jailor.</summary>
+    Execute = 4,
 }
 
 /// <summary>
@@ -236,7 +239,8 @@ public static class Steward
                 return enemy ? new Ruling(Fiefdom.Sentence.Keep, "You'll stay put until you've learned better.")
                     : new Ruling(Fiefdom.Sentence.Free, "Go on. Don't make me regret this.");
             case Cruel:
-                return slavery ? new Ruling(Fiefdom.Sentence.Enslave, "You'll work for your keep now.")
+                if (slavery) return new Ruling(Fiefdom.Sentence.Enslave, "You'll work for your keep now.");
+                return enemy ? new Ruling(Fiefdom.Sentence.Execute, "Nobody leaves my cages. Not breathing, anyway.")
                     : new Ruling(Fiefdom.Sentence.Keep, "Nobody leaves my cages.");
             case Smart when slavery:
                 return new Ruling(Fiefdom.Sentence.Enslave, "Idle hands are wasted hands.");
@@ -244,7 +248,14 @@ public static class Steward
                 return new Ruling(Fiefdom.Sentence.Keep, "That door stays locked.");
             case Traitorous when purse >= 100:
                 return new Ruling(Fiefdom.Sentence.Free, "Your friends paid. You were never here.", Math.Min(purse, PrisonerBribe));
-            case Dumb or Maniacal when Rng.Int(roll, MistakeOdds) == 0:
+            case Maniacal when Rng.Int(roll, MistakeOdds) == 0:
+                return Rng.Int(roll >> 8, 3) switch
+                {
+                    0 => new Ruling(Fiefdom.Sentence.Free, "Off you go. Wait, should I...?"),
+                    1 => new Ruling(Fiefdom.Sentence.Execute, "I've decided. Off with you. Permanently."),
+                    _ => new Ruling(Fiefdom.Sentence.Keep, "Stay in there. For now. I think."),
+                };
+            case Dumb when Rng.Int(roll, MistakeOdds) == 0:
                 return Rng.Int(roll >> 8, 2) == 0 ? new Ruling(Fiefdom.Sentence.Free, "Off you go. Wait, should I...?")
                     : new Ruling(Fiefdom.Sentence.Keep, "Stay in there. For now. I think.");
         }
