@@ -628,9 +628,17 @@ public sealed partial class FiefdomSystem
     /// </summary>
     IEnumerable<WorkPost> WorkPosts(World world, int town)
     {
+        var townObj = world.Buildings.FindTown(town);
         foreach (var m in world.Machines.All)
         {
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
+            var site = world.Buildings.Find(m.Site);
+            if (site is null)
+            {
+                if (townObj is not null && m.Data.Operable && TryMakeNaturalSite(m.Site, townObj, out var natural))
+                    yield return new WorkPost(natural, PostKind.Machine, Math.Max(1, m.Data.MaxOperators), Cover: CoverOf(m.Data));
+                continue;
+            }
+            if (!site.Complete || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
             if (m.Data.Function == ObjectRanges.TurretFunction) yield return new WorkPost(site, PostKind.Turret, 1);
             else if (m.Data.Function == ShopCounterFunction && m.Storage is not null) yield return new WorkPost(site, PostKind.Counter, 1);
             else if (m.Data.Operable) yield return new WorkPost(site, PostKind.Machine, Math.Max(1, m.Data.MaxOperators), Cover: CoverOf(m.Data));
@@ -713,7 +721,7 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// The name of a holder's post for the news, or "building" when it is gone.
     /// </summary>
-    static string NameOfPost(World world, PostHolder holder) =>
+    string NameOfPost(World world, PostHolder holder) =>
         holder.CustomKind is not null && FiefdomApi.FindJobKind(holder.CustomKind) is { } kind
             ? (holder.Site.Length == 0 ? kind.DisplayName : $"{NameOfSite(world, holder.Site)} ({kind.DisplayName})")
         : holder.Offer != 0 ? $"{NameOfSite(world, holder.Site)} ({CaptionOf(holder.Offer)})" : NameOfSite(world, holder.Site);
@@ -1161,6 +1169,8 @@ public sealed partial class FiefdomSystem
             if (!cold.Jobs.Any(j => j.Type == (TaskType)StandPostRow && j.Site == job.Site))
                 cold.Jobs.Add(new PermaJob((TaskType)StandPostRow, job.Site));
         }
+        else if (string.IsNullOrEmpty(job.Site))
+            SendProductionForChar(world, c, new AddOrderJob([c], order, CharacterId.None) { Tick = world.Tick });
         else SendProductionForChar(world, c, new AddJob([c], order, job.Site) { Tick = world.Tick });
     }
 
@@ -1177,6 +1187,12 @@ public sealed partial class FiefdomSystem
         {
             if (cold.Jobs[i].Type != job.Type || cold.Jobs[i].Site != job.Site) continue;
             SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
+            if (job.Type == TaskType.FindAndRescueIfTheresBeds)
+            {
+                for (int k = cold.Jobs.Count - 1; k >= 0; k--)
+                    if (cold.Jobs[k].Type == TaskType.FindBedAndPutIn && string.IsNullOrEmpty(cold.Jobs[k].Site))
+                        SendProductionForChar(world, c, new RemoveJob(c, k) { Tick = world.Tick });
+            }
             return;
         }
     }
@@ -1220,5 +1236,41 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// A building's name, or "building" when it is gone.
     /// </summary>
-    static string NameOfSite(World world, string site) => world.Buildings.Find(site) is { } s ? EngineHooks.SiteDisplayName(s) : "building";
+    bool TryMakeNaturalSite(string siteId, PlayerTown town, out BuildSite site)
+    {
+        site = null!;
+        if (!ProductionSystem.IsNatural(siteId) || ProductionSystem.NaturalRecord(siteId) is not { } record) return false;
+        int at = siteId.LastIndexOf('@');
+        if (at < 0) return false;
+        var parts = siteId[(at + 1)..].Split(',');
+        if (parts.Length != 3
+            || !float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)
+            || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y)
+            || !float.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
+            return false;
+        var centre = Centre(town);
+        float dx = x - centre.X, dz = z - centre.Y;
+        if (dx * dx + dz * dz > town.Radius * town.Radius) return false;
+
+        string name = _data.Db.Find(record)?.Name ?? "Resource";
+        site = new BuildSite
+        {
+            Id = siteId,
+            Record = record,
+            Name = name,
+            Position = new Vector3(x, y, z),
+            Owner = town.Owner,
+            Materials = [],
+            Complete = true,
+        };
+        return true;
+    }
+
+    string NameOfSite(World world, string site)
+    {
+        if (world.Buildings.Find(site) is { } s) return EngineHooks.SiteDisplayName(s);
+        if (ProductionSystem.IsNatural(site) && ProductionSystem.NaturalRecord(site) is { } rec)
+            return _data.Db.Find(rec)?.Name ?? "Resource";
+        return "building";
+    }
 }

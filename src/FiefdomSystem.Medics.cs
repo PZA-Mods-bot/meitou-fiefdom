@@ -75,6 +75,28 @@ public sealed partial class FiefdomSystem
         inv.Items.Any(IsFirstAidKit) || (inv.Backpack?.Contents?.Items.Any(IsFirstAidKit) ?? false);
 
     /// <summary>
+    /// Whether an item is a robot repair kit (the game's item function 12) with remaining charges.
+    /// </summary>
+    static bool IsRobotRepairKit(ItemInstance item) => item.ItemFunction == ItemInfo.RobotKitFunction && item.Charges > 0;
+
+    /// <summary>
+    /// Whether an inventory carries at least one robot repair kit (in the main pack or worn backpack).
+    /// </summary>
+    static bool HasRobotRepairKit(Inventory inv) =>
+        inv.Items.Any(IsRobotRepairKit) || (inv.Backpack?.Contents?.Items.Any(IsRobotRepairKit) ?? false);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> needs robotic repair (a robot character or damaged prosthetic limb above <see cref="MedicalState.AidNeedFloor"/>).
+    /// </summary>
+    static bool NeedsRobotRepair(World world, CharacterCold c)
+    {
+        if (c is not { Race: { } race, Medical: { Dead: false } med }) return false;
+        float capacity = MathF.Max(MedicalState.BloodCapacity(race, c.Stats?.Strength ?? 50, med.HasStatsObject, med.ScaleK, med.ScaleZ), 1);
+        float extraLoss = world.SystemOf<BodySystem>()?.Constants.ExtraBloodLossFromBodyparts ?? 1;
+        return med.FirstAidNeed(race, true, capacity, extraLoss) > MedicalState.AidNeedFloor;
+    }
+
+    /// <summary>
     /// Whether a resident carries their own first aid kit on duty (town guards, caravan crew, and road patrols).
     /// </summary>
     bool CarriesKitOnDuty(ulong id) => IsGuard(id) || _caravanGuards.ContainsKey(id) || _traders.ContainsKey(id)
@@ -271,6 +293,8 @@ public sealed partial class FiefdomSystem
 
         var freeGuards = new List<(ulong Id, CharacterId C, Vector3 At)>();
         var freeResidents = new List<(ulong Id, CharacterId C, Vector3 At)>();
+        var freeRobotGuards = new List<(ulong Id, CharacterId C, Vector3 At)>();
+        var freeRobotResidents = new List<(ulong Id, CharacterId C, Vector3 At)>();
         var kitFetchers = new List<(ulong Id, int Slot, Vector3 At, CharacterCold Cold)>();
         bool residentFetchingKit = false;
         foreach (var (id, resident) in _residents)
@@ -286,20 +310,27 @@ public sealed partial class FiefdomSystem
             if (cold.InCombat || cold.Inventory is not { } inv || HoldsOtherOrder(world, slot, id)) continue;
             var at = table.Next[slot].Position;
             if (!InTown(at, town)) continue;
-            if (HasFirstAidKit(inv))
+            bool hasAid = HasFirstAidKit(inv);
+            bool hasRepair = HasRobotRepairKit(inv);
+            if (hasAid)
             {
                 if (guard) freeGuards.Add((id, c, at));
                 else freeResidents.Add((id, c, at));
             }
-            else if (!guard && table.Next[slot].Task != (byte)CharacterTask.Sleep)
+            if (hasRepair)
+            {
+                if (guard) freeRobotGuards.Add((id, c, at));
+                else freeRobotResidents.Add((id, c, at));
+            }
+            if (!hasAid && !guard && table.Next[slot].Task != (byte)CharacterTask.Sleep)
             {
                 kitFetchers.Add((id, slot, at, cold));
             }
         }
 
         var busy = new HashSet<ulong>(_treating.Values.Select(v => v.Patient));
-        var patients = new List<(ulong Id, CharacterId C, Vector3 At, string Name)>();
-        var captivePatients = new List<(ulong Id, CharacterId C, Vector3 At, string Name)>();
+        var patients = new List<(ulong Id, CharacterId C, Vector3 At, string Name, bool Robot)>();
+        var captivePatients = new List<(ulong Id, CharacterId C, Vector3 At, string Name, bool Robot)>();
         for (int s = 0; s < table.HighWater; s++)
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { } pc || pc.InCombat) continue;
@@ -308,8 +339,10 @@ public sealed partial class FiefdomSystem
                 if (pc.LastingId.IsNone) continue;
                 ulong pid = pc.LastingId.Value;
                 if (busy.Contains(pid) || _treatRetry.ContainsKey(pid) || !InTown(table.Next[s].Position, town)) continue;
-                if (!FirstAidSystem.NeedsFirstAid(world, pc)) continue;
-                patients.Add((pid, table.IdOf(s), table.Next[s].Position, pc.Name));
+                if (FirstAidSystem.NeedsFirstAid(world, pc))
+                    patients.Add((pid, table.IdOf(s), table.Next[s].Position, pc.Name, false));
+                else if (NeedsRobotRepair(world, pc))
+                    patients.Add((pid, table.IdOf(s), table.Next[s].Position, pc.Name, true));
             }
             else if (pc.Medical is { Dead: false })
             {
@@ -321,10 +354,12 @@ public sealed partial class FiefdomSystem
                     && !pc.LastingId.IsNone && _slaves.TryGetValue(pc.LastingId.Value, out var sr) && sr.Town == key
                     && InTown(table.Next[s].Position, town);
                 if (!inTownCage && !townSlave) continue;
-                if (!FirstAidSystem.NeedsFirstAid(world, pc)) continue;
+                bool needAid = FirstAidSystem.NeedsFirstAid(world, pc);
+                bool needRobot = !needAid && NeedsRobotRepair(world, pc);
+                if (!needAid && !needRobot) continue;
                 ulong pid = world.LastingIds.GetOrGive(table.IdOf(s)).Value;
                 if (busy.Contains(pid) || _treatRetry.ContainsKey(pid)) continue;
-                captivePatients.Add((pid, table.IdOf(s), table.Next[s].Position, pc.Name));
+                captivePatients.Add((pid, table.IdOf(s), table.Next[s].Position, pc.Name, needRobot));
             }
         }
         if (patients.Count == 0 && captivePatients.Count == 0) return;
@@ -335,21 +370,28 @@ public sealed partial class FiefdomSystem
         bool untreated = false;
         foreach (var patient in patients)
         {
-            var pool = freeGuards.Count > 0 ? freeGuards : freeResidents;
+            var pool = patient.Robot
+                ? (freeRobotGuards.Count > 0 ? freeRobotGuards : freeRobotResidents)
+                : (freeGuards.Count > 0 ? freeGuards : freeResidents);
             if (pool.Count == 0)
             {
-                untreated = true;
-                break;
+                if (!patient.Robot) untreated = true;
+                continue;
             }
             int best = 0;
             for (int i = 1; i < pool.Count; i++)
                 if (Vector3.DistanceSquared(pool[i].At, patient.At) < Vector3.DistanceSquared(pool[best].At, patient.At)) best = i;
             var medic = pool[best];
-            var check = SendToPatient(world, medic.C, patient.C, patient.At);
-            Log($"{_residents[medic.Id].Name}: sent to bandage {patient.Name}: {check.Verdict}{(check.Why is { } why ? $" ({why})" : "")}");
+            var check = SendToPatient(world, medic.C, patient.C, patient.At, patient.Robot);
+            Log($"{_residents[medic.Id].Name}: sent to {(patient.Robot ? "repair" : "bandage")} {patient.Name}: {check.Verdict}{(check.Why is { } why ? $" ({why})" : "")}");
             if (check.Verdict == OrderVerdict.Run)
             {
                 pool.RemoveAt(best);
+                // A medic carrying both kit types cannot treat two patients in the same tick.
+                freeGuards.RemoveAll(m => m.Id == medic.Id);
+                freeResidents.RemoveAll(m => m.Id == medic.Id);
+                freeRobotGuards.RemoveAll(m => m.Id == medic.Id);
+                freeRobotResidents.RemoveAll(m => m.Id == medic.Id);
                 _treating[medic.Id] = (patient.Id, world.Tick);
                 continue;
             }
@@ -399,22 +441,24 @@ public sealed partial class FiefdomSystem
     /// Gives a guard the game's first aid order on a patient. A sleeping guard is first given the game's move order to the patient, which gets a
     /// sleeper up (a first aid order alone waits in a sleeper's queue), with the first aid order queued after it.
     /// </summary>
-    static OrderCheck SendToPatient(World world, CharacterId guard, CharacterId patient, Vector3 at)
+    static OrderCheck SendToPatient(World world, CharacterId guard, CharacterId patient, Vector3 at, bool robot = false)
     {
         if (!world.Characters.TryResolveNext(guard, out int slot)) return OrderCheck.Gone;
-        if (world.Characters.Next[slot].Task != (byte)CharacterTask.Sleep) return world.GiveOrder(guard, TaskType.FirstAidOrder, target: patient);
+        var row = robot ? TaskType.FirstAidRobot : TaskType.FirstAidOrder;
+        if (world.Characters.Next[slot].Task != (byte)CharacterTask.Sleep) return world.GiveOrder(guard, row, target: patient);
 
         var move = world.GiveOrder(guard, TaskType.MoveCusOrdered, point: at);
         if (move.Verdict != OrderVerdict.Run) return move;
-        return world.GiveOrder(guard, TaskType.FirstAidOrder, target: patient, queued: true);
+        return world.GiveOrder(guard, row, target: patient, queued: true);
     }
 
     /// <summary>
-    /// Whether the guard still holds the orders it was sent with (a move or a first aid order at the front of its queue).
+    /// Whether the guard still holds the orders it was sent with (a move or a first aid / robot repair order at the front of its queue).
     /// </summary>
     static bool OnTreatWay(World world, int slot) =>
         PlayerOrders.Holds(world, slot)
-            && world.Characters.Cold(slot)!.OrderQueue.Front is { } front && (front.IsMove || front.Row == TaskType.FirstAidOrder);
+            && world.Characters.Cold(slot)!.OrderQueue.Front is { } front
+            && (front.IsMove || front.Row is TaskType.FirstAidOrder or TaskType.FirstAidRobot);
 
     /// <summary>
     /// Whether a point lies inside a town's radius.

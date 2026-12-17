@@ -135,7 +135,14 @@ public sealed partial class FiefdomSystem
     string DutyLabel(World world, CustomDuty d)
     {
         if (!d.NeedsSite) return CustomDuty.TownWideLabel(d.Kind);
-        string siteName = world.Buildings.Find(d.Site) is { } s ? EngineHooks.SiteDisplayName(s) : "missing building";
+        string siteName = world.Buildings.Find(d.Site) is { } s
+            ? EngineHooks.SiteDisplayName(s)
+            : ProductionSystem.IsNatural(d.Site) && ProductionSystem.NaturalRecord(d.Site) is { } rec
+                ? (_data.Db.Find(rec)?.Name ?? "Resource")
+                : "missing building";
+        if (d.Kind == CustomDutyKind.HaulStorage
+            && world.Machines.Find(d.Site) is { } m && m.Data.IsAutomatic && (m.Data.IsProducer || m.Data.IsFuelGenerator))
+            return $"Fill: {siteName}";
         return d.Kind switch
         {
             CustomDutyKind.OperateMachine => $"Operate: {siteName}",
@@ -650,7 +657,8 @@ public sealed partial class FiefdomSystem
                             _wanted.Add((new GivenJob(TaskType.JobBuilder, ""), TaskType.JobBuilder));
                             break;
                         case CustomDutyKind.OperateMachine:
-                            if (world.Buildings.Find(d.Site) is { Complete: true, Destroyed: false })
+                            if (world.Buildings.Find(d.Site) is { Complete: true, Destroyed: false }
+                                || (ProductionSystem.IsNatural(d.Site) && world.Machines.Find(d.Site) is not null))
                                 _wanted.Add((new GivenJob(TaskType.OperateMachinery, d.Site), TaskType.OperateMachinery));
                             break;
                         case CustomDutyKind.ManTurret:

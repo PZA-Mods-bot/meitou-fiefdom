@@ -336,12 +336,18 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     {
         var boxes = new Dictionary<string, int>(StringComparer.Ordinal);
         var specialized = new HashSet<string>(StringComparer.Ordinal);
+        var customHaulSites = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var def in _customJobs.Values)
+            foreach (var d in def.Duties)
+                if (d.Kind == CustomDutyKind.HaulStorage && d.Site.Length > 0)
+                    customHaulSites.Add(d.Site);
+
         foreach (var m in world.Machines.All)
         {
             if (!m.Data.IsStorage || m.Storage is null) continue;
             if (world.Buildings.Find(m.Site) is not { Complete: true } site || !IsHumanFaction(world, site.Owner)) continue;
 
-            boxes[site.Id] = IsTownStock(site) ? TownOf(world, site) : 0;
+            boxes[site.Id] = IsTownStock(site) || customHaulSites.Contains(site.Id) ? TownOf(world, site) : 0;
             if (!IsArmory(site) && (m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != FcsRecordType.Item))
                 specialized.Add(site.Id);
         }

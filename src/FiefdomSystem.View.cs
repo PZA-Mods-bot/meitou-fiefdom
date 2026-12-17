@@ -654,11 +654,16 @@ public sealed partial class FiefdomSystem
             var d = new CustomDuty(CustomDutyKind.GuardGate, gate.Id);
             list.Add(new CustomDutyOption(d.Kind, d.Site, 0, DutyLabel(world, d)));
         }
-        foreach (var (box, _) in TownStock(world, town.Number))
+        foreach (var site in world.Buildings.All)
         {
-            string dedup = $"{(int)CustomDutyKind.HaulStorage}|{box.Id}|0";
+            if (site.Owner != town.Owner || !site.Complete || site.Destroyed || TownOf(world, site) != town.Number) continue;
+            if (world.Machines.Find(site.Id) is not { } m) continue;
+            bool haulable = ((m.Data.IsStorageBuilding || m.Data.IsFurnace) && m.Storage is not null)
+                || (m.Data.IsAutomatic && (m.Data.IsProducer || m.Data.IsFuelGenerator));
+            if (!haulable) continue;
+            string dedup = $"{(int)CustomDutyKind.HaulStorage}|{site.Id}|0";
             if (!seen.Add(dedup)) continue;
-            var d = new CustomDuty(CustomDutyKind.HaulStorage, box.Id);
+            var d = new CustomDuty(CustomDutyKind.HaulStorage, site.Id);
             list.Add(new CustomDutyOption(d.Kind, d.Site, 0, DutyLabel(world, d)));
         }
         list.Sort(static (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Label, b.Label));

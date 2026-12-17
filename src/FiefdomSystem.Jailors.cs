@@ -526,16 +526,21 @@ public sealed partial class FiefdomSystem
 
             if (wantWork)
             {
+                string? buildSite = FindTownConstructionSite(world, town, table.Next[slot].Position);
                 string? site = KeepOrPickSlaveMachine(world, town.Number, id, rec.WorkSite);
-                if (site is not null)
+                if (buildSite is not null || site is not null)
                 {
-                    if (rec.WorkSite != site)
+                    string nextSite = site ?? "";
+                    if (rec.WorkSite != nextSite)
                     {
-                        rec.WorkSite = site;
-                        Log($"{town.Name}: slave {cold.Name} assigned to work {world.Buildings.Find(site)?.Name ?? site}");
+                        rec.WorkSite = nextSite;
+                        if (nextSite.Length > 0)
+                            Log($"{town.Name}: slave {cold.Name} assigned to work {NameOfSite(world, nextSite)}");
+                        else
+                            Log($"{town.Name}: slave {cold.Name} assigned to help build in town");
                         _dirty = true;
                     }
-                    EnsureSlaveWorkJob(world, slot, cold, site);
+                    DriveSlaveWorkOrder(world, slot, c, cold, site, buildSite);
                     continue;
                 }
             }
@@ -595,43 +600,50 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Ensures an enslaved worker has <see cref="TaskType.OperateMachinery"/> for <paramref name="siteId"/> and no stale slave-cage job.
+    /// Nearest incomplete or damaged player-owned building in <paramref name="town"/> that a slave can help construct or repair, or null when none.
     /// </summary>
-    static void EnsureSlaveWorkJob(World world, int slot, CharacterCold cold, string siteId)
+    string? FindTownConstructionSite(World world, PlayerTown town, Vector3 near)
     {
-        bool changed = false;
-        if ((cold.Orders & CharacterOrders.Jobs) == 0)
+        string? best = null;
+        float bestD2 = float.MaxValue;
+        foreach (var site in world.Buildings.All)
         {
-            cold.Orders |= CharacterOrders.Jobs;
-            changed = true;
+            if (site.Owner != town.Owner || site.Destroyed || TownOf(world, site) != town.Number) continue;
+            if (site.Complete && !site.NeedsWork) continue;
+            float d2 = Vector3.DistanceSquared(site.Position, near);
+            if (d2 < bestD2) { bestD2 = d2; best = site.Id; }
         }
+        return best;
+    }
 
+    /// <summary>
+    /// Whether <paramref name="town"/> currently has any incomplete or damaged player-owned building that slaves can help construct or repair.
+    /// </summary>
+    bool HasTownConstruction(World world, PlayerTown town) => FindTownConstructionSite(world, town, Vector3.Zero) is not null;
+
+    /// <summary>
+    /// Drives an enslaved non-player worker using a Priority-1 order (<see cref="World.GiveOrder"/>) so <c>OrderStep</c> suppresses their original
+    /// faction's Priority-4 bandit/patrol AI (which otherwise overrides Priority-5 perma-jobs and makes them run off or fight each other).
+    /// Prioritizes town construction (<see cref="TaskType.Build"/>) when available, else operates their assigned machine.
+    /// </summary>
+    static void DriveSlaveWorkOrder(World world, int slot, CharacterId c, CharacterCold cold, string? machineSite, string? buildSite)
+    {
         if (cold.Running is { Row: (TaskType)SlaveCageRow })
             TaskStart.End(world, slot, TaskEnd.Stopped);
 
-        bool hasWork = false;
-        for (int i = cold.Jobs.Count - 1; i >= 0; i--)
+        var front = cold.OrderQueue.Front;
+        if (buildSite is not null)
         {
-            var j = cold.Jobs[i];
-            if (j.Type == (TaskType)SlaveCageRow)
-            {
-                cold.Jobs.RemoveAt(i);
-                changed = true;
-            }
-            else if (j.Type == TaskType.OperateMachinery)
-            {
-                if (j.Site == siteId && !hasWork) hasWork = true;
-                else { cold.Jobs.RemoveAt(i); changed = true; }
-            }
+            if (front is { Row: TaskType.Build } && front.Site == buildSite) return;
+            var check = world.GiveOrder(c, TaskType.Build, site: buildSite);
+            if (check.Verdict == OrderVerdict.Run) return;
         }
 
-        if (!hasWork)
+        if (machineSite is not null)
         {
-            cold.Jobs.Add(new PermaJob(TaskType.OperateMachinery, siteId));
-            changed = true;
+            if (front is { Row: TaskType.OperateMachinery } && front.Site == machineSite) return;
+            world.GiveOrder(c, TaskType.OperateMachinery, site: machineSite);
         }
-
-        if (changed) DecisionSystem.Request(cold);
     }
 
     /// <summary>
@@ -655,54 +667,26 @@ public sealed partial class FiefdomSystem
             return;
         }
 
-        bool changed = false;
-        if ((cold.Orders & CharacterOrders.Jobs) == 0)
-        {
-            cold.Orders |= CharacterOrders.Jobs;
-            changed = true;
-        }
-        bool hasCageJob = false;
-        for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-        {
-            var j = cold.Jobs[i];
-            if (j.Type == TaskType.OperateMachinery)
-            {
-                if (cold.Running is { Row: TaskType.OperateMachinery }) TaskStart.End(world, slot, TaskEnd.Stopped);
-                cold.Jobs.RemoveAt(i);
-                changed = true;
-            }
-            else if (j.Type == (TaskType)SlaveCageRow)
-            {
-                if (j.Site == cage.Id && !hasCageJob) hasCageJob = true;
-                else { cold.Jobs.RemoveAt(i); changed = true; }
-            }
-        }
-        if (!hasCageJob)
-        {
-            cold.Jobs.Add(new PermaJob((TaskType)SlaveCageRow, cage.Id));
-            changed = true;
-        }
-        if (changed) DecisionSystem.Request(cold);
-
-        if (cold.Running is not { Row: (TaskType)SlaveCageRow } || cold.InCombat || cold.Medical is { Incapacitated: true } || !cold.CarriedBy.IsNone)
+        if (cold.InCombat || cold.Medical is { Incapacitated: true } || !cold.CarriedBy.IsNone)
             return;
 
         var pos = table.Next[slot].Position;
         float d = Vector2.Distance(new Vector2(pos.X, pos.Z), new Vector2(cage.Position.X, cage.Position.Z));
         if (d <= 25f)
         {
+            ClearSlaveJobs(world, slot, cold);
             TaskStart.Stand(table, slot);
             if (world.Fixtures.Imprison(world, c, cage, prisonTime: 100f))
             {
-                ClearSlaveJobs(world, slot, cold);
                 Log($"{town.Name}: slave {cold.Name} returned to cage {cage.Id}");
                 _dirty = true;
             }
             return;
         }
 
-        if (table.Next[slot].Task != (byte)CharacterTask.GoTo)
-            WalkForJob(world, slot, cold, (TaskType)SlaveCageRow, cage.Position);
+        // Priority-1 move order beats the slave's original faction AI on the walk back to their cage.
+        if (cold.OrderQueue.Front is not { IsMove: true } || table.Next[slot].Task != (byte)CharacterTask.GoTo)
+            world.GiveOrder(c, TaskType.MoveCusOrdered, point: cage.Position);
     }
 
     /// <summary>
@@ -726,10 +710,11 @@ public sealed partial class FiefdomSystem
     /// </summary>
     static void ClearSlaveJobs(World world, int slot, CharacterCold cold)
     {
-        if (cold.Running is { Row: (TaskType)SlaveCageRow or TaskType.OperateMachinery })
+        if (cold.OrderQueue.Count > 0) cold.OrderQueue.Clear();
+        if (cold.Running is { Row: (TaskType)SlaveCageRow or TaskType.OperateMachinery or TaskType.JobBuilder or TaskType.Build })
             TaskStart.End(world, slot, TaskEnd.Stopped);
         for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-            if (cold.Jobs[i].Type is (TaskType)SlaveCageRow or TaskType.OperateMachinery)
+            if (cold.Jobs[i].Type is (TaskType)SlaveCageRow or TaskType.OperateMachinery or TaskType.JobBuilder)
                 cold.Jobs.RemoveAt(i);
     }
 
@@ -815,7 +800,7 @@ public sealed partial class FiefdomSystem
     (CharacterId Slave, string CageId)? FindSlaveToRelease(World world, PlayerTown town, TownState state)
     {
         if (!SlaveryAllowed(state) || !OnShift(Shift.Day, world.GameHours)) return null;
-        if (KeepOrPickSlaveMachine(world, town.Number, 0, "") is null) return null;
+        if (KeepOrPickSlaveMachine(world, town.Number, 0, "") is null && !HasTownConstruction(world, town)) return null;
 
         var table = world.Characters;
         foreach (var (id, rec) in _slaves)
@@ -1033,6 +1018,14 @@ public sealed partial class FiefdomSystem
                     if (world.Fixtures.Release(world, round.Target, town.Owner, jailer: true))
                     {
                         if (cold.SquadId >= 0) targetCold.SlaveMaster = cold.SquadId;
+                        if (!targetCold.LastingId.IsNone && _slaves.TryGetValue(targetCold.LastingId.Value, out var srec)
+                            && table.TryResolveNext(round.Target, out int relSlot))
+                        {
+                            string? bSite = FindTownConstructionSite(world, town, table.Next[relSlot].Position);
+                            string? mSite = KeepOrPickSlaveMachine(world, town.Number, targetCold.LastingId.Value, srec.WorkSite);
+                            srec.WorkSite = mSite ?? "";
+                            DriveSlaveWorkOrder(world, relSlot, round.Target, targetCold, mSite, bSite);
+                        }
                         state.Tell(world.GameHours, $"{cold.Name} let {targetCold.Name} out to work");
                         Log($"{town.Name}: jailor {cold.Name} released slave {targetCold.Name} for daytime work");
                         _dirty = true;
