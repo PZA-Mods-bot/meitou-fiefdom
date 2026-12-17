@@ -164,6 +164,7 @@ sealed class FiefdomUi : IUiExtension
         registration.AddText(FiefdomSystem.FormatShownText);
         FiefdomSystem.BindTextRefresh(registration.RefreshText);
         EngineHooks.RegisterMapMarkerFilter(registration);
+        EngineHooks.RegisterNameTagOverrides(registration);
         registration.AddMapMarkers(PatrolMapMarkers);
 
         var buttonStyle = new UiStyle { Skin = "Kenshi_Button1Skin", Text = Ink, TextAlign = "Center", FontName = "Kenshi_PaintedTextFont_Medium" };

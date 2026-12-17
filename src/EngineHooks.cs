@@ -113,6 +113,73 @@ public static class EngineHooks
         return colour;
     }
 
+    /// <summary>
+    /// Registers the overhead name-tag override when the running MeitouClient supplies <c>UiRegistration.AddNameTagOverrides</c> (PR #2761),
+    /// forcing overhead names and a "Slave" subtitle on for managed town slaves belonging to the viewer's own faction. Compiled once at load time
+    /// with zero per-frame allocations.
+    /// </summary>
+    public static void RegisterNameTagOverrides(UiRegistration registration)
+    {
+        try
+        {
+            var addMethod = typeof(UiRegistration).GetMethod("AddNameTagOverrides", BindingFlags.Public | BindingFlags.Instance);
+            if (addMethod is null)
+            {
+                FiefdomSystem.Context?.Log("town slave overhead name hook inactive (waiting for MeitouClient with AddNameTagOverrides)");
+                return;
+            }
+
+            var funcType = addMethod.GetParameters()[0].ParameterType;
+            var genArgs = funcType.GetGenericArguments();
+            if (genArgs.Length != 2) return;
+            var ctxType = genArgs[0];
+            var retType = genArgs[1];
+            var overType = Nullable.GetUnderlyingType(retType);
+            if (overType is null) return;
+
+            var charProp = ctxType.GetProperty("Character", BindingFlags.Public | BindingFlags.Instance);
+            var showNamesProp = ctxType.GetProperty("ShowNames", BindingFlags.Public | BindingFlags.Instance);
+            var idProp = charProp?.PropertyType.GetProperty("Id", BindingFlags.Public | BindingFlags.Instance);
+            if (charProp is null || showNamesProp is null || idProp is null) return;
+
+            object overValue = Activator.CreateInstance(overType)!;
+            overType.GetProperty("Visible", BindingFlags.Public | BindingFlags.Instance)?.SetValue(overValue, (bool?)true);
+            overType.GetProperty("Subtitle", BindingFlags.Public | BindingFlags.Instance)?.SetValue(overValue, "Slave");
+            overType.GetProperty("SubtitleColour", BindingFlags.Public | BindingFlags.Instance)?.SetValue(overValue, (Vector4?)new Vector4(0.86f, 0.72f, 0.42f, 1f));
+            object nullableOver = Activator.CreateInstance(retType, overValue)!;
+
+            var ctxParam = Expression.Parameter(ctxType, "ctx");
+            var charIdExpr = Expression.Property(Expression.Property(ctxParam, charProp), idProp);
+            var showNamesExpr = Expression.Property(ctxParam, showNamesProp);
+            var helper = typeof(EngineHooks).GetMethod(nameof(ShouldShowSlaveNameTag), BindingFlags.Public | BindingFlags.Static)!;
+            var body = Expression.Condition(
+                Expression.Call(helper, charIdExpr, showNamesExpr),
+                Expression.Constant(nullableOver, retType),
+                Expression.Default(retType));
+
+            var compiled = Expression.Lambda(funcType, body, ctxParam).Compile();
+            addMethod.Invoke(registration, [compiled]);
+            FiefdomSystem.Context?.Log("town slave overhead name hook active (AddNameTagOverrides)");
+        }
+        catch (Exception e)
+        {
+            FiefdomSystem.Context?.Log($"could not bind town slave overhead name hook: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Host-thread name-tag check: true when <paramref name="character"/> is a managed town slave owned by the local viewer's faction and
+    /// overhead names are turned on. Reads only the published <see cref="FiefdomView"/>; zero allocations.
+    /// </summary>
+    public static bool ShouldShowSlaveNameTag(CharacterId character, bool showNames)
+    {
+        if (!showNames) return false;
+        var view = FiefdomSystem.View;
+        if (view.Slaves.Count == 0 || !view.Slaves.TryGetValue(character, out int town)) return false;
+        if (view.TownOwners.TryGetValue(town, out int owner) && !FiefdomSystem.LocalViewer.OwnsFaction(owner)) return false;
+        return true;
+    }
+
     static Type? GetOrBuildSlaveAccessType()
     {
         lock (s_emitLock)
