@@ -227,7 +227,7 @@ public sealed class FiefdomMod : IMod
             }
             return "No Fiefdom town.";
         }, hasField: true);
-        AddRow(context, "Fiefdom: custom job test: new, duty <kind>, unduty <index>, hire <name>, fire <name>, delete (testing)", CustomJobNow, hasField: true);
+        AddRow(context, "Fiefdom: custom job test: new, duty <kind>, unduty <index>, move <index> <delta>, hire <name>, fire <name>, delete (testing)", CustomJobNow, hasField: true);
         AddRow(context, "Fiefdom: set town policy: race|faction <id> cage|enslave|execute, attack race|faction <id> on|off, nosteward keep|free|enslave|execute, runaways back|letgo|execute, freeafter 0|15|30, loot off|gear|all, ageslaves <days> (testing)", PolicyNow, hasField: true);
         AddRow(context, "Fiefdom: trigger test crime on first resident (testing)", context =>
         {
@@ -688,6 +688,8 @@ public sealed class FiefdomMod : IMod
         {
             "duty" when Enum.TryParse<CustomDutyKind>(arg, true, out var kind) => new AddCustomJobDuty(job.Id, kind) { Tick = context.Tick },
             "unduty" when int.TryParse(arg, out int at) => new RemoveCustomJobDuty(job.Id, at) { Tick = context.Tick },
+            "move" when arg.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var mi, var md] && int.TryParse(mi, out int from) && int.TryParse(md, out int by)
+                => new MoveCustomJobDuty(job.Id, from, by) { Tick = context.Tick },
             "hire" or "fire" when town.People.FirstOrDefault(p => p.Name.Contains(arg, StringComparison.OrdinalIgnoreCase)) is { } who
                 => w[0] == "hire" ? new AddCustomJobWorker(town.Number, job.Id, who.Id) { Tick = context.Tick }
                     : new RemoveCustomJobWorker(town.Number, job.Id, who.Id) { Tick = context.Tick },
