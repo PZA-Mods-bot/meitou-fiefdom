@@ -158,6 +158,7 @@ public sealed class FiefdomMod : IMod
             return "No Fiefdom town.";
         });
         AddRow(context, "Fiefdom: log the road patrols (testing)", LogPatrolsNow);
+        AddRow(context, "Fiefdom: log the work lines and custom jobs", LogWorkLinesNow);
         AddRow(context, "Fiefdom: set road patrol hours: day, night, both or two (testing)", context =>
         {
             var hours = context.Field.Trim() switch { "night" => Hours.Night, "both" => Hours.DayAndNight, "two" => Hours.TwoShifts, _ => Hours.Day };
@@ -763,6 +764,26 @@ public sealed class FiefdomMod : IMod
             return text;
         }
         return "No Fiefdom town.";
+    }
+
+    /// <summary>
+    /// The F10 row that writes every town's Work tab to the log: each line with its kind, places (and the player's limit), hours and holders, and
+    /// each custom job's duties in priority order; for reading a player's save without its window.
+    /// </summary>
+    static string LogWorkLinesNow(DebugCommandContext context)
+    {
+        int lines = 0;
+        foreach (var town in FiefdomSystem.View.Details.Values.OrderBy(t => t.Number))
+            foreach (var line in town.Lines)
+            {
+                lines++;
+                string places = line.AllPlaces >= 0 && line.Limited ? $"{line.Places} of {line.AllPlaces}" : line.Places.ToString();
+                string holders = string.Join(", ", line.Holders.Select(h => $"{h.Name} ({h.Shift})"));
+                FiefdomSystem.Log($"work: {town.Name}: {line.Name} [{line.Kind}, {line.Where}] places {places}, {line.Hours}: {(holders.Length > 0 ? holders : "nobody")}");
+                if (line.CustomJob is { } cj)
+                    FiefdomSystem.Log($"work: {town.Name}:   custom job {cj.Name} ({cj.Id}) duties: {string.Join(" > ", cj.Duties.Select(d => d.Label))}");
+            }
+        return $"Wrote {lines} work line(s) to the game's log (lines starting \"fiefdom: work:\").";
     }
 
     static string SendCaravansNow(DebugCommandContext context)
