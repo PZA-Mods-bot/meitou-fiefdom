@@ -1,6 +1,34 @@
 namespace Fiefdom;
 
 /// <summary>
+/// Which sexes of a two-sex race a town rule applies to (bitmask: Male = 1, Female = 2, Both = 3). Single-sex races and animals ignore sex
+/// splits and treat any non-zero mask as whole-race. Saved as a byte: never renumber.
+/// </summary>
+[Flags]
+public enum SexMask : byte
+{
+    None = 0,
+    Male = 1,
+    Female = 2,
+    Both = Male | Female,
+}
+
+/// <summary>
+/// Who may work a work line, guard line, town role, or custom job. Saved as a byte: never renumber.
+/// </summary>
+public enum WorkSexRule : byte
+{
+    /// <summary>Anyone (men, women, and single-sex races; default).</summary>
+    Anyone = 0,
+
+    /// <summary>Men only (two-sex races with Female == false).</summary>
+    MenOnly = 1,
+
+    /// <summary>Women only (two-sex races with Female == true).</summary>
+    WomenOnly = 2,
+}
+
+/// <summary>
 /// What happens to someone of a race or faction the town attacks on sight once they are knocked down. Saved as a byte: never renumber.
 /// </summary>
 public enum DownedFate : byte
@@ -67,6 +95,15 @@ public enum PolicyKind : byte
 
     /// <summary>The town's <see cref="LootRule"/>.</summary>
     Loot = 6,
+
+    /// <summary>Which sexes of a race are kept out as settlers (key: RACE string id; value: <see cref="SexMask"/>).</summary>
+    SettlerRaceSex = 7,
+
+    /// <summary>Which sexes of a race the town's guards attack on sight (key: RACE string id; value: <see cref="SexMask"/>).</summary>
+    AttackRaceSex = 8,
+
+    /// <summary>Who may work a work line, guard line, town role, or custom job (key: work line key; value: <see cref="WorkSexRule"/>).</summary>
+    LineSexRule = 9,
 }
 
 /// <summary>

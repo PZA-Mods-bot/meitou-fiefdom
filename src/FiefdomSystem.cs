@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// The save data's format number. Each format adds to the one before and older ones still load; FEATURES.md "How it is built" lists what
     /// each adds.
     /// </summary>
-    const int SaveVersion = 37;
+    const int SaveVersion = 38;
 
     /// <summary>
     /// How often, in ticks, the view is rebuilt when nothing the system knows of has changed.
@@ -775,6 +775,12 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             w.Write(line);
             w.Write(places);
         }
+        w.Write(_lineSexRules.Count);
+        foreach (var (line, rule) in _lineSexRules)
+        {
+            w.Write(line);
+            w.Write((byte)rule);
+        }
     }
 
     /// <summary>
@@ -795,6 +801,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _carrying.Clear();
         _lineHours.Clear();
         _linePlaces.Clear();
+        _lineSexRules.Clear();
         _pay.Clear();
         _runners.Clear();
         _rounds.Clear();
@@ -1003,6 +1010,13 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         if (version >= 36) ReadPolicies(r);
         if (version >= 37)
             for (int n = r.ReadInt32(); n > 0; n--) _linePlaces[r.ReadString()] = r.ReadInt32();
+        if (version >= 38)
+            for (int n = r.ReadInt32(); n > 0; n--)
+            {
+                string line = r.ReadString();
+                var rule = (WorkSexRule)r.ReadByte();
+                if (rule is WorkSexRule.MenOnly or WorkSexRule.WomenOnly) _lineSexRules[line] = rule;
+            }
         _dirty = true;
     }
 
@@ -1031,6 +1045,11 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         {
             hasher.Add(Rng.StableHash(line));
             hasher.Add(places + 1200);
+        }
+        foreach (var (line, rule) in _lineSexRules)
+        {
+            hasher.Add(Rng.StableHash(line));
+            hasher.Add((int)rule + 1250);
         }
         HashGuards(ref hasher);
         HashCrimes(ref hasher);

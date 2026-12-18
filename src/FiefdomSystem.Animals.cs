@@ -509,8 +509,9 @@ public sealed partial class FiefdomSystem
         var state = TownOf(key);
         if (_handlers.Count(h => h.Value == key) >= HandlerPlaces(state)) return;
 
-        ulong id = character.IsNone ? IdleResidents(world, key).FirstOrDefault() : ResidentLasting(world, character);
-        if (id == 0 || _residents[id].Town != key || IsGuard(id)) return;
+        string hLine = HandlerLine + key;
+        ulong id = character.IsNone ? FirstEligibleIdle(world, key, hLine) : ResidentLasting(world, character);
+        if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, hLine, id)) return;
 
         ClearOtherRoles(world, id);
         _handlers[id] = key;

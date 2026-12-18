@@ -20,8 +20,12 @@ public sealed partial class FiefdomSystem
     {
         var list = new List<FiefdomTownInfo>();
         foreach (var (town, state) in LiveTowns(world).OrderBy(t => t.State.Key, StringComparer.Ordinal))
+        {
+            var markedRaces = new SortedSet<string>(state.AttackOnSight, StringComparer.Ordinal);
+            markedRaces.UnionWith(state.AttackRaceSexes.Keys);
             list.Add(new FiefdomTownInfo(state.Key, town.Number, town.Name, Centre(town), town.Radius, state.Steward, state.Captain, state.Law,
-                state.EnslavePrisoners, state.Open, [.. state.AttackOnSight], [.. state.AttackFactions]));
+                state.EnslavePrisoners, state.Open, [.. markedRaces], [.. state.AttackFactions]));
+        }
         return list;
     }
 

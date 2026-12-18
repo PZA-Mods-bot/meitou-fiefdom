@@ -165,8 +165,8 @@ public sealed partial class FiefdomSystem
 
             case AddWorker add when add.Line.StartsWith(JailorLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
-                ulong id = add.Character.IsNone ? IdleResidents(world, key).FirstOrDefault() : ResidentLasting(world, add.Character);
-                if (id == 0 || _residents[id].Town != key || IsGuard(id)) return true;
+                ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
+                if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)) return true;
                 int cap = JailorPlaces(world, town.Number);
                 if (cap <= 0 || _jailors.Count(j => j.Value == key) >= cap) return true;
                 ClearOtherRoles(world, id);

@@ -113,9 +113,10 @@ public sealed record TownCounts(int Buildings, int Homes, int Storehouses, int B
 public sealed record TownArea(int Town, string Name, Vector2 Centre, float Radius);
 
 /// <summary>
-/// A race the town's region could send, its group (the game's race group, else its own name) and whether the player keeps it out.
+/// A race the town's region could send, its group (the game's race group, else its own name), whether it is wholly blocked, its settler blocked
+/// sex mask, and whether it has two sexes in play.
 /// </summary>
-public sealed record RaceChoice(string Id, string Name, string Group, bool Blocked);
+public sealed record RaceChoice(string Id, string Name, string Group, bool Blocked, SexMask BlockedMask = SexMask.None, bool TwoSexes = false);
 
 /// <summary>
 /// One home: its name, its residents and its beds.
@@ -231,9 +232,10 @@ public sealed record SlaveLine(CharacterId Id, string Name, string Status);
 
 /// <summary>
 /// A race (people or animals) or a faction for the Policies tab: its string id and name, whether the guards attack it on sight, when it was last
-/// seen near town, and whether it is a faction.
+/// seen near town, whether it is a faction, its downed fate, its per-sex attack mask, and whether it has two sexes in play.
 /// </summary>
-public sealed record PolicyLine(string Id, string Name, bool Attack, string Seen, bool Faction = false, DownedFate Fate = DownedFate.Cage);
+public sealed record PolicyLine(string Id, string Name, bool Attack, string Seen, bool Faction = false, DownedFate Fate = DownedFate.Cage,
+    SexMask AttackMask = SexMask.None, bool TwoSexes = false);
 
 /// <summary>
 /// One line of work: the same furniture in the same building (or outside). Its key, the furniture's name with how many there are, where it
@@ -287,6 +289,11 @@ public sealed record WorkLine(string Key, string Name, string Where, PostKind Ki
     /// Key identifying this job kind for display-only titles (shared across all settlements).
     /// </summary>
     public string TitleKey { get; init; } = "";
+
+    /// <summary>
+    /// Worker sex eligibility rule for this line (<see cref="WorkSexRule.Anyone"/> by default).
+    /// </summary>
+    public WorkSexRule SexRule { get; init; }
 
     /// <summary>
     /// For a line whose places the player can lower: its furniture's places a shift (<see cref="Places"/> is then what the player left it);
@@ -387,7 +394,7 @@ public sealed record PostLine(string Site, string Name, PostKind Kind, int Place
 /// <summary>
 /// A resident with their post (or none) and whether they came from the player's own squad.
 /// </summary>
-public sealed record PersonLine(CharacterId Id, string Name, string Post = "", bool FromPlayer = false);
+public sealed record PersonLine(CharacterId Id, string Name, string Post = "", bool FromPlayer = false, string Tag = "", bool TwoSexes = false, bool Female = false);
 
 public sealed partial class FiefdomSystem
 {
@@ -579,8 +586,12 @@ public sealed partial class FiefdomSystem
         raceIds.UnionWith(PlayerRaces(world, includeAnimals: false));
         // A race kept out that the data no longer has (its mod removed) stays in the save but is not shown.
         raceIds.UnionWith(state.BlockedRaces.Where(id => SettlerData.Races.ContainsKey(id) && !SettlerData.AnimalRaces.Contains(id)));
-        var races = raceIds.Select(id => new RaceChoice(id, SettlerData.RaceName(id), SettlerData.GroupOf(id), state.BlockedRaces.Contains(id)))
-            .OrderBy(r => r.Group, StringComparer.Ordinal).ThenBy(r => r.Name, StringComparer.Ordinal).ToList();
+        raceIds.UnionWith(state.BlockedRaceSexes.Keys.Where(id => SettlerData.Races.ContainsKey(id) && !SettlerData.AnimalRaces.Contains(id)));
+        var races = raceIds.Select(id =>
+        {
+            var mask = state.BlockedMaskOf(id);
+            return new RaceChoice(id, SettlerData.RaceName(id), SettlerData.GroupOf(id), mask == SexMask.Both, mask, SettlerData.HasTwoSexes(id));
+        }).OrderBy(r => r.Group, StringComparer.Ordinal).ThenBy(r => r.Name, StringComparer.Ordinal).ToList();
 
         string steward = "none", note = "Right-click one of the town's people and choose Make town steward.";
         var stewardId = CharacterId.None;
@@ -1174,17 +1185,18 @@ public sealed partial class FiefdomSystem
             int patrolIdx = 0;
             foreach (var (id, tKey) in _patrolGuards)
             {
-                if (tKey != state.Key || !_residents.TryGetValue(id, out var r)) continue;
+                if (tKey != state.Key) continue;
+                int myIdx = patrolIdx++;
+                if (!_residents.TryGetValue(id, out var r)) continue;
                 var m = world.LastingIds.Find(new LastingId(id));
                 if (m.IsNone || !world.Characters.TryResolveNext(m, out int slot) || !world.Characters.Next[slot].Alive) continue;
                 var shift = patrolHours switch
                 {
                     Hours.Day => Shift.Day,
                     Hours.Night => Shift.Night,
-                    Hours.TwoShifts => patrolIdx % 2 == 0 ? Shift.Day : Shift.Night,
+                    Hours.TwoShifts => myIdx % 2 == 0 ? Shift.Day : Shift.Night,
                     _ => Shift.Always,
                 };
-                patrolIdx++;
                 patrolHolders.Add(new HolderLine(m, r.Name, shift, false, _pay.GetValueOrDefault(id)?.Unpaid > 0));
             }
             lines.Add(new WorkLine(patrolKey, "Patrol guards", "patrolling the town", PostKind.Guard,
@@ -1204,17 +1216,18 @@ public sealed partial class FiefdomSystem
             int gateIdx = 0;
             foreach (var (id, info) in _gateGuards)
             {
-                if (info.Town != state.Key || info.Gate != gate.Id || !_residents.TryGetValue(id, out var r)) continue;
+                if (info.Town != state.Key || info.Gate != gate.Id) continue;
+                int myIdx = gateIdx++;
+                if (!_residents.TryGetValue(id, out var r)) continue;
                 var m = world.LastingIds.Find(new LastingId(id));
                 if (m.IsNone || !world.Characters.TryResolveNext(m, out int slot) || !world.Characters.Next[slot].Alive) continue;
                 var shift = gateHours switch
                 {
                     Hours.Day => Shift.Day,
                     Hours.Night => Shift.Night,
-                    Hours.TwoShifts => gateIdx % 2 == 0 ? Shift.Day : Shift.Night,
+                    Hours.TwoShifts => myIdx % 2 == 0 ? Shift.Day : Shift.Night,
                     _ => Shift.Always,
                 };
-                gateIdx++;
                 gateHolders.Add(new HolderLine(m, r.Name, shift, false, _pay.GetValueOrDefault(id)?.Unpaid > 0));
             }
             lines.Add(new WorkLine(gateKey, "Gate guards", EngineHooks.SiteDisplayName(gate), PostKind.GateGuard,
@@ -1252,6 +1265,15 @@ public sealed partial class FiefdomSystem
                 CustomJob = MakeCustomJobView(world, def),
             });
         }
+        if (_lineSexRules.Count > 0)
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (lines[i].Kind is PostKind.AnimalRole or PostKind.AnimalOffer) continue;
+                var sr = LineSexRuleOf(state.Key, lines[i].Key);
+                if (sr != WorkSexRule.Anyone) lines[i] = lines[i] with { SexRule = sr };
+            }
+        }
         return lines;
     }
 
@@ -1280,6 +1302,7 @@ public sealed partial class FiefdomSystem
     {
         var races = new SortedSet<string>(state.Seen.Keys, StringComparer.Ordinal);
         races.UnionWith(state.AttackOnSight);
+        races.UnionWith(state.AttackRaceSexes.Keys);
         var own = PlayerRaces(world);
         races.UnionWith(own);
         return [.. races.Select(id =>
@@ -1287,7 +1310,9 @@ public sealed partial class FiefdomSystem
             string seen = state.Seen.TryGetValue(id, out double at)
                 ? world.GameHours - at < 1 ? "here now" : world.GameHours - at < 24 ? "seen today" : $"seen {Math.Floor((world.GameHours - at) / 24)} days ago"
                 : own.Contains(id) ? "in your faction" : "not seen lately";
-            return new PolicyLine(id, SettlerData.RaceName(id), state.AttackOnSight.Contains(id), seen, Fate: state.RaceFates.GetValueOrDefault(id));
+            var mask = state.AttackMaskOf(id);
+            return new PolicyLine(id, SettlerData.RaceName(id), mask != SexMask.None, seen, Fate: state.RaceFates.GetValueOrDefault(id),
+                AttackMask: mask, TwoSexes: SettlerData.HasTwoSexes(id));
         }).OrderBy(p => p.Name, StringComparer.Ordinal), .. FactionPolicyLines(world, state)];
     }
 
@@ -1307,6 +1332,19 @@ public sealed partial class FiefdomSystem
             string name = FactionName(id) is { } known ? known : $"{id} (not in this game)";
             return new PolicyLine(id, name, state.AttackFactions.Contains(id), seen, Faction: true, Fate: state.FactionFates.GetValueOrDefault(id));
         }).OrderBy(p => p.Name, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Race and sex summary for a resident (for example "Greenlander, man", "Shek, woman", or "Skeleton" for single-sex races).
+    /// </summary>
+    static (string Tag, bool TwoSexes, bool Female) ResidentTagOf(World world, CharacterId c)
+    {
+        if (c.IsNone || !world.Characters.TryResolveNext(c, out int slot) || world.Characters.Cold(slot) is not { Race.StringId: { } raceId } cold)
+            return ("", false, false);
+        string raceName = SettlerData.RaceName(raceId);
+        if (!SettlerData.HasTwoSexes(raceId)) return (raceName, false, false);
+        bool female = CharacterIsFemale(cold);
+        return ($"{raceName}, {(female ? "woman" : "man")}", true, female);
     }
 
     /// <summary>
@@ -1336,7 +1374,8 @@ public sealed partial class FiefdomSystem
                 TownRole.CustomJob => CustomJobOf(id)?.Name ?? "custom job",
                 TownRole.None => "",
             };
-            people.Add(new PersonLine(c, r.Name, post, r.FromPlayer));
+            var (tag, two, female) = ResidentTagOf(world, c);
+            people.Add(new PersonLine(c, r.Name, post, r.FromPlayer, tag, two, female));
         }
         return people;
     }
@@ -1367,7 +1406,11 @@ public sealed partial class FiefdomSystem
         {
             if (r.Town != state.Key || HasRole(id)) continue;
             var c = world.LastingIds.Find(new LastingId(id));
-            if (!c.IsNone) unposted.Add(new PersonLine(c, r.Name));
+            if (!c.IsNone)
+            {
+                var (tag, two, female) = ResidentTagOf(world, c);
+                unposted.Add(new PersonLine(c, r.Name, "", false, tag, two, female));
+            }
         }
         return lines;
     }
@@ -1393,14 +1436,34 @@ public sealed partial class FiefdomSystem
         bool partial = allowed.Count > 0 && blocked.Count > 0;
         var judged = partial ? allowed : members;
         var a = Assess(world, town, state, p, squad, judged);
-        var races = new SortedSet<string>(StringComparer.Ordinal);
+        var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
         foreach (var id in judged)
-            if (world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot)?.Race is { } race)
-                races.Add(SettlerData.RaceName(race.StringId));
+        {
+            if (world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { Race: { } race } cold)
+            {
+                string key = SettlerData.HasTwoSexes(race.StringId)
+                    ? $"{SettlerData.RaceName(race.StringId)}|{(CharacterIsFemale(cold) ? "f" : "m")}"
+                    : $"{SettlerData.RaceName(race.StringId)}|";
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+        }
+        var makeup = counts.Select(p =>
+        {
+            int bar = p.Key.IndexOf('|');
+            string rname = p.Key[..bar], sx = p.Key[(bar + 1)..];
+            string label = sx switch
+            {
+                "m" => p.Value == 1 ? $"{rname} man" : $"{rname} men",
+                "f" => p.Value == 1 ? $"{rname} woman" : $"{rname} women",
+                _ => rname,
+            };
+            return judged.Count > 1 ? $"{p.Value} {label}" : label;
+        });
+        string whoDesc = string.Join(", ", makeup);
         // Their money is their own: on moving in it goes to their home's purse, never from the player.
         string text = partial
-            ? $"{allowed.Count} of {members.Count} people ({string.Join(", ", races)}) match your race rules and ask to live here ({blocked.Count} of kept-out races will move on)"
-            : $"{members.Count} {(members.Count == 1 ? "person" : "people")} ({string.Join(", ", races)}) {(members.Count == 1 ? "asks" : "ask")} to live here";
+            ? $"{allowed.Count} of {members.Count} people ({whoDesc}) match your settler rules and ask to live here ({blocked.Count} kept out by your rules will move on)"
+            : $"{members.Count} {(members.Count == 1 ? "person" : "people")} ({whoDesc}) {(members.Count == 1 ? "asks" : "ask")} to live here";
         if (a.RuleBroken is { } broken) text += $" ({broken})";
         text += squad.Money > 0 ? $". They bring {FiefdomView.FormatNum(squad.Money)} cats of their own into their home's purse" : ". They bring no money";
         text += a.Armed ? " and carry weapons." : " and come unarmed.";

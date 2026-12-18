@@ -12,7 +12,7 @@ public sealed class FiefdomViewCodec
 {
     public const string ExtraName = "view";
     public const string ExtraKey = FiefdomSystem.ModId + ":" + ExtraName;
-    const byte WireVersion = 1;
+    const byte WireVersion = 2;
 
     readonly object _encodeLock = new();
     FiefdomView? _lastEncodedView;
@@ -302,7 +302,7 @@ public sealed class FiefdomViewCodec
         w.Write(t.Number); w.Write(t.Name); w.Write(t.Region); w.Write(t.Open); w.Write(t.Cap);
         w.Write((byte)t.Pace); w.Write(t.AllowHarmed); w.Write(t.Harms);
         w.Write(t.Races.Count);
-        foreach (var rc in t.Races) { w.Write(rc.Id); w.Write(rc.Name); w.Write(rc.Group); w.Write(rc.Blocked); }
+        foreach (var rc in t.Races) { w.Write(rc.Id); w.Write(rc.Name); w.Write(rc.Group); w.Write(rc.Blocked); w.Write((byte)rc.BlockedMask); w.Write(rc.TwoSexes); }
         w.Write(t.Steward); w.Write(t.StewardNote); w.Write(t.Pull);
         WriteStrings(w, t.PullReasons);
         w.Write(t.NextGroup); w.Write(t.Residents); w.Write(t.Beds); w.Write(t.FreeBeds);
@@ -324,7 +324,7 @@ public sealed class FiefdomViewCodec
         WritePeople(w, t.People);
         w.Write(t.LastPaid); w.Write(t.LastUnpaid);
         w.Write(t.Policies.Count);
-        foreach (var pol in t.Policies) { w.Write(pol.Id); w.Write(pol.Name); w.Write(pol.Attack); w.Write(pol.Seen); w.Write(pol.Faction); w.Write((byte)pol.Fate); }
+        foreach (var pol in t.Policies) { w.Write(pol.Id); w.Write(pol.Name); w.Write(pol.Attack); w.Write(pol.Seen); w.Write(pol.Faction); w.Write((byte)pol.Fate); w.Write((byte)pol.AttackMask); w.Write(pol.TwoSexes); }
         w.Write(t.Captain); WriteCharId(w, t.CaptainId); w.Write(t.Uniform);
         var b = t.Budget;
         w.Write(b.WorkerWagesPerDay); w.Write(b.GuardWagesPerDay); w.Write(b.RoleWagesPerDay);
@@ -363,7 +363,7 @@ public sealed class FiefdomViewCodec
         bool open = r.ReadBoolean(); int cap = r.ReadInt32(); var pace = (ArrivalPace)r.ReadByte();
         bool allowHarmed = r.ReadBoolean(); string harms = r.ReadString();
         int n = r.ReadInt32(); var races = new List<RaceChoice>(n);
-        for (int i = 0; i < n; i++) races.Add(new RaceChoice(r.ReadString(), r.ReadString(), r.ReadString(), r.ReadBoolean()));
+        for (int i = 0; i < n; i++) races.Add(new RaceChoice(r.ReadString(), r.ReadString(), r.ReadString(), r.ReadBoolean(), (SexMask)r.ReadByte(), r.ReadBoolean()));
         string steward = r.ReadString(); string stewardNote = r.ReadString(); int pull = r.ReadInt32();
         var pullReasons = ReadStrings(r);
         string nextGroup = r.ReadString(); int residents = r.ReadInt32(); int beds = r.ReadInt32(); int freeBeds = r.ReadInt32();
@@ -382,7 +382,7 @@ public sealed class FiefdomViewCodec
         var people = ReadPeople(r);
         long lastPaid = r.ReadInt64(); int lastUnpaid = r.ReadInt32();
         n = r.ReadInt32(); var policies = new List<PolicyLine>(n);
-        for (int i = 0; i < n; i++) policies.Add(new PolicyLine(r.ReadString(), r.ReadString(), r.ReadBoolean(), r.ReadString(), r.ReadBoolean(), (DownedFate)r.ReadByte()));
+        for (int i = 0; i < n; i++) policies.Add(new PolicyLine(r.ReadString(), r.ReadString(), r.ReadBoolean(), r.ReadString(), r.ReadBoolean(), (DownedFate)r.ReadByte(), (SexMask)r.ReadByte(), r.ReadBoolean()));
         string captain = r.ReadString(); var captainId = ReadCharId(r); string uniform = r.ReadString();
         var budget = new TownBudget(r.ReadInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadInt64());
         bool enslave = r.ReadBoolean(); string traderDest = r.ReadString(); var traderGoods = (Goods)r.ReadInt32();
@@ -443,7 +443,7 @@ public sealed class FiefdomViewCodec
         w.Write(l.PatrolsDefend);
         w.Write(l.CustomJob is not null);
         if (l.CustomJob is { } cj) WriteCustomJobView(w, cj);
-        w.Write(l.AllPlaces); w.Write(l.Limited);
+        w.Write(l.AllPlaces); w.Write(l.Limited); w.Write((byte)l.SexRule);
     }
 
     static WorkLine ReadWorkLine(BinaryReader r)
@@ -461,10 +461,10 @@ public sealed class FiefdomViewCodec
         for (int i = 0; i < n; i++) patrols.Add(new PatrolLine(r.ReadInt32(), r.ReadString(), r.ReadInt32(), r.ReadString(), r.ReadString(), r.ReadString()) { Away = r.ReadBoolean(), RoadPos = new System.Numerics.Vector2(r.ReadSingle(), r.ReadSingle()), RoadRegion = r.ReadString() });
         bool defend = r.ReadBoolean();
         CustomJobView? customJob = r.ReadBoolean() ? ReadCustomJobView(r) : null;
-        int allPlaces = r.ReadInt32(); bool limited = r.ReadBoolean();
+        int allPlaces = r.ReadInt32(); bool limited = r.ReadBoolean(); var sexRule = (WorkSexRule)r.ReadByte();
         return new WorkLine(key, name, where, kind, places, hours, holders, sites, sells)
         {
-            AllPlaces = allPlaces, Limited = limited,
+            AllPlaces = allPlaces, Limited = limited, SexRule = sexRule,
             Gate = gate, BuySurplus = buy, UniformKey = uniformKey, Uniform = uniform, Purse = purse, StockCount = stockCount,
             CustomWage = customWage, TitleKey = titleKey, Caravans = caravans, Patrols = patrols, PatrolsDefend = defend, CustomJob = customJob,
         };
@@ -492,13 +492,13 @@ public sealed class FiefdomViewCodec
     static void WritePeople(BinaryWriter w, IReadOnlyList<PersonLine> people)
     {
         w.Write(people.Count);
-        foreach (var p in people) { WriteCharId(w, p.Id); w.Write(p.Name); w.Write(p.Post); w.Write(p.FromPlayer); }
+        foreach (var p in people) { WriteCharId(w, p.Id); w.Write(p.Name); w.Write(p.Post); w.Write(p.FromPlayer); w.Write(p.Tag); w.Write(p.TwoSexes); w.Write(p.Female); }
     }
 
     static List<PersonLine> ReadPeople(BinaryReader r)
     {
         int n = r.ReadInt32(); var list = new List<PersonLine>(n);
-        for (int i = 0; i < n; i++) list.Add(new PersonLine(ReadCharId(r), r.ReadString(), r.ReadString(), r.ReadBoolean()));
+        for (int i = 0; i < n; i++) list.Add(new PersonLine(ReadCharId(r), r.ReadString(), r.ReadString(), r.ReadBoolean(), r.ReadString(), r.ReadBoolean(), r.ReadBoolean()));
         return list;
     }
 

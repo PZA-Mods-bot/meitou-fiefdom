@@ -590,9 +590,27 @@ sealed class FiefdomUi : IUiExtension
                 break;
             case "group" when town is not null:
                 var members = town.Races.Where(r => r.Group == value).ToList();
-                bool block = members.Any(r => !r.Blocked);
-                foreach (var r in members)
-                    if (r.Blocked != block) Send(new SetRaceBlocked(town.Number, r.Id, block) { Tick = 0 });
+                bool hasTwo = members.Any(r => r.TwoSexes);
+                if (!hasTwo)
+                {
+                    var nextMask = members.Any(r => r.BlockedMask == SexMask.None) ? SexMask.Both : SexMask.None;
+                    foreach (var r in members)
+                        if (r.BlockedMask != nextMask) Send(new SetTownPolicy(town.Number, PolicyKind.SettlerRaceSex, r.Id, (byte)nextMask) { Tick = 0 });
+                }
+                else
+                {
+                    bool allNone = members.All(r => r.BlockedMask == SexMask.None);
+                    bool menOnly = members.All(r => r.TwoSexes ? r.BlockedMask == SexMask.Female : r.BlockedMask == SexMask.Both);
+                    bool womenOnly = members.All(r => r.TwoSexes ? r.BlockedMask == SexMask.Male : r.BlockedMask == SexMask.Both);
+                    foreach (var r in members)
+                    {
+                        var target = allNone ? (r.TwoSexes ? SexMask.Female : SexMask.Both)
+                            : menOnly ? (r.TwoSexes ? SexMask.Male : SexMask.Both)
+                            : womenOnly ? SexMask.Both
+                            : SexMask.None;
+                        if (r.BlockedMask != target) Send(new SetTownPolicy(town.Number, PolicyKind.SettlerRaceSex, r.Id, (byte)target) { Tick = 0 });
+                    }
+                }
                 break;
             case "close":
                 s_window = null;
@@ -629,7 +647,18 @@ sealed class FiefdomUi : IUiExtension
                 Send(new SetAllowHarmed(town.Number, !town.AllowHarmed) { Tick = 0 });
                 break;
             case "race" when town is not null && town.Races.FirstOrDefault(r => r.Id == value) is { } race:
-                Send(new SetRaceBlocked(town.Number, race.Id, !race.Blocked) { Tick = 0 });
+                {
+                    var nextMask = !race.TwoSexes
+                        ? (race.BlockedMask == SexMask.None ? SexMask.Both : SexMask.None)
+                        : race.BlockedMask switch
+                        {
+                            SexMask.None => SexMask.Female,  // Men only
+                            SexMask.Female => SexMask.Male,  // Women only
+                            SexMask.Male => SexMask.Both,    // Kept out
+                            _ => SexMask.None,               // All welcome
+                        };
+                    Send(new SetTownPolicy(town.Number, PolicyKind.SettlerRaceSex, race.Id, (byte)nextMask) { Tick = 0 });
+                }
                 break;
             case "steward-clear" when town is not null:
                 Send(new AppointSteward(town.Number, CharacterId.None) { Tick = 0 });
@@ -688,6 +717,13 @@ sealed class FiefdomUi : IUiExtension
                 // "all" takes the limit off; a number at or past the furniture's places does too.
                 int want = value == "all" ? -1 : Number(value);
                 Send(new SetLinePlaces(town.Number, limited.Key, want < 0 || want >= limited.AllPlaces ? -1 : want) { Tick = 0 });
+                break;
+            }
+            case "set-sex-rule" when town is not null && ActiveLine(town) is { } srLine
+                && srLine.Kind is not (PostKind.AnimalRole or PostKind.AnimalOffer):
+            {
+                byte rule = (byte)Math.Clamp(Number(value), 0, 2);
+                Send(new SetTownPolicy(town.Number, PolicyKind.LineSexRule, srLine.Key, rule) { Tick = 0 });
                 break;
             }
             case "plus" when town is not null && Pick(town.Lines, Number(value)) is { } more:
@@ -792,7 +828,18 @@ sealed class FiefdomUi : IUiExtension
                 Send(new ClearPost(leaver.Id) { Tick = 0 });
                 break;
             case "attack" when town is not null && town.Policies.FirstOrDefault(p => !p.Faction && p.Id == value) is { } race:
-                Send(new SetAttackOnSight(town.Number, race.Id, !race.Attack) { Tick = 0 });
+                {
+                    var nextMask = !race.TwoSexes
+                        ? (race.AttackMask == SexMask.None ? SexMask.Both : SexMask.None)
+                        : race.AttackMask switch
+                        {
+                            SexMask.None => SexMask.Male,
+                            SexMask.Male => SexMask.Female,
+                            SexMask.Female => SexMask.Both,
+                            _ => SexMask.None,
+                        };
+                    Send(new SetTownPolicy(town.Number, PolicyKind.AttackRaceSex, race.Id, (byte)nextMask) { Tick = 0 });
+                }
                 break;
             case "attack-faction" when town is not null && town.Policies.FirstOrDefault(p => p.Faction && p.Id == value) is { } faction:
                 Send(new SetFactionAttack(town.Number, faction.Id, !faction.Attack) { Tick = 0 });
@@ -1863,7 +1910,8 @@ sealed class FiefdomUi : IUiExtension
 
                 string shortWhere = line.Where.StartsWith("in the ", StringComparison.OrdinalIgnoreCase) ? line.Where[7..] : line.Where;
                 string wagePlain = line.CustomWage is { } cw ? $" ({cw}c)" : "";
-                string fullRowPlain = $"{line.Name} · {shortWhere}{wagePlain}";
+                string sexPlain = line.SexRule switch { WorkSexRule.MenOnly => " · men", WorkSexRule.WomenOnly => " · women", _ => "" };
+                string fullRowPlain = $"{line.Name} · {shortWhere}{wagePlain}{sexPlain}";
                 float rowLabelW = Math.Max(80f, leftW - 206f);
                 string fitRowPlain = FitText(fullRowPlain, rowLabelW, 0.90f);
                 string labelText;
@@ -2337,6 +2385,9 @@ sealed class FiefdomUi : IUiExtension
             }
         }
 
+        if (!isAnimal)
+            into.Children.Add(MakeSexRuleRow(keys, line.SexRule, inspW));
+
         // Assigned holders section
         into.Children.Add(new UiNode(keys.Node("insp-assigned-head"), UiNodeKind.Label)
         {
@@ -2355,7 +2406,8 @@ sealed class FiefdomUi : IUiExtension
             for (int j = 0; j < line.Holders.Count; j++)
             {
                 var h = line.Holders[j];
-                bool canSwap = !isGuard && !isAnimal && line.Hours == Hours.TwoShifts;
+                bool canSwap = line.Kind is PostKind.Machine or PostKind.Turret or PostKind.Counter or PostKind.Offer or PostKind.Custom or PostKind.Cosmetic
+                    && line.Hours == Hours.TwoShifts;
                 bool caravanBtn = line.Kind is PostKind.Trader or PostKind.CaravanGuard or PostKind.PatrolLeader or PostKind.RoadGuard || IsCaravanAnimalLine(line);
                 string groupSuffix = line.Kind switch
                 {
@@ -2435,9 +2487,26 @@ sealed class FiefdomUi : IUiExtension
         // Inline Assign by name picker
         if (unlimited || line.Holders.Count < line.Capacity)
         {
-            int avail = isAnimal ? town.FreeAnimals.Count : town.Unposted.Count;
+            List<(PersonLine Person, int Index)>? eligibleIdle = null;
+            if (!isAnimal)
+            {
+                eligibleIdle = new List<(PersonLine, int)>(town.Unposted.Count);
+                for (int idx = 0; idx < town.Unposted.Count; idx++)
+                {
+                    var p = town.Unposted[idx];
+                    bool ok = line.SexRule switch
+                    {
+                        WorkSexRule.MenOnly => p.TwoSexes && !p.Female,
+                        WorkSexRule.WomenOnly => p.TwoSexes && p.Female,
+                        _ => true,
+                    };
+                    if (ok) eligibleIdle.Add((p, idx));
+                }
+            }
+            int avail = isAnimal ? town.FreeAnimals.Count : eligibleIdle!.Count;
             string pickLabel = s_picking ? "Close picker"
-                : isAnimal ? $"+ Assign town animal ({avail} free)" : $"+ Assign by name ({avail} idle)";
+                : isAnimal ? $"+ Assign town animal ({avail} free)"
+                : line.SexRule != WorkSexRule.Anyone ? $"+ Assign by name ({avail} eligible)" : $"+ Assign by name ({avail} idle)";
             into.Children.Add(new UiNode(keys.Node("people-pick"), UiNodeKind.Button)
             {
                 Placement = P(UiLength.Fill, 24f), Style = s_picking ? keys.SmallChosen : keys.Small,
@@ -2450,7 +2519,9 @@ sealed class FiefdomUi : IUiExtension
                     into.Children.Add(new UiNode(keys.Node("people-pick-none"), UiNodeKind.Label)
                     {
                         Placement = P(UiLength.Fill, 20f), Style = keys.Note,
-                        Text = isAnimal ? "No free town animals." : "Every resident already has a post.",
+                        Text = isAnimal ? "No free town animals."
+                            : town.Unposted.Count == 0 ? "Every resident already has a post."
+                            : "No idle residents match this job's rule.",
                     });
                 }
                 else if (isAnimal)
@@ -2466,12 +2537,17 @@ sealed class FiefdomUi : IUiExtension
                 }
                 else
                 {
-                    for (int i = 0; i < Math.Min(town.Unposted.Count, 24); i += 2)
+                    for (int i = 0; i < Math.Min(eligibleIdle!.Count, 24); i++)
                     {
-                        var pair = town.Unposted.Skip(i).Take(2)
-                            .Select((p, k) => ($"people-person-{i + k}", p.Name, $"add-name:{i + k}", false))
-                            .ToArray();
-                        into.Children.Add(MakeButtonRow(keys, $"insp-pick-{i}", 22f, inspW, pair));
+                        var item = eligibleIdle[i];
+                        string btnLabel = item.Person.Tag.Length > 0 ? $"{item.Person.Name} ({item.Person.Tag})" : item.Person.Name;
+                        string fitBtn = FitText(btnLabel, inspW - 24f, SmallButtonScale);
+                        into.Children.Add(new UiNode(keys.Node($"people-person-{i}"), UiNodeKind.Button)
+                        {
+                            Placement = P(UiLength.Fill, 22f), Style = keys.Small,
+                            Text = Esc(fitBtn), Tooltip = fitBtn != btnLabel ? btnLabel : "",
+                            Action = keys.Do, Argument = $"add-name:{item.Index}",
+                        });
                     }
                 }
             }
@@ -2521,6 +2597,32 @@ sealed class FiefdomUi : IUiExtension
             Placement = P(58f, 22f, Right: 0f, Top: 1f), Style = line.Limited ? keys.Small : keys.SmallChosen, Text = "All", Action = keys.Do,
             Argument = "set-places:all", Enabled = line.Limited,
         });
+        return row;
+    }
+
+    static UiNode MakeSexRuleRow(Keys keys, WorkSexRule current, float rowWidthPx)
+    {
+        var row = new UiNode(keys.Node("insp-sex-rule")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+        row.Children.Add(new UiNode(keys.Node("people-sex-lbl"), UiNodeKind.Label)
+        {
+            Placement = P(new UiLength(-250f, 1f), 22f, 0f, 1f), Style = keys.Text, Text = "Allowed:",
+            Tooltip = "Who can work this job (automatic and manual staffing). Single-sex races match Anyone.",
+        });
+        (string Id, string Label, WorkSexRule Val, float Right, float W)[] opts =
+        [
+            ("people-sex-0", "Anyone", WorkSexRule.Anyone, 182f, 64f),
+            ("people-sex-1", "Men only", WorkSexRule.MenOnly, 100f, 78f),
+            ("people-sex-2", "Women only", WorkSexRule.WomenOnly, 0f, 96f),
+        ];
+        foreach (var o in opts)
+        {
+            row.Children.Add(new UiNode(keys.Node(o.Id), UiNodeKind.Button)
+            {
+                Placement = P(o.W, 22f, Right: o.Right, Top: 1f),
+                Style = current == o.Val ? keys.SmallChosen : keys.Small,
+                Text = o.Label, Action = keys.Do, Argument = $"set-sex-rule:{(int)o.Val}",
+            });
+        }
         return row;
     }
 
@@ -2757,17 +2859,23 @@ sealed class FiefdomUi : IUiExtension
                 if (s_resFilter == 1 && !working) continue;
                 if (s_resFilter == 2 && working) continue;
                 if (q.Length > 0 && !p.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
-                    && !p.Post.Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
+                    && !p.Post.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    && !p.Tag.Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
 
                 var row = new UiNode(keys.Node($"res-person-row-{i}"))
                 {
                     Placement = P(UiLength.Fill, 26f), Style = shown % 2 == 0 ? keys.RowEven : keys.RowOdd,
                 };
-                string fitName = FitText(p.Name, rowW * 0.34f - 14f, 0.90f);
+                string nameFull = p.Tag.Length > 0 ? $"{p.Name} · {p.Tag}" : p.Name;
+                string fitName = FitText(nameFull, rowW * 0.34f - 14f, 0.90f);
+                int nameDot = fitName.IndexOf(" · ", StringComparison.Ordinal);
+                string nameStyled = nameDot >= 0
+                    ? $"{HexBright}{Esc(fitName[..nameDot])} {HexDim}{Esc(fitName[(nameDot + 1)..])}"
+                    : $"{HexBright}{Esc(fitName)}";
                 row.Children.Add(new UiNode(keys.Node($"res-person-{i}"), UiNodeKind.Label)
                 {
-                    Placement = P(new UiLength(0f, 0.34f), 24f, 8f, 1f), Style = keys.Text, Text = $"{HexBright}{Esc(fitName)}",
-                    Tooltip = fitName != p.Name ? p.Name : "",
+                    Placement = P(new UiLength(0f, 0.34f), 24f, 8f, 1f), Style = keys.Text, Text = nameStyled,
+                    Tooltip = fitName != nameFull ? nameFull : "",
                 });
                 bool hasTitleHook = FiefdomSystem.HasCustomTitleEditor;
                 float rightOffset = 8f + (p.FromPlayer ? 84f : 0f) + (hasTitleHook ? 52f : 0f);
@@ -3305,8 +3413,12 @@ sealed class FiefdomUi : IUiExtension
         parent.Children.Add(left);
 
         // Right card: Allowed Races (scrollable, grouped by race group)
-        int keptCount = town.Races.Count(r => r.Blocked);
-        string raceSummary = town.Races.Count == 0 ? "None in region" : $"{town.Races.Count - keptCount} welcome, {keptCount} out";
+        int keptCount = town.Races.Count(r => r.BlockedMask == SexMask.Both);
+        int partialCount = town.Races.Count(r => r.BlockedMask is SexMask.Male or SexMask.Female);
+        int fullWelcome = town.Races.Count - keptCount - partialCount;
+        string raceSummary = town.Races.Count == 0 ? "None in region"
+            : partialCount > 0 ? $"{fullWelcome} all, {partialCount} partial, {keptCount} out"
+            : $"{fullWelcome} welcome, {keptCount} out";
         var right = MakeCard(keys, "set-right", "ALLOWED RACES (SETTLERS)", raceSummary, leftW + gap, 0f, rightW, h);
         var rscroll = new UiNode(keys.Node("race-scroll"), UiNodeKind.ScrollView)
         {
@@ -3326,8 +3438,18 @@ sealed class FiefdomUi : IUiExtension
             foreach (var group in town.Races.GroupBy(r => r.Group))
             {
                 var races = group.ToList();
-                int kept = races.Count(r => r.Blocked);
-                string state = kept == 0 ? "All welcome" : kept == races.Count ? "All kept out" : $"{kept}/{races.Count} out";
+                bool hasTwo = races.Any(r => r.TwoSexes);
+                bool allNone = races.All(r => r.BlockedMask == SexMask.None);
+                bool allOut = races.All(r => r.BlockedMask == SexMask.Both);
+                bool menOnly = hasTwo && races.All(r => r.TwoSexes ? r.BlockedMask == SexMask.Female : r.BlockedMask == SexMask.Both);
+                bool womenOnly = hasTwo && races.All(r => r.TwoSexes ? r.BlockedMask == SexMask.Male : r.BlockedMask == SexMask.Both);
+                int kept = races.Count(r => r.BlockedMask == SexMask.Both);
+                string state = allNone ? "All welcome"
+                    : allOut ? "All kept out"
+                    : menOnly ? "Men only"
+                    : womenOnly ? "Women only"
+                    : hasTwo ? "Mixed"
+                    : $"{kept}/{races.Count} out";
                 var gh = new UiNode(keys.Node($"race-gh-{n}")) { Placement = P(UiLength.Fill, 24f), Style = keys.GroupHead };
                 gh.Children.Add(new UiNode(keys.Node($"race-gh-lbl-{n}"), UiNodeKind.Label)
                 {
@@ -3335,7 +3457,7 @@ sealed class FiefdomUi : IUiExtension
                 });
                 gh.Children.Add(new UiNode(keys.Node($"race-group-{n++}"), UiNodeKind.Button)
                 {
-                    Placement = P(102f, 20f, Right: 4f, Top: 2f), Style = kept == 0 ? keys.SmallChosen : keys.Small,
+                    Placement = P(102f, 20f, Right: 4f, Top: 2f), Style = !allOut ? keys.SmallChosen : keys.Small,
                     Text = state, Action = keys.Do, Argument = $"group:{group.Key}",
                 });
                 rscroll.Children.Add(gh);
@@ -3343,7 +3465,19 @@ sealed class FiefdomUi : IUiExtension
                 for (int i = 0; i < races.Count; i += 2)
                 {
                     var pair = races.Skip(i).Take(2)
-                        .Select(r => ($"race-{n++}", r.Blocked ? $"{r.Name}: out" : r.Name, $"race:{r.Id}", !r.Blocked))
+                        .Select(r =>
+                        {
+                            string lbl = !r.TwoSexes
+                                ? (r.BlockedMask == SexMask.None ? r.Name : $"{r.Name}: out")
+                                : r.BlockedMask switch
+                                {
+                                    SexMask.None => r.Name,
+                                    SexMask.Female => $"{r.Name}: men",
+                                    SexMask.Male => $"{r.Name}: women",
+                                    _ => $"{r.Name}: out",
+                                };
+                            return ($"race-{n++}", lbl, $"race:{r.Id}", r.BlockedMask != SexMask.Both);
+                        })
                         .ToArray();
                     rscroll.Children.Add(MakeButtonRow(keys, $"race-row-{n}", 24f, rightInnerW, pair));
                 }
@@ -3581,7 +3715,7 @@ sealed class FiefdomUi : IUiExtension
 
         string polHowText = s_policyFactions
             ? "Guards attack anyone of a marked faction on sight inside town, whatever their race (costs relations). Once down they are caged, enslaved or executed; a sentence you give a prisoner yourself always wins."
-            : "Guards attack marked races on sight inside town (costs faction relations). Once down they are caged, enslaved or executed; a sentence you give a prisoner yourself always wins.";
+            : "Guards attack marked races or sexes on sight inside town (costs faction relations). Once down they are caged, enslaved or executed; a sentence you give a prisoner yourself always wins.";
         var polHowLines = WrapText(polHowText, CharsFor(w - 8f, 0.85f)).ToList();
         float howY = barY + barH + 4f;
         for (int hi = 0; hi < polHowLines.Count; hi++)
@@ -3649,10 +3783,19 @@ sealed class FiefdomUi : IUiExtension
                     Action = keys.Do, Argument = p.Faction ? $"fate-faction:{p.Id}" : $"fate:{p.Id}",
                 });
             }
+            string attackText = p.Faction || !p.TwoSexes
+                ? (p.Attack ? "Attack on sight" : "Leave be")
+                : p.AttackMask switch
+                {
+                    SexMask.Male => "Attack men",
+                    SexMask.Female => "Attack women",
+                    SexMask.Both => "Attack all",
+                    _ => "Leave be",
+                };
             row.Children.Add(new UiNode(keys.Node($"policy-attack-{i}"), UiNodeKind.Button)
             {
                 Placement = P(122f, 22f, Right: 4f, Top: 2f), Style = p.Attack ? keys.SmallChosen : keys.Small,
-                Text = p.Attack ? "Attack on sight" : "Leave be", Action = keys.Do, Argument = p.Faction ? $"attack-faction:{p.Id}" : $"attack:{p.Id}",
+                Text = attackText, Action = keys.Do, Argument = p.Faction ? $"attack-faction:{p.Id}" : $"attack:{p.Id}",
             });
             scroll.Children.Add(row);
             shown++;

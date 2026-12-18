@@ -358,8 +358,7 @@ public sealed partial class FiefdomSystem
                 state.AllowHarmed = harmed.Allow;
                 break;
             case SetRaceBlocked race when SettlerData.Races.ContainsKey(race.Race):
-                if (race.Blocked) state.BlockedRaces.Add(race.Race);
-                else state.BlockedRaces.Remove(race.Race);
+                state.SetBlockedMask(race.Race, race.Blocked ? SexMask.Both : SexMask.None);
                 break;
             case AppointSteward appoint:
                 Appoint(world, town, state, appoint.Character, now);
@@ -924,18 +923,29 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Splits applying members into those of allowed races and those of races kept out by the town.
+    /// Whether a character is female in the game's appearance data (always false for single-sex races).
+    /// </summary>
+    static bool CharacterIsFemale(CharacterCold cold) => cold.Appearance?.Female == true;
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> is kept out by the town's settler race-and-sex rules.
+    /// </summary>
+    static bool IsSettlerBlocked(TownState state, CharacterCold cold) =>
+        state.HasAnyBlockedRace && cold.Race is { StringId: { } race }
+        && SettlerData.MatchesRaceMask(race, CharacterIsFemale(cold), state.BlockedMaskOf(race));
+
+    /// <summary>
+    /// Splits applying members into those allowed by the town's settler rules and those kept out by race or sex.
     /// </summary>
     static (List<CharacterId> Allowed, List<CharacterId> Blocked) PartitionByRace(World world, TownState state, List<CharacterId> members)
     {
-        if (state.BlockedRaces.Count == 0) return (members, []);
+        if (!state.HasAnyBlockedRace) return (members, []);
         var allowed = new List<CharacterId>(members.Count);
         var blocked = new List<CharacterId>();
         var table = world.Characters;
         foreach (var id in members)
         {
-            bool isBlocked = table.TryResolveNext(id, out int slot) && table.Cold(slot)?.Race is { } race
-                && state.BlockedRaces.Contains(race.StringId);
+            bool isBlocked = table.TryResolveNext(id, out int slot) && table.Cold(slot) is { } cold && IsSettlerBlocked(state, cold);
             if (isBlocked) blocked.Add(id);
             else allowed.Add(id);
         }
@@ -943,13 +953,13 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Whether the squad has at least one applying member whose race is not kept out by the town.
+    /// Whether the squad has at least one applying member allowed by the town's settler race-and-sex rules.
     /// </summary>
     static bool HasAllowedApplicant(World world, TownState state, Platoon p, Squad squad)
     {
         var members = Applying(world, p, squad);
         if (members.Count == 0) return false;
-        if (state.BlockedRaces.Count == 0) return true;
+        if (!state.HasAnyBlockedRace) return true;
         var (allowed, _) = PartitionByRace(world, state, members);
         return allowed.Count > 0;
     }
@@ -987,7 +997,7 @@ public sealed partial class FiefdomSystem
             else
             {
                 string note = blocked.Count > 0 && allowed.Count > 0
-                    ? $"taken in by you ({blocked.Count} of kept-out races moved on)"
+                    ? $"taken in by you ({blocked.Count} kept out by your rules moved on)"
                     : "taken in by you";
                 Admit(world, town, state, group, p, squad, toAdmit, note, 0, null, totalGroupSize: members.Count);
             }
@@ -997,8 +1007,8 @@ public sealed partial class FiefdomSystem
         if (StewardHere(world, town, state) is not { } steward)
         {
             // No steward: if a mixed template happened to roll zero allowed members, release quietly and retry soon instead of making the player wait.
-            if (state.BlockedRaces.Count > 0 && allowed.Count == 0)
-                ReleaseQuiet(world, group, state, "had no one of an allowed race; retrying soon", retryHours: 2);
+            if (state.HasAnyBlockedRace && allowed.Count == 0)
+                ReleaseQuiet(world, group, state, "had no one matching your settler rules; retrying soon", retryHours: 2);
             return;
         }
         if (!StewardMet(world, steward, group, squad)) return;
@@ -1045,7 +1055,7 @@ public sealed partial class FiefdomSystem
             {
                 string? violation = Steward.FormatRuleViolation(partialVerdict, cold.Name, allowedApplicants.RuleBroken);
                 Admit(world, town, state, group, p, squad, allowed,
-                    $"{partialVerdict.Reason}, said {cold.Name} ({blocked.Count} of kept-out races turned away)",
+                    $"{partialVerdict.Reason}, said {cold.Name} ({blocked.Count} kept out by your rules turned away)",
                     partialVerdict.Bribe, steward, totalGroupSize: members.Count, ruleViolation: violation);
             }
             else
@@ -1057,7 +1067,7 @@ public sealed partial class FiefdomSystem
         }
 
         world.Bark(world.Characters.IdOf(steward), verdict.Says);
-        if (state.BlockedRaces.Count > 0 && allowed.Count == 0 && applicants.BlockedRaces.Count > 0)
+        if (state.HasAnyBlockedRace && allowed.Count == 0 && applicants.BlockedRaces.Count > 0)
         {
             Release(world, group, state, $"turned away by {cold.Name}: {verdict.Reason}");
             state.NextArrival = world.GameHours + 2;
@@ -1105,7 +1115,9 @@ public sealed partial class FiefdomSystem
             if (!IsRobot(cold)) bedsNeeded++;
             if (cold.Race is { } race)
             {
-                if (state.BlockedRaces.Contains(race.StringId)) blocked.Add(SettlerData.RaceName(race.StringId));
+                var blockedMask = state.BlockedMaskOf(race.StringId);
+                if (SettlerData.MatchesRaceMask(race.StringId, CharacterIsFemale(cold), blockedMask))
+                    blocked.Add(SettlerData.RaceSexLabel(race.StringId, blockedMask));
                 if (!state.AllowHarmed)
                     foreach (var kind in harms)
                         if (!race.ImmuneTo(kind) && WeatherSystem.Protection(cold, kind) < 1) harmed.Add(SettlerData.NameOf(kind));
@@ -1652,7 +1664,7 @@ public sealed partial class FiefdomSystem
                 }
                 faction = drifters;
             }
-            if (t.Races.Count > 0 && t.Races.All(state.BlockedRaces.Contains))
+            if (!visiting && t.Races.Count > 0 && t.Races.All(r => state.BlockedMaskOf(r) == SexMask.Both))
             {
                 dropped?.Add($"{t.Name}: races kept out");
                 continue;
@@ -1744,12 +1756,12 @@ public sealed partial class FiefdomSystem
             }
             pool = tiers[chosenTier];
 
-            if (!visiting && state.BlockedRaces.Count > 0)
+            if (!visiting && state.HasAnyBlockedRace)
             {
                 stewardTestDraw = HasRuleBendingSteward(world, town, state) && Rng.Int(tierRoll >> 16, 4) == 0;
                 if (!stewardTestDraw && !Spawns.SupportsAllowedRaces)
                 {
-                    var pure = pool.Where(c => c.Template.Races.Count > 0 && !c.Template.Races.Any(state.BlockedRaces.Contains)).ToList();
+                    var pure = pool.Where(c => c.Template.Races.Count > 0 && !c.Template.Races.Any(r => state.BlockedMaskOf(r) == SexMask.Both)).ToList();
                     if (pure.Count > 0) pool = pure;
                 }
             }
@@ -1768,13 +1780,29 @@ public sealed partial class FiefdomSystem
         }
 
         HashSet<string>? allowedRaces = null;
-        if (!visiting && !trading && state.BlockedRaces.Count > 0 && !stewardTestDraw && Spawns.SupportsAllowedRaces)
+        bool? forcedFemale = null;
+        if (!visiting && !trading && state.HasAnyBlockedRace && !stewardTestDraw && Spawns.SupportsAllowedRaces)
         {
             allowedRaces = new HashSet<string>(StringComparer.Ordinal);
             foreach (var raceId in SettlerData.Races.Keys)
-                if (!state.BlockedRaces.Contains(raceId) && !SettlerData.AnimalRaces.Contains(raceId))
-                    allowedRaces.Add(raceId);
+            {
+                if (SettlerData.AnimalRaces.Contains(raceId)) continue;
+                if (state.BlockedMaskOf(raceId) != SexMask.Both) allowedRaces.Add(raceId);
+            }
+            // Derive the spawn gender override from the races this chosen template can actually spawn (narrowed by allowedRaces),
+            // so untouched races from other regions (such as Cannibals) never defeat men-only or women-only spawn filtering.
+            bool anyMale = false, anyFemale = false;
+            IEnumerable<string> poolRaces = chosen.Template.Races.Count > 0 ? chosen.Template.Races : allowedRaces;
+            foreach (var raceId in poolRaces)
+            {
+                if (!allowedRaces.Contains(raceId) || !SettlerData.HasTwoSexes(raceId)) continue;
+                var mask = state.BlockedMaskOf(raceId);
+                if ((mask & SexMask.Male) == 0) anyMale = true;
+                if ((mask & SexMask.Female) == 0) anyFemale = true;
+            }
             if (allowedRaces.Count == 0) allowedRaces = null;
+            if (anyMale && !anyFemale) forcedFemale = false;
+            else if (anyFemale && !anyMale) forcedFemale = true;
         }
 
         var centre = Centre(town);
@@ -1782,7 +1810,7 @@ public sealed partial class FiefdomSystem
         bool hurry = _hurry.Remove(trading ? state.Key + CaravanHurry : state.Key);
         float near = hurry ? HurryNear : SpawnNear, far = hurry ? HurryFar : SpawnFar;
         int id = Spawns.Platoon(_population!, world, chosen.Faction, chosen.Template.TemplateId, NearestSite(centre), centre, town.Radius + near,
-            town.Radius + far, money, allowedRaces);
+            town.Radius + far, money, allowedRaces, forcedFemale);
         if (id < 0 || world.Platoons.Find(id) is not { } p)
         {
             Log($"{town.Name}: no place found for {chosen.Template.Name}");
@@ -1799,7 +1827,9 @@ public sealed partial class FiefdomSystem
         _groups[serial] = group;
         _platoons[serial] = id;
         string fromTier = chosenTier switch { 1 => ", from bordering region", 2 => ", from nearby region", 3 => ", from afar", _ => "" };
-        string raceFiltered = allowedRaces is not null ? ", race-filtered" : "";
+        string raceFiltered = allowedRaces is not null
+            ? forcedFemale switch { true => ", race/women-filtered", false => ", race/men-filtered", _ => ", race-filtered" }
+            : "";
         Log($"{town.Name}: {chosen.Template.Name} on its way (group {serial}, platoon {id}){(trading ? ", trading" : visiting ? ", visiting" : "")}{fromTier}{raceFiltered}");
         return true;
     }

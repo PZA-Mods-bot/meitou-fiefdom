@@ -724,9 +724,24 @@ public sealed class FiefdomMod : IMod
     static string PolicyNow(DebugCommandContext context)
     {
         var w = (context.Field ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (w.Length < 2) return "Give a policy and a value.";
+        if (w.Length < 1) return "Give a policy and a value.";
         var town = FiefdomSystem.View.Details.Values.OrderBy(t => t.Number).FirstOrDefault();
         if (town is null) return "No Fiefdom town.";
+        if (w[0].Equals("status", StringComparison.OrdinalIgnoreCase))
+        {
+            string races = string.Join("; ", town.Races.Select(r => $"{r.Name}({r.Id},two={r.TwoSexes},blk={r.BlockedMask})"));
+            string pols = string.Join("; ", town.Policies.Where(p => !p.Faction).Select(p => $"{p.Name}({p.Id},two={p.TwoSexes},atk={p.AttackMask},fate={p.Fate})"));
+            string grps = string.Join("; ", town.Groups.Select(g => $"#{g.Serial}:{g.Text}"));
+            string ppl = string.Join("; ", town.People.Select(p => $"{p.Name}[{p.Tag}]={p.Post}"));
+            string wl = string.Join("; ", town.Lines.Select(l => $"{l.Name}({l.Key},sex={l.SexRule},h={string.Join(",", l.Holders.Select(h => h.Name))})"));
+            FiefdomSystem.Log($"{town.Name} policy-status races=[{races}]");
+            FiefdomSystem.Log($"{town.Name} policy-status attack=[{pols}]");
+            FiefdomSystem.Log($"{town.Name} policy-status groups=[{grps}]");
+            FiefdomSystem.Log($"{town.Name} policy-status people=[{ppl}]");
+            FiefdomSystem.Log($"{town.Name} policy-status lines=[{wl}]");
+            return $"{town.Name}: {town.Races.Count} races, {town.Policies.Count(p => !p.Faction)} race policies, {town.Groups.Count} groups, {town.People.Count} people.";
+        }
+        if (w.Length < 2) return "Give a policy and a value.";
         string v = w[^1].ToLowerInvariant();
         SimCommand? cmd = w[0].ToLowerInvariant() switch
         {
@@ -734,6 +749,12 @@ public sealed class FiefdomMod : IMod
                 string.Join(' ', w[1..^1]), (byte)(v switch { "enslave" => DownedFate.Enslave, "execute" => DownedFate.Execute, _ => DownedFate.Cage })) { Tick = context.Tick },
             "attack" when w.Length >= 4 && w[1] == "race" => new SetAttackOnSight(town.Number, string.Join(' ', w[2..^1]), v == "on") { Tick = context.Tick },
             "attack" when w.Length >= 4 && w[1] == "faction" => new SetFactionAttack(town.Number, string.Join(' ', w[2..^1]), v == "on") { Tick = context.Tick },
+            "settler" when w.Length >= 3 => new SetTownPolicy(town.Number, PolicyKind.SettlerRaceSex, string.Join(' ', w[1..^1]),
+                (byte)(v switch { "men" => SexMask.Female, "women" => SexMask.Male, "out" => SexMask.Both, _ => SexMask.None })) { Tick = context.Tick },
+            "attacksex" when w.Length >= 3 => new SetTownPolicy(town.Number, PolicyKind.AttackRaceSex, string.Join(' ', w[1..^1]),
+                (byte)(v switch { "men" => SexMask.Male, "women" => SexMask.Female, "all" => SexMask.Both, _ => SexMask.None })) { Tick = context.Tick },
+            "linesex" when w.Length >= 3 => new SetTownPolicy(town.Number, PolicyKind.LineSexRule, string.Join(' ', w[1..^1]),
+                (byte)(v switch { "men" => WorkSexRule.MenOnly, "women" => WorkSexRule.WomenOnly, _ => WorkSexRule.Anyone })) { Tick = context.Tick },
             "nosteward" => new SetTownPolicy(town.Number, PolicyKind.NoStewardSentence, "",
                 (byte)(v switch { "free" => Sentence.Free, "enslave" => Sentence.Enslave, "execute" => Sentence.Execute, _ => Sentence.Keep })) { Tick = context.Tick },
             "runaways" => new SetTownPolicy(town.Number, PolicyKind.Runaways, "",

@@ -380,8 +380,8 @@ public sealed partial class FiefdomSystem
                 return true;
             case AddWorker add when add.Line.StartsWith(PatrolGuardLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } ptown || !IsFiefdom(world, ptown) || KeyOf(ptown) is not { } pkey) return true;
-                ulong pid = add.Character.IsNone ? IdleResidents(world, pkey).FirstOrDefault() : ResidentLasting(world, add.Character);
-                if (pid == 0 || _residents[pid].Town != pkey || IsGuard(pid)) return true;
+                ulong pid = add.Character.IsNone ? FirstEligibleIdle(world, pkey, add.Line) : ResidentLasting(world, add.Character);
+                if (pid == 0 || _residents[pid].Town != pkey || IsGuard(pid) || !EligibleForLine(world, pkey, add.Line, pid)) return true;
                 EnlistGuard(world, ptown, pkey, pid, gateId: null);
                 return true;
             case RemoveWorker remove when remove.Line.StartsWith(PatrolGuardLine, StringComparison.Ordinal):
@@ -400,8 +400,8 @@ public sealed partial class FiefdomSystem
                 if (_gateGuards.Count(p => p.Value.Town == gkey && p.Value.Gate == gateId) >= maxGateGuards) return true;
                 if (world.Buildings.Find(gateId) is not { Complete: true, Destroyed: false, Ruined: false } gsite
                     || !GateRecords.Contains(gsite.Record) || TownOf(world, gsite) != gtown.Number) return true;
-                ulong ggid = add.Character.IsNone ? IdleResidents(world, gkey).FirstOrDefault() : ResidentLasting(world, add.Character);
-                if (ggid == 0 || _residents[ggid].Town != gkey || IsGuard(ggid)) return true;
+                ulong ggid = add.Character.IsNone ? FirstEligibleIdle(world, gkey, add.Line) : ResidentLasting(world, add.Character);
+                if (ggid == 0 || _residents[ggid].Town != gkey || IsGuard(ggid) || !EligibleForLine(world, gkey, add.Line, ggid)) return true;
                 EnlistGuard(world, gtown, gkey, ggid, gateId);
                 return true;
             case RemoveWorker remove when remove.Line.StartsWith(GateGuardLine, StringComparison.Ordinal):
@@ -416,8 +416,9 @@ public sealed partial class FiefdomSystem
                 return true;
             case AddWorker add when add.Line.StartsWith(GuardLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
-                ulong id = add.Character.IsNone ? IdleResidents(world, key).FirstOrDefault() : ResidentLasting(world, add.Character);
-                if (id == 0 || _residents[id].Town != key || IsGuard(id)) return true;
+                string pLine = PatrolGuardLine + key;
+                ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, pLine) : ResidentLasting(world, add.Character);
+                if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, pLine, id)) return true;
                 EnlistGuard(world, town, key, id, gateId: null);
                 return true;
             case RemoveWorker remove when remove.Line.StartsWith(GuardLine, StringComparison.Ordinal):

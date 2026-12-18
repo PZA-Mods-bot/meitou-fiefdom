@@ -358,9 +358,10 @@ public sealed partial class FiefdomSystem
             return Duty(current, id, DutyKind.Prisoner, 0, table.IdOf(s), cage.Position, StewardCageReach);
         }
 
-        // 3. An idle townsperson in town, while a post is open for them.
+        // 3. An idle townsperson in town, while an eligible post or opt-in custom job is open for them.
         if (current is { Kind: DutyKind.Idle } && _residents.ContainsKey(current.Target) && !HasRole(current.Target)
-            && IdleInTown(world, town, current.Target) is { } still && OpenLine(world, town, state.Key, current.Target) is not null)
+            && IdleInTown(world, town, current.Target) is { } still
+            && (OpenLine(world, town, state.Key, current.Target) is not null || OpenCustomJobFor(world, state.Key, current.Target) is not null))
         {
             current.At = still;
             return current;
@@ -368,7 +369,7 @@ public sealed partial class FiefdomSystem
         foreach (ulong idle in IdleResidents(world, state.Key))
         {
             if (IdleInTown(world, town, idle) is not { } at) continue;
-            if (OpenLine(world, town, state.Key, idle) is null) return null;
+            if (OpenLine(world, town, state.Key, idle) is null && OpenCustomJobFor(world, state.Key, idle) is null) continue;
             return Duty(current, id, DutyKind.Idle, idle, CharacterId.None, at, StewardTalkReach);
         }
         return null;
@@ -403,15 +404,31 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// The first line of the town's posts with a place free for townsperson <paramref name="id"/>, or null.
+    /// The first line of the town's posts with a place free and eligible for townsperson <paramref name="id"/>, or null.
     /// </summary>
     string? OpenLine(World world, PlayerTown town, string key, ulong id)
     {
         foreach (var post in PostsOf(world, town.Number))
         {
             string line = LineOf(post);
+            if (!EligibleForLine(world, key, line, id)) continue;
             var fallback = FiefdomApi.FindJobKind(post.CustomKind)?.DefaultHours ?? Hours.DayAndNight;
             if (FreeShift(world, key, post, HoursOf(key, line, fallback), id) is not null) return line;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The first opt-in custom job in <paramref name="key"/> with duties, free capacity, and eligible for <paramref name="id"/>, or null.
+    /// </summary>
+    CustomJobDef? OpenCustomJobFor(World world, string key, ulong id)
+    {
+        foreach (var def in _customJobs.Values)
+        {
+            if (def.Town != key || !def.StewardFills || def.Duties.Count == 0) continue;
+            if (def.Capacity > 0 && CustomJobHolderCount(def.Id) >= def.Capacity) continue;
+            if (!EligibleForLine(world, key, CustomJobLine + def.Id, id)) continue;
+            return def;
         }
         return null;
     }
@@ -526,17 +543,9 @@ public sealed partial class FiefdomSystem
         }
         else
         {
-            // Opt-in custom jobs (StewardFills == true) with at least one duty and open capacity.
-            foreach (var def in _customJobs.Values)
-            {
-                if (def.Town != state.Key || !def.StewardFills || def.Duties.Count == 0) continue;
-                if (def.Capacity > 0 && CustomJobHolderCount(def.Id) >= def.Capacity) continue;
-                if (AssignToCustomJob(world, town, def, idle))
-                {
-                    assignedLabel = def.Name;
-                    break;
-                }
-            }
+            // Opt-in custom jobs (StewardFills == true) with at least one duty, open capacity, and matching worker sex rule.
+            if (OpenCustomJobFor(world, state.Key, idle) is { } def && AssignToCustomJob(world, town, def, idle))
+                assignedLabel = def.Name;
             if (assignedLabel is null) return;
         }
         var c = world.LastingIds.Find(new LastingId(idle));

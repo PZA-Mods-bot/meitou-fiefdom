@@ -394,8 +394,9 @@ public sealed partial class FiefdomSystem
             case AddWorker add when add.Line.StartsWith(PatrolLeaderLine, StringComparison.Ordinal):
             {
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
-                ulong id = add.Character.IsNone ? IdleResidents(world, key).FirstOrDefault() : ResidentLasting(world, add.Character);
-                if (id == 0 || _residents[id].Town != key || IsGuard(id) || _patrolLeaders.Count(t => t.Value == key) >= PatrolLeaderPlaces(key)) return true;
+                ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
+                if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)
+                    || _patrolLeaders.Count(t => t.Value == key) >= PatrolLeaderPlaces(key)) return true;
                 ClearOtherRoles(world, id);
                 _patrolLeaders[id] = key;
                 SeatPatrolLeader(world, key, id);
@@ -419,8 +420,8 @@ public sealed partial class FiefdomSystem
             case AddWorker add when add.Line.StartsWith(RoadGuardLine, StringComparison.Ordinal):
             {
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
-                ulong id = add.Character.IsNone ? IdleResidents(world, key).FirstOrDefault() : ResidentLasting(world, add.Character);
-                if (id == 0 || _residents[id].Town != key || IsGuard(id)) return true;
+                ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
+                if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)) return true;
                 ClearOtherRoles(world, id);
                 _roadGuards[id] = key;
                 TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} is now a road guard");

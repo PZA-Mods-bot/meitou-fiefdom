@@ -296,15 +296,18 @@ public sealed partial class FiefdomSystem : IChooserOwner
     }
 
     /// <summary>
-    /// Keeps each staffed shop counter's merchant in their dedicated shop squad with an active faction shop, and closes any shop squad whose counter
-    /// is gone or no longer staffed (clearing its stock first so closing a shop never drops free goods on the ground).
+    /// Keeps each staffed shop counter's faction shop open with its on-shift merchant(s) inside the dedicated merchant squad, returns off-shift or
+    /// former merchants to their home squad (dropping merchant status while off duty), and closes any shop squad whose counter is gone or has no
+    /// living merchant assigned at all (clearing its stock first so closing a shop never drops free goods on the ground).
     /// </summary>
     void SyncMerchantSquads(World world)
     {
         if (_ai is null || _player is null || _trade is null) return;
 
-        var staffedCounters = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        var staffedCounters = new HashSet<string>(StringComparer.Ordinal);
+        var activeMerchants = new Dictionary<string, HashSet<ulong>>(StringComparer.Ordinal);
         var table = world.Characters;
+        double now = world.GameHours;
 
         foreach (var (id, holder) in _holders)
         {
@@ -316,8 +319,14 @@ public sealed partial class FiefdomSystem : IChooserOwner
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive || table.Cold(slot) is not { } cold) continue;
 
-            staffedCounters[holder.Site] = id;
+            staffedCounters.Add(holder.Site);
             var shopSquad = EnsureShopSquad(world, town, counter, r.Home);
+            if (!OnShift(holder.Shift, now)) continue;
+
+            if (!activeMerchants.TryGetValue(holder.Site, out var onDuty))
+                activeMerchants[holder.Site] = onDuty = [];
+            onDuty.Add(id);
+
             if (shopSquad is not null && cold.SquadId != shopSquad.Id)
             {
                 if (MoveTo(world, c, shopSquad))
@@ -325,23 +334,23 @@ public sealed partial class FiefdomSystem : IChooserOwner
             }
         }
 
-        // Close any merchant shop squad that no longer has its merchant, returning any living resident to their home squad.
+        // Return off-shift or former merchants to their home squad, and close any shop squad that has no living merchant assigned at all.
         foreach (var squad in world.Squads.All.ToList())
         {
             if (squad.Dead || !IsHumanFaction(world, squad.Faction) || !squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
             if (!tag.StartsWith(ShopTag, StringComparison.Ordinal)) continue;
 
             string counterId = tag[ShopTag.Length..];
-            ulong expectedMerchant = staffedCounters.GetValueOrDefault(counterId);
+            activeMerchants.TryGetValue(counterId, out var onDuty);
             foreach (var m in squad.Members.ToList())
             {
                 if (!table.TryResolveNext(m, out int slot) || !table.Next[slot].Alive || table.Cold(slot) is not { LastingId.IsNone: false } cold) continue;
                 ulong mid = cold.LastingId.Value;
-                if (mid == expectedMerchant) continue;
+                if (onDuty is not null && onDuty.Contains(mid)) continue;
                 ReturnMerchantToHome(world, m, mid);
             }
 
-            if (expectedMerchant == 0 && squad.Shop is { } shop)
+            if (!staffedCounters.Contains(counterId) && squad.Shop is { } shop)
             {
                 int wiped = ClearShopStock(shop);
                 SendTradeForSquad(world, squad, new SetSquadShop(squad.Id, false, Owner: ModId) { Tick = world.Tick });
@@ -589,6 +598,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
             foreach (var (holderId, holder) in _holders)
             {
                 if (holder.Town != state.Key || holder.Offer != 0 || _restockFrom.ContainsKey(holder.Site)) continue;
+                if (!OnShift(holder.Shift, world.GameHours)) continue;
                 if (!BuysSurplusAt(holder.Site)) continue;
                 if (ShopSquadOf(world, holder.Site) is not { Shop: { } shop } squad || squad.Money <= 0) continue;
 

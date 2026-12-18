@@ -114,8 +114,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void Apply(World world, PlayerTown town, TownState state, SetAttackOnSight command)
     {
-        if (command.Attack) state.AttackOnSight.Add(command.Race);
-        else state.AttackOnSight.Remove(command.Race);
+        if (!state.SetAttackMask(command.Race, command.Attack ? SexMask.Both : SexMask.None)) return;
         state.Tell(world.GameHours, $"guards {(command.Attack ? "now attack" : "no longer attack")} {SettlerData.RaceName(command.Race)} on sight");
         _dirty = true;
     }
@@ -160,7 +159,8 @@ public sealed partial class FiefdomSystem
     /// Whether the town's guards attack this character on sight: of a race or a faction the town marks.
     /// </summary>
     bool MarkedOnSight(TownState state, CharacterCold cold) =>
-        (state.AttackOnSight.Count > 0 && cold.Race is { StringId: { } race } && state.AttackOnSight.Contains(race))
+        (state.HasAnyAttackRace && cold.Race is { StringId: { } race }
+            && SettlerData.MatchesRaceMask(race, CharacterIsFemale(cold), state.AttackMaskOf(race)))
         || (state.AttackFactions.Count > 0 && FactionKey(cold.Faction) is { } faction && state.AttackFactions.Contains(faction));
 
     /// <summary>
@@ -228,7 +228,7 @@ public sealed partial class FiefdomSystem
                     }
                 }
             }
-            foreach (var race in state.Seen.Where(p => world.GameHours - p.Value > SeenFor && !state.AttackOnSight.Contains(p.Key)).Select(p => p.Key).ToList())
+            foreach (var race in state.Seen.Where(p => world.GameHours - p.Value > SeenFor && state.AttackMaskOf(p.Key) == SexMask.None).Select(p => p.Key).ToList())
                 state.Seen.Remove(race);
             foreach (var faction in state.SeenFactions.Where(p => world.GameHours - p.Value > SeenFor && !state.AttackFactions.Contains(p.Key)).Select(p => p.Key).ToList())
                 state.SeenFactions.Remove(faction);
@@ -236,7 +236,7 @@ public sealed partial class FiefdomSystem
             if (hostiles.Count > 0) _threatSeen[state.Key] = world.Tick;
             StepCaptainMuster(world, town, state, hostiles);
             if (_hunts.Count > 0) CallOffHunts(world, town);
-            if ((state.AttackOnSight.Count > 0 || state.AttackFactions.Count > 0) && outsiders.Count > 0) Enforce(world, town, state, outsiders);
+            if ((state.HasAnyAttackRace || state.AttackFactions.Count > 0) && outsiders.Count > 0) Enforce(world, town, state, outsiders);
             if (mine.Count > 0) Greet(world, state, mine);
         }
 
@@ -488,8 +488,8 @@ public sealed partial class FiefdomSystem
         foreach (var g in guards) _hunts[g] = id;
         EnqueueOrderForChars(world, guards, new AttackOrder(guards, id) { Tick = world.Tick + 1 });
         var marked = table.Cold(slot)!;
-        string why = marked.Race is { StringId: { } raceId } && state.AttackOnSight.Contains(raceId)
-            ? SettlerData.RaceName(raceId)
+        string why = marked.Race is { StringId: { } raceId } && state.AttackMaskOf(raceId) is var rmask && SettlerData.MatchesRaceMask(raceId, CharacterIsFemale(marked), rmask)
+            ? SettlerData.RaceSexLabel(raceId, rmask)
             : FactionKey(marked.Faction) is { } factionId ? FactionName(factionId) ?? factionId : "";
         state.Tell(world.GameHours, $"the guards went after {marked.Name} ({why}) on sight");
         Log($"{town.Name}: {guards.Count} guard(s) ordered to attack {marked.Name} ({why})");

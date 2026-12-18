@@ -68,6 +68,53 @@ public static class SettlerData
     public static IReadOnlySet<string> AnimalRaces { get; private set; } = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>
+    /// Every race marked <c>single gender</c> in the merged game data (Hivers, Skeletons, Fishmen, and any modded single-sex race).
+    /// </summary>
+    public static IReadOnlySet<string> SingleGenderRaces { get; private set; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether <paramref name="raceId"/> has both male and female members in play (not marked <c>single gender</c> and not an animal race).
+    /// </summary>
+    public static bool HasTwoSexes(string raceId) => !SingleGenderRaces.Contains(raceId) && !AnimalRaces.Contains(raceId);
+
+    /// <summary>
+    /// Normalizes a <see cref="SexMask"/> for <paramref name="raceId"/>: single-sex races and animals collapse any non-zero mask to
+    /// <see cref="SexMask.Both"/>; two-sex races keep the two sex bits.
+    /// </summary>
+    public static SexMask NormalizeMask(string raceId, SexMask mask)
+    {
+        mask &= SexMask.Both;
+        if (mask == SexMask.None) return SexMask.None;
+        return HasTwoSexes(raceId) ? mask : SexMask.Both;
+    }
+
+    /// <summary>
+    /// Whether a character of <paramref name="raceId"/> and sex <paramref name="isFemale"/> matches <paramref name="mask"/>. Single-sex races
+    /// and animals match any non-zero mask regardless of <paramref name="isFemale"/>.
+    /// </summary>
+    public static bool MatchesRaceMask(string raceId, bool isFemale, SexMask mask)
+    {
+        if (mask == SexMask.None) return false;
+        if (!HasTwoSexes(raceId)) return true;
+        return isFemale ? (mask & SexMask.Female) != 0 : (mask & SexMask.Male) != 0;
+    }
+
+    /// <summary>
+    /// Human-readable name for a race plus optional sex mask (for example "Greenlander men", "Greenlander women", or "Greenlander" / "Skeleton").
+    /// </summary>
+    public static string RaceSexLabel(string raceId, SexMask mask)
+    {
+        string name = RaceName(raceId);
+        if (!HasTwoSexes(raceId)) return name;
+        return mask switch
+        {
+            SexMask.Male => $"{name} men",
+            SexMask.Female => $"{name} women",
+            _ => name,
+        };
+    }
+
+    /// <summary>
     /// Each race's group (the name of the first RACE_GROUP record listing it: the game's Human, Shek, Hive...), by RACE id; a race no group lists is
     /// not here.
     /// </summary>
@@ -90,9 +137,9 @@ public static class SettlerData
     };
 
     /// <summary>
-    /// A race's name, or its id when the data has no such race.
+    /// A race's trimmed display name, or its id when the data has no such race.
     /// </summary>
-    public static string RaceName(string id) => Races.TryGetValue(id, out var race) && race.Name.Length > 0 ? race.Name : id;
+    public static string RaceName(string id) => Races.TryGetValue(id, out var race) && race.Name.Trim() is { Length: > 0 } name ? name : id;
 
     /// <summary>
     /// Reads everything from the merged data, writing a line for each region with harmful weather to <paramref name="log"/>. Returns a line for
@@ -101,8 +148,14 @@ public static class SettlerData
     public static string Load(GameDatabase db, Action<string> log)
     {
         var races = new Dictionary<string, RaceData>(StringComparer.Ordinal);
-        foreach (var r in db.OfType(FcsRecordType.Race)) races[r.StringId] = RaceData.From(r, db);
+        var singleGender = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var r in db.OfType(FcsRecordType.Race))
+        {
+            races[r.StringId] = RaceData.From(r, db);
+            if (r.GetBool("single gender")) singleGender.Add(r.StringId);
+        }
         Races = races;
+        SingleGenderRaces = singleGender;
         var animalRaces = new HashSet<string>(StringComparer.Ordinal);
         foreach (var a in db.OfType(FcsRecordType.AnimalCharacter))
             foreach (var r in a.GetReferences("race"))

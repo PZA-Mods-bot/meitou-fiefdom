@@ -312,8 +312,9 @@ public sealed partial class FiefdomSystem
 
             case AddWorker add when add.Line.StartsWith(TraderLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
-                ulong id = add.Character.IsNone ? IdleResidents(world, key).FirstOrDefault() : ResidentLasting(world, add.Character);
-                if (id == 0 || _residents[id].Town != key || IsGuard(id) || _traders.Count(t => t.Value == key) >= TraderPlaces(key)) return true;
+                ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
+                if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)
+                    || _traders.Count(t => t.Value == key) >= TraderPlaces(key)) return true;
                 ClearOtherRoles(world, id);
                 _traders[id] = key;
                 SeatTrader(world, key, id);
@@ -335,8 +336,8 @@ public sealed partial class FiefdomSystem
 
             case AddWorker add when add.Line.StartsWith(CaravanGuardLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } ctown || !IsFiefdom(world, ctown) || KeyOf(ctown) is not { } ckey) return true;
-                ulong cgid = add.Character.IsNone ? IdleResidents(world, ckey).FirstOrDefault() : ResidentLasting(world, add.Character);
-                if (cgid == 0 || _residents[cgid].Town != ckey || IsGuard(cgid)) return true;
+                ulong cgid = add.Character.IsNone ? FirstEligibleIdle(world, ckey, add.Line) : ResidentLasting(world, add.Character);
+                if (cgid == 0 || _residents[cgid].Town != ckey || IsGuard(cgid) || !EligibleForLine(world, ckey, add.Line, cgid)) return true;
                 ClearOtherRoles(world, cgid);
                 _caravanGuards[cgid] = ckey;
                 TownOf(ckey).Tell(world.GameHours, $"{_residents[cgid].Name} is now a caravan guard");

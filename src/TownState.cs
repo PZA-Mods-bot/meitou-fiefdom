@@ -62,10 +62,82 @@ public sealed class TownState
     public bool AllowHarmed { get; set; }
 
     /// <summary>
-    /// The races the player keeps out (RACE string ids). Every race not here may settle, so races other mods add are welcome until the player
-    /// says otherwise.
+    /// The races the player keeps out wholly (RACE string ids). Every race not here or in <see cref="BlockedRaceSexes"/> may settle, so races
+    /// other mods add are welcome until the player says otherwise.
     /// </summary>
     public SortedSet<string> BlockedRaces { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Partial-sex settler blocks for two-sex races (RACE string id -> Male or Female kept out; whole-race blocks stay in
+    /// <see cref="BlockedRaces"/> for full backward compatibility; saved in format 38).
+    /// </summary>
+    public SortedDictionary<string, SexMask> BlockedRaceSexes { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Partial-sex attack-on-sight rules for two-sex races (RACE string id -> Male or Female attacked on sight; whole-race marks stay in
+    /// <see cref="AttackOnSight"/> for full backward compatibility; saved in format 38).
+    /// </summary>
+    public SortedDictionary<string, SexMask> AttackRaceSexes { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Whether any settler race or race-sex block is active in this town.</summary>
+    public bool HasAnyBlockedRace => BlockedRaces.Count > 0 || BlockedRaceSexes.Count > 0;
+
+    /// <summary>Whether any race or race-sex attack-on-sight rule is active in this town.</summary>
+    public bool HasAnyAttackRace => AttackOnSight.Count > 0 || AttackRaceSexes.Count > 0;
+
+    /// <summary>The settler blocked mask for <paramref name="raceId"/> (<see cref="SexMask.None"/> means all welcome).</summary>
+    public SexMask BlockedMaskOf(string raceId) =>
+        BlockedRaces.Contains(raceId) ? SexMask.Both : BlockedRaceSexes.GetValueOrDefault(raceId);
+
+    /// <summary>The attack-on-sight mask for <paramref name="raceId"/> (<see cref="SexMask.None"/> means leave be).</summary>
+    public SexMask AttackMaskOf(string raceId) =>
+        AttackOnSight.Contains(raceId) ? SexMask.Both : AttackRaceSexes.GetValueOrDefault(raceId);
+
+    /// <summary>Sets the settler blocked mask for <paramref name="raceId"/>, keeping whole-race blocks in <see cref="BlockedRaces"/>.</summary>
+    public bool SetBlockedMask(string raceId, SexMask mask)
+    {
+        mask = SettlerData.NormalizeMask(raceId, mask);
+        if (BlockedMaskOf(raceId) == mask) return false;
+        if (mask == SexMask.Both)
+        {
+            BlockedRaces.Add(raceId);
+            BlockedRaceSexes.Remove(raceId);
+        }
+        else if (mask == SexMask.None)
+        {
+            BlockedRaces.Remove(raceId);
+            BlockedRaceSexes.Remove(raceId);
+        }
+        else
+        {
+            BlockedRaces.Remove(raceId);
+            BlockedRaceSexes[raceId] = mask;
+        }
+        return true;
+    }
+
+    /// <summary>Sets the attack-on-sight mask for <paramref name="raceId"/>, keeping whole-race marks in <see cref="AttackOnSight"/>.</summary>
+    public bool SetAttackMask(string raceId, SexMask mask)
+    {
+        mask = SettlerData.NormalizeMask(raceId, mask);
+        if (AttackMaskOf(raceId) == mask) return false;
+        if (mask == SexMask.Both)
+        {
+            AttackOnSight.Add(raceId);
+            AttackRaceSexes.Remove(raceId);
+        }
+        else if (mask == SexMask.None)
+        {
+            AttackOnSight.Remove(raceId);
+            AttackRaceSexes.Remove(raceId);
+        }
+        else
+        {
+            AttackOnSight.Remove(raceId);
+            AttackRaceSexes[raceId] = mask;
+        }
+        return true;
+    }
 
     /// <summary>
     /// The steward's lasting id (0: none).
@@ -294,6 +366,18 @@ public sealed class TownState
         w.Write((byte)Runaways);
         w.Write(FreeAfterDays);
         w.Write((byte)Loot);
+        w.Write(BlockedRaceSexes.Count);
+        foreach (var (race, mask) in BlockedRaceSexes)
+        {
+            w.Write(race);
+            w.Write((byte)mask);
+        }
+        w.Write(AttackRaceSexes.Count);
+        foreach (var (race, mask) in AttackRaceSexes)
+        {
+            w.Write(race);
+            w.Write((byte)mask);
+        }
     }
 
     /// <summary>
@@ -364,6 +448,23 @@ public sealed class TownState
             town.FreeAfterDays = r.ReadInt32();
             town.Loot = (LootRule)r.ReadByte();
         }
+        if (version >= 38)
+        {
+            for (int n = r.ReadInt32(); n > 0; n--)
+            {
+                string race = r.ReadString();
+                var mask = (SexMask)r.ReadByte() & SexMask.Both;
+                if (mask is SexMask.Male or SexMask.Female) town.BlockedRaceSexes[race] = mask;
+                else if (mask == SexMask.Both) town.BlockedRaces.Add(race);
+            }
+            for (int n = r.ReadInt32(); n > 0; n--)
+            {
+                string race = r.ReadString();
+                var mask = (SexMask)r.ReadByte() & SexMask.Both;
+                if (mask is SexMask.Male or SexMask.Female) town.AttackRaceSexes[race] = mask;
+                else if (mask == SexMask.Both) town.AttackOnSight.Add(race);
+            }
+        }
         return town;
     }
 
@@ -378,6 +479,7 @@ public sealed class TownState
         h.Add((int)Pace);
         h.Add(AllowHarmed ? 1 : 0);
         foreach (string race in BlockedRaces) h.Add(Meitou.Simulation.Rng.StableHash(race));
+        foreach (var (race, mask) in BlockedRaceSexes) h.Add((long)Meitou.Simulation.Rng.StableHash(race) + 91 + (int)mask);
         h.Add((long)Steward);
         h.Add((long)Captain + 11);
         foreach (string entry in Uniform) h.Add(Meitou.Simulation.Rng.StableHash(entry));
@@ -397,6 +499,7 @@ public sealed class TownState
         h.Add(Killings.Count);
         h.Add(Leavings.Count);
         foreach (string race in AttackOnSight) h.Add(Meitou.Simulation.Rng.StableHash(race) + 1);
+        foreach (var (race, mask) in AttackRaceSexes) h.Add((long)Meitou.Simulation.Rng.StableHash(race) + 97 + (int)mask);
         h.Add(Seen.Count);
         foreach (string faction in AttackFactions) h.Add(Meitou.Simulation.Rng.StableHash(faction) + 3);
         h.Add(SeenFactions.Count);

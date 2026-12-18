@@ -97,7 +97,8 @@ public sealed partial class FiefdomSystem
     DownedFate FateOf(TownState state, CharacterCold cold)
     {
         var fate = DownedFate.Cage;
-        if (state.RaceFates.Count > 0 && cold.Race is { StringId: { } race } && state.AttackOnSight.Contains(race)
+        if (state.RaceFates.Count > 0 && cold.Race is { StringId: { } race }
+            && SettlerData.MatchesRaceMask(race, CharacterIsFemale(cold), state.AttackMaskOf(race))
             && state.RaceFates.TryGetValue(race, out var rf)) fate = rf;
         if (state.FactionFates.Count > 0 && FactionKey(cold.Faction) is { } faction && state.AttackFactions.Contains(faction)
             && state.FactionFates.TryGetValue(faction, out var ff) && ff > fate) fate = ff;
@@ -186,6 +187,38 @@ public sealed partial class FiefdomSystem
                     state.Tell(world.GameHours, $"{actor}porters {LootWords(state.Loot)}");
                     break;
                 }
+            case PolicyKind.SettlerRaceSex:
+                {
+                    if (string.IsNullOrEmpty(set.Key) || !SettlerData.Races.ContainsKey(set.Key) || set.Value > (byte)SexMask.Both) return true;
+                    var mask = SettlerData.NormalizeMask(set.Key, (SexMask)set.Value);
+                    if (!state.SetBlockedMask(set.Key, mask)) return true;
+                    string name = SettlerData.RaceName(set.Key);
+                    string desc = !SettlerData.HasTwoSexes(set.Key)
+                        ? (mask == SexMask.None ? $"{name} settlers are now welcome" : $"{name} settlers are now kept out")
+                        : mask switch
+                        {
+                            SexMask.None => $"{name} settlers are now welcome (men and women)",
+                            SexMask.Female => $"{name} settlers are now men only",
+                            SexMask.Male => $"{name} settlers are now women only",
+                            _ => $"{name} settlers are now kept out",
+                        };
+                    state.Tell(world.GameHours, $"{actor}{desc}");
+                    break;
+                }
+            case PolicyKind.AttackRaceSex:
+                {
+                    if (string.IsNullOrEmpty(set.Key) || !SettlerData.Races.ContainsKey(set.Key) || set.Value > (byte)SexMask.Both) return true;
+                    var mask = SettlerData.NormalizeMask(set.Key, (SexMask)set.Value);
+                    if (!state.SetAttackMask(set.Key, mask)) return true;
+                    string desc = mask == SexMask.None
+                        ? $"guards no longer attack {SettlerData.RaceName(set.Key)} on sight"
+                        : $"guards now attack {SettlerData.RaceSexLabel(set.Key, mask)} on sight";
+                    state.Tell(world.GameHours, $"{actor}{desc}");
+                    break;
+                }
+            case PolicyKind.LineSexRule:
+                ApplyLineSexRule(world, town, state, set.Key, (WorkSexRule)set.Value, actor);
+                return true;
             default:
                 return true;
         }
@@ -444,7 +477,7 @@ public sealed partial class FiefdomSystem
             || table.Cold(slot) is not { Medical: { Dead: false }, IsImprisoned: false, SlaveState: 0 } cold) return false;
         int player = town.Owner, faction = cold.Faction;
         if (faction >= 0 && (_aggro.Relations.IsHostile(faction, player) || _aggro.Relations.AtWar(faction, player))) return false;
-        if (cold.Race is { } race && state.BlockedRaces.Contains(race.StringId)) return false;
+        if (IsSettlerBlocked(state, cold)) return false;
         if (ResidentsOf(state.Key) >= state.Cap) return false;
         bool robot = IsRobot(cold);
         var homes = Homes(world, town);

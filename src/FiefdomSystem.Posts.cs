@@ -418,6 +418,162 @@ public sealed partial class FiefdomSystem
     int? PlacesLimit(string town, string line) => _linePlaces.Count > 0 && _linePlaces.TryGetValue(town + "#" + line, out int n) ? n : null;
 
     /// <summary>
+    /// Per-line worker sex eligibility rules (key "town#line"; omitted means <see cref="WorkSexRule.Anyone"/>; saved in format 38).
+    /// </summary>
+    readonly SortedDictionary<string, WorkSexRule> _lineSexRules = new(StringComparer.Ordinal);
+
+    /// <summary>The worker sex rule for <paramref name="line"/> in town <paramref name="town"/>.</summary>
+    WorkSexRule LineSexRuleOf(string town, string line) =>
+        _lineSexRules.Count > 0 && _lineSexRules.TryGetValue(town + "#" + line, out var rule) ? rule : WorkSexRule.Anyone;
+
+    /// <summary>
+    /// Whether resident <paramref name="residentId"/> satisfies <paramref name="rule"/>. Single-sex races match only
+    /// <see cref="WorkSexRule.Anyone"/> and are skipped by <see cref="WorkSexRule.MenOnly"/> and <see cref="WorkSexRule.WomenOnly"/>.
+    /// </summary>
+    bool MatchesWorkSexRule(World world, ulong residentId, WorkSexRule rule)
+    {
+        if (rule == WorkSexRule.Anyone) return true;
+        var c = world.LastingIds.Find(new LastingId(residentId));
+        if (c.IsNone || !world.Characters.TryResolveNext(c, out int slot) || world.Characters.Cold(slot) is not { Race.StringId: { } raceId } cold)
+            return false;
+        if (!SettlerData.HasTwoSexes(raceId)) return false;
+        bool female = CharacterIsFemale(cold);
+        return rule == WorkSexRule.WomenOnly ? female : !female;
+    }
+
+    /// <summary>Whether resident <paramref name="residentId"/> is eligible to hold <paramref name="line"/> in town <paramref name="townKey"/>.</summary>
+    bool EligibleForLine(World world, string townKey, string line, ulong residentId) =>
+        MatchesWorkSexRule(world, residentId, LineSexRuleOf(townKey, line));
+
+    /// <summary>The first idle resident of <paramref name="townKey"/> eligible for <paramref name="line"/>, or 0 when none qualifies.</summary>
+    ulong FirstEligibleIdle(World world, string townKey, string line)
+    {
+        foreach (ulong id in IdleResidents(world, townKey))
+            if (EligibleForLine(world, townKey, line, id)) return id;
+        return 0;
+    }
+
+    /// <summary>
+    /// Updates a work line's worker sex rule and immediately steps off any current holders who no longer match it.
+    /// </summary>
+    void ApplyLineSexRule(World world, PlayerTown town, TownState state, string line, WorkSexRule rule, string actor)
+    {
+        if (string.IsNullOrEmpty(line) || rule > WorkSexRule.WomenOnly) return;
+        if (TryParseAnimalLine(line, out _, out _, out _)) return;
+        string key = state.Key;
+        string dictKey = key + "#" + line;
+        var old = LineSexRuleOf(key, line);
+        if (old == rule) return;
+        if (rule == WorkSexRule.Anyone) _lineSexRules.Remove(dictKey);
+        else _lineSexRules[dictKey] = rule;
+
+        int steppedOff = 0;
+        if (rule != WorkSexRule.Anyone)
+            steppedOff = RemoveIneligibleHolders(world, town, key, line, rule);
+
+        string label = LineDisplayLabel(line);
+        string ruleWords = rule switch
+        {
+            WorkSexRule.MenOnly => "men only",
+            WorkSexRule.WomenOnly => "women only",
+            _ => "anyone",
+        };
+        string suffix = steppedOff > 0 ? $" ({steppedOff} worker{(steppedOff == 1 ? "" : "s")} stepped off)" : "";
+        state.Tell(world.GameHours, $"{actor}{label} now takes {ruleWords}{suffix}");
+        Log($"{town.Name}: line {line} sex rule set to {rule}; {steppedOff} holder(s) stepped off");
+        _dirty = true;
+    }
+
+    string LineDisplayLabel(string line)
+    {
+        if (line.StartsWith(PatrolGuardLine, StringComparison.Ordinal)) return "Patrol guards";
+        if (line.StartsWith(GateGuardLine, StringComparison.Ordinal)) return "Gate guards";
+        if (line.StartsWith(RunnerLine, StringComparison.Ordinal)) return "Porters";
+        if (line.StartsWith(JailorLine, StringComparison.Ordinal)) return "Jailors";
+        if (line.StartsWith(TraderLine, StringComparison.Ordinal)) return "Caravan traders";
+        if (line.StartsWith(CaravanGuardLine, StringComparison.Ordinal)) return "Caravan guards";
+        if (line.StartsWith(PatrolLeaderLine, StringComparison.Ordinal)) return "Patrol leaders";
+        if (line.StartsWith(RoadGuardLine, StringComparison.Ordinal)) return "Road guards";
+        if (line.StartsWith(HandlerLine, StringComparison.Ordinal)) return "Beast handlers";
+        if (line.StartsWith(CustomJobLine, StringComparison.Ordinal)
+            && _customJobs.TryGetValue(line[CustomJobLine.Length..], out var def)) return def.Name;
+        int bar = line.IndexOf('|');
+        return bar >= 0 && bar + 1 < line.Length ? line[(bar + 1)..] : line;
+    }
+
+    int RemoveIneligibleHolders(World world, PlayerTown town, string key, string line, WorkSexRule rule)
+    {
+        int removed = 0;
+        if (line.StartsWith(PatrolGuardLine, StringComparison.Ordinal))
+        {
+            foreach (ulong id in _patrolGuards.Where(p => p.Value == key).Select(p => p.Key).ToList())
+                if (CanLeaveOrEvict(world, id) && !MatchesWorkSexRule(world, id, rule)) { Release(world, town, id); removed++; }
+        }
+        else if (line.StartsWith(GateGuardLine, StringComparison.Ordinal))
+        {
+            string gateId = line[GateGuardLine.Length..];
+            foreach (ulong id in _gateGuards.Where(p => p.Value.Town == key && p.Value.Gate == gateId).Select(p => p.Key).ToList())
+                if (CanLeaveOrEvict(world, id) && !MatchesWorkSexRule(world, id, rule)) { Release(world, town, id); removed++; }
+        }
+        else if (line.StartsWith(RunnerLine, StringComparison.Ordinal))
+        {
+            foreach (ulong id in _runners.Where(p => p.Value == key).Select(p => p.Key).ToList())
+                if (!MatchesWorkSexRule(world, id, rule)) { StopRunner(world, id); removed++; }
+        }
+        else if (line.StartsWith(JailorLine, StringComparison.Ordinal))
+        {
+            foreach (ulong id in _jailors.Where(p => p.Value == key).Select(p => p.Key).ToList())
+                if (!MatchesWorkSexRule(world, id, rule)) { StopJailor(world, id); removed++; }
+        }
+        else if (line.StartsWith(TraderLine, StringComparison.Ordinal))
+        {
+            foreach (ulong id in _traders.Where(p => p.Value == key).Select(p => p.Key).ToList())
+                if (!MatchesWorkSexRule(world, id, rule)) { StopTrader(world, id); removed++; }
+        }
+        else if (line.StartsWith(CaravanGuardLine, StringComparison.Ordinal))
+        {
+            foreach (ulong id in _caravanGuards.Where(p => p.Value == key).Select(p => p.Key).ToList())
+                if (!MatchesWorkSexRule(world, id, rule)) { StopCaravanGuard(world, id); removed++; }
+        }
+        else if (line.StartsWith(PatrolLeaderLine, StringComparison.Ordinal))
+        {
+            foreach (ulong id in _patrolLeaders.Where(p => p.Value == key).Select(p => p.Key).ToList())
+                if (!MatchesWorkSexRule(world, id, rule)) { StopPatrolLeader(world, id); removed++; }
+        }
+        else if (line.StartsWith(RoadGuardLine, StringComparison.Ordinal))
+        {
+            foreach (ulong id in _roadGuards.Where(p => p.Value == key).Select(p => p.Key).ToList())
+                if (!MatchesWorkSexRule(world, id, rule)) { StopRoadGuard(world, id); removed++; }
+        }
+        else if (line.StartsWith(HandlerLine, StringComparison.Ordinal))
+        {
+            foreach (ulong id in _handlers.Where(p => p.Value == key).Select(p => p.Key).ToList())
+                if (!MatchesWorkSexRule(world, id, rule)) { StopHandler(world, id); removed++; }
+        }
+        else if (line.StartsWith(CustomJobLine, StringComparison.Ordinal))
+        {
+            string jobId = line[CustomJobLine.Length..];
+            foreach (ulong id in _customJobHolders.Where(p => p.Value == jobId).Select(p => p.Key).ToList())
+                if (!MatchesWorkSexRule(world, id, rule)) { StopCustomJob(world, id); removed++; }
+        }
+        else
+        {
+            foreach (var (id, h) in _holders.Where(p => p.Value.Town == key && LineOf(world, p.Value) == line).ToList())
+            {
+                if (MatchesWorkSexRule(world, id, rule)) continue;
+                string? jobKey = JobUniformKeyOf(world, id);
+                if (_holders.Remove(id))
+                {
+                    DropGiven(world, id);
+                    if (jobKey is not null) HandInCurrentJobUniform(world, id, jobKey);
+                    removed++;
+                }
+            }
+        }
+        return removed;
+    }
+
+    /// <summary>
     /// The one way to ask whether a post has a place free on a shift: its own places and the line's limit both. Never compare
     /// <see cref="HoldersOn"/> with <see cref="WorkPost.Places"/> alone where a worker is being placed.
     /// </summary>
@@ -458,6 +614,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     bool AddToLine(World world, PlayerTown town, string key, string line, ulong id, bool tell = true)
     {
+        if (!EligibleForLine(world, key, line, id)) return false;
         if (ParseTownCustomKind(line, key) is { } kindId && FiefdomApi.FindJobKind(kindId) is { IsTownWide: true } kind)
         {
             var chours = HoursOf(key, line, kind.DefaultHours);
@@ -607,8 +764,8 @@ public sealed partial class FiefdomSystem
                 ApplyAddCustomJobWorker(world, new AddCustomJobWorker(add.Town, add.Line[CustomJobLine.Length..], add.Character) { Tick = world.Tick });
                 return true;
             case AddWorker add:
-                ulong id = add.Character.IsNone ? IdleResidents(world, key).FirstOrDefault() : ResidentLasting(world, add.Character);
-                if (id == 0 || _residents[id].Town != key || IsGuard(id)) return true;
+                ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
+                if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)) return true;
                 StopRoles(world, id);
                 string? oldJobKey = JobUniformKeyOf(world, id);
                 _holders.Remove(id, out var before);
@@ -638,6 +795,20 @@ public sealed partial class FiefdomSystem
                 else _lineHours[key + "#" + set.Line] = set.Hours;
                 if (set.Line.StartsWith(PatrolLeaderLine, StringComparison.Ordinal))
                     TownOf(key).Tell(world.GameHours, $"Road patrols now keep {set.Hours switch { Hours.Day => "day hours", Hours.Night => "night hours", Hours.TwoShifts => "two shifts, day and night", _ => "day and night" }}");
+                if (set.Line.StartsWith(GateGuardLine, StringComparison.Ordinal))
+                {
+                    string gateId = set.Line[GateGuardLine.Length..];
+                    int maxGate = GuardsPerGate * (set.Hours == Hours.TwoShifts ? 2 : 1);
+                    int keptGate = 0;
+                    foreach (var (gid, ginfo) in _gateGuards.ToList())
+                    {
+                        if (ginfo.Town != key || ginfo.Gate != gateId) continue;
+                        if (++keptGate <= maxGate) continue;
+                        string gname = _residents.TryGetValue(gid, out var gr) ? gr.Name : "A gate guard";
+                        Release(world, town, gid);
+                        TownOf(key).Tell(world.GameHours, $"{gname} left the gate guards: the new hours have no place for them");
+                    }
+                }
                 var workers = _holders.Where(h => h.Value.Town == key && LineOf(world, h.Value) == set.Line)
                     .Select(h => (Id: h.Key, JobKey: JobUniformKeyOf(world, h.Key))).ToList();
                 foreach (var (w, _) in workers) _holders.Remove(w);
@@ -647,7 +818,14 @@ public sealed partial class FiefdomSystem
                         HandInCurrentJobUniform(world, w, wKey);
                         TownOf(key).Tell(world.GameHours, $"{_residents[w].Name} has no post now: the new hours have no place for them");
                     }
-                if (workers.Count > 0) TownOf(key).Tell(world.GameHours, $"The {set.Line[(set.Line.IndexOf('|') + 1)..]} work now keeps {set.Hours switch { Hours.Day => "day hours", Hours.Night => "night hours", Hours.TwoShifts => "two shifts", _ => "day and night" }}");
+                if (workers.Count > 0)
+                {
+                    string label = set.Line.StartsWith(ShopLine, StringComparison.Ordinal)
+                        && world.Buildings.Find(set.Line[ShopLine.Length..]) is { } shopSite
+                        ? EngineHooks.SiteDisplayName(shopSite)
+                        : set.Line[(set.Line.LastIndexOf('|') + 1)..];
+                    TownOf(key).Tell(world.GameHours, $"The {label} work now keeps {set.Hours switch { Hours.Day => "day hours", Hours.Night => "night hours", Hours.TwoShifts => "two shifts", _ => "day and night" }}");
+                }
                 Log($"{town.Name}: line {set.Line} keeps {set.Hours}; {workers.Count} worker(s) placed again");
                 _dirty = true;
                 return true;
@@ -885,16 +1063,86 @@ public sealed partial class FiefdomSystem
                     DropGiven(world, id);
                 }
                 return true;
-            case SetShift set when ResidentLasting(world, set.Character) is var id and not 0 && _holders.TryGetValue(id, out var holder)
-                && FindTown(world, holder.Town) is { } stown && PostAt(world, stown.Number, holder.Site, holder.Offer) is { } post
-                && PlacesLimit(holder.Town, LineOf(post)) is var setLimit && setLimit != 0
-                && HasPlace(world, holder.Town, post, setLimit, set.Shift, id):
-                _holders[id] = holder with { Shift = set.Shift };
+            case SetShift set:
+                ApplySetShift(world, set);
                 return true;
-            case ClearPost or SetShift:
+            case ClearPost:
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Moves a resident's post to <see cref="SetShift.Shift"/> when that shift has an open place; when the target shift on a two-shift post or
+    /// line is already full, swaps shifts with a worker on the target shift (preferring the same building/site first, then the same work line).
+    /// </summary>
+    void ApplySetShift(World world, SetShift set)
+    {
+        ulong id = ResidentLasting(world, set.Character);
+        if (id == 0 || !_holders.TryGetValue(id, out var holder) || holder.Shift == set.Shift) return;
+        if (FindTown(world, holder.Town) is not { } stown) return;
+
+        // Town-wide mod-offered custom job (no specific building site).
+        if (holder.Site.Length == 0 && holder.CustomKind is { Length: > 0 } customKind)
+        {
+            if (FiefdomApi.FindJobKind(customKind) is not { IsTownWide: true } kind) return;
+            string cline = TownCustomLineKey(customKind, holder.Town);
+            int cap = Math.Max(0, kind.TownPlaces!(ResidentsOf(holder.Town)));
+            if (PlacesLimit(holder.Town, cline) is { } cl) cap = Math.Min(cap, cl);
+            if (cap <= 0) return;
+
+            if (CountTownCustom(holder.Town, customKind, set.Shift, id) < cap)
+            {
+                _holders[id] = holder with { Shift = set.Shift };
+                return;
+            }
+            if (holder.Shift is Shift.Day or Shift.Night && set.Shift is Shift.Day or Shift.Night
+                && HoursOf(holder.Town, cline, kind.DefaultHours) == Hours.TwoShifts)
+            {
+                foreach (var (otherId, other) in _holders)
+                {
+                    if (otherId == id || other.Town != holder.Town || other.CustomKind != customKind
+                        || other.Site.Length != 0 || other.Shift != set.Shift) continue;
+                    _holders[id] = holder with { Shift = set.Shift };
+                    _holders[otherId] = other with { Shift = holder.Shift };
+                    return;
+                }
+            }
+            return;
+        }
+
+        if (PostAt(world, stown.Number, holder.Site, holder.Offer, holder.CustomKind) is not { } post) return;
+        string line = LineOf(post);
+        int? setLimit = PlacesLimit(holder.Town, line);
+        if (setLimit == 0) return;
+
+        if (HasPlace(world, holder.Town, post, setLimit, set.Shift, id))
+        {
+            _holders[id] = holder with { Shift = set.Shift };
+            return;
+        }
+
+        if (holder.Shift is Shift.Day or Shift.Night && set.Shift is Shift.Day or Shift.Night
+            && HoursOf(holder.Town, line, FiefdomApi.FindJobKind(post.CustomKind)?.DefaultHours ?? Hours.DayAndNight) == Hours.TwoShifts)
+        {
+            ulong swapWith = 0;
+            foreach (var (otherId, other) in _holders)
+            {
+                if (otherId == id || other.Town != holder.Town || other.Shift != set.Shift) continue;
+                if (other.Site == holder.Site && other.Offer == holder.Offer && other.CustomKind == holder.CustomKind)
+                {
+                    swapWith = otherId;
+                    break;
+                }
+                if (swapWith == 0 && LineOf(world, other) == line) swapWith = otherId;
+            }
+            if (swapWith != 0)
+            {
+                var other = _holders[swapWith];
+                _holders[id] = holder with { Shift = set.Shift };
+                _holders[swapWith] = other with { Shift = holder.Shift };
+            }
+        }
     }
 
     /// <summary>
@@ -906,6 +1154,7 @@ public sealed partial class FiefdomSystem
         if (world.Buildings.FindTown(assign.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
         ulong id = ResidentLasting(world, assign.Character);
         if (id == 0 || _residents[id].Town != key || IsGuard(id) || PostAt(world, town.Number, assign.Site, assign.Offer) is not { } post) return;
+        if (!EligibleForLine(world, key, LineOf(post), id)) return;
 
         if (FreeShift(world, key, post, HoursOf(key, LineOf(post)), id) is not { } s) return;
 
@@ -997,6 +1246,7 @@ public sealed partial class FiefdomSystem
             idle++;
             foreach (var post in posts)
             {
+                if (!EligibleForLine(world, state.Key, LineOf(post), id)) continue;
                 if (HoldersOn(post, Shift.Day) >= post.Places && HoldersOn(post, Shift.Night) >= post.Places) continue;
                 Assign(world, new AssignPost(town.Number, c, post.Site.Id, post.Offer) { Tick = world.Tick });
                 break;

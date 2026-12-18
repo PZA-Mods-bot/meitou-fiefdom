@@ -128,7 +128,7 @@ public static class Steward
     /// </summary>
     public static string Describe(int personality) => personality switch
     {
-        Kind => "Keeps your rules, but takes in the poor and hungry even of a race you keep out.",
+        Kind => "Keeps your rules, but takes in the poor and hungry even when your rules keep them out.",
         Cruel => "Keeps your rules, and turns away anyone who can't pay their way.",
         Smart => "Keeps your rules, and takes only people who bring a trade the town lacks.",
         Fearful => "Keeps your rules, and turns away armed strangers.",

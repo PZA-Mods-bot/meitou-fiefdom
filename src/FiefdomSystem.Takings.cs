@@ -61,7 +61,7 @@ public sealed partial class FiefdomSystem : ITradeObserver
             ReportSale(world, key, town.Name, sale.Site, buyer, _data.Db.Find(sale.Record)?.Name ?? sale.Record, sale.Price);
         }
         // Skip staffed merchant faction shops: their proceeds go to the merchant squad's purse (player cut is recorded via RecordPlayerCut).
-        if (ShopSquadOf(world, sale.Site) is not null) return;
+        if (ShopSquadOf(world, sale.Site) is { Shop: not null }) return;
         if (world.Characters.TryResolveNext(sale.Seller.Character, out int ss) && world.Characters.Cold(ss) is { } sc
             && world.Squads.Find(sc.SquadId) is { OwnPurse: true })
             return;

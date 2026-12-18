@@ -458,6 +458,7 @@ public sealed partial class FiefdomSystem
         _lineHours.Remove(def.Town + "#" + CustomJobLine + def.Id);
         if (_towns.TryGetValue(def.Town, out var state))
             state.JobUniforms.Remove(CustomJobLine + def.Id);
+        _lineSexRules.Remove(def.Town + "#" + CustomJobLine + def.Id);
         _dirty = true;
         TownOf(def.Town).Tell(world.GameHours, $"Deleted custom job: {def.Name}");
         Log($"custom job {def.Id} ({def.Name}): deleted ({holders.Count} worker(s) returned to idle)");
@@ -469,8 +470,9 @@ public sealed partial class FiefdomSystem
         if (!_customJobs.TryGetValue(cmd.JobId, out var def) || def.Town != key) return;
         if (def.Capacity > 0 && CustomJobHolderCount(def.Id) >= def.Capacity) return;
 
-        ulong id = cmd.Character.IsNone ? IdleResidents(world, key).FirstOrDefault() : ResidentLasting(world, cmd.Character);
-        if (id == 0 || !_residents.TryGetValue(id, out var res) || res.Town != key || IsGuard(id)) return;
+        string lineKey = CustomJobLine + def.Id;
+        ulong id = cmd.Character.IsNone ? FirstEligibleIdle(world, key, lineKey) : ResidentLasting(world, cmd.Character);
+        if (id == 0 || !_residents.TryGetValue(id, out var res) || res.Town != key || IsGuard(id) || !EligibleForLine(world, key, lineKey, id)) return;
 
         AssignToCustomJob(world, town, def, id);
     }
@@ -492,6 +494,7 @@ public sealed partial class FiefdomSystem
     bool AssignToCustomJob(World world, PlayerTown town, CustomJobDef def, ulong id)
     {
         if (!_residents.TryGetValue(id, out var res) || res.Town != def.Town) return false;
+        if (!EligibleForLine(world, def.Town, CustomJobLine + def.Id, id)) return false;
         if (def.Capacity > 0 && CustomJobHolderCount(def.Id) >= def.Capacity) return false;
 
         string? oldJobKey = JobUniformKeyOf(world, id);

@@ -18,7 +18,7 @@ static class Spawns
 {
     delegate int OptionsPlatoonInvoker(
         PopulationSystem population, World world, int faction, string templateId, int homeSite,
-        Vector2 around, float minRadius, float maxRadius, long money, IReadOnlySet<string>? allowedRaces);
+        Vector2 around, float minRadius, float maxRadius, long money, IReadOnlySet<string>? allowedRaces, bool? female);
 
     /// <summary>
     /// Compiled invoker for <c>PopulationSystem.SpawnPlatoon(..., SpawnOptions)</c> when the running MeitouClient provides
@@ -43,12 +43,12 @@ static class Spawns
     /// Returns its platoon id, or -1 when no place was found.
     /// </summary>
     public static int Platoon(PopulationSystem population, World world, int faction, string templateId, int homeSite, Vector2 around,
-        float minRadius, float maxRadius, long money, IReadOnlySet<string>? allowedRaces = null)
+        float minRadius, float maxRadius, long money, IReadOnlySet<string>? allowedRaces = null, bool? female = null)
     {
         if (OptionsInvoker is { } invoke)
         {
             var filter = allowedRaces is { Count: > 0 } ? allowedRaces : null;
-            return invoke(population, world, faction, templateId, homeSite, around, minRadius, maxRadius, money, filter);
+            return invoke(population, world, faction, templateId, homeSite, around, minRadius, maxRadius, money, filter, female);
         }
 
         var args = new object?[Widest.Parameters.Length];
@@ -85,8 +85,10 @@ static class Spawns
 
             var moneyProp = optionsType.GetProperty("Money", BindingFlags.Public | BindingFlags.Instance);
             var racesProp = optionsType.GetProperty("AllowedRaces", BindingFlags.Public | BindingFlags.Instance);
+            var femaleProp = optionsType.GetProperty("Female", BindingFlags.Public | BindingFlags.Instance);
             if (moneyProp is null || moneyProp.PropertyType != typeof(long) || !moneyProp.CanWrite) return null;
             if (racesProp is null || racesProp.PropertyType != typeof(IReadOnlySet<string>) || !racesProp.CanWrite) return null;
+            if (femaleProp is not null && (femaleProp.PropertyType != typeof(bool?) || !femaleProp.CanWrite)) femaleProp = null;
 
             var ctor = optionsType.GetConstructor([typeof(float), typeof(bool)]);
             if (ctor is null) return null;
@@ -107,15 +109,22 @@ static class Spawns
             var maxParam = Expression.Parameter(typeof(float), "maxRadius");
             var moneyParam = Expression.Parameter(typeof(long), "money");
             var racesParam = Expression.Parameter(typeof(IReadOnlySet<string>), "allowedRaces");
+            var femaleParam = Expression.Parameter(typeof(bool?), "female");
+
+            var bindings = new List<MemberBinding>(3)
+            {
+                Expression.Bind(moneyProp, moneyParam),
+                Expression.Bind(racesProp, racesParam),
+            };
+            if (femaleProp is not null) bindings.Add(Expression.Bind(femaleProp, femaleParam));
 
             var newOptions = Expression.MemberInit(
                 Expression.New(ctor, Expression.Constant(1f), Expression.Constant(false)),
-                Expression.Bind(moneyProp, moneyParam),
-                Expression.Bind(racesProp, racesParam));
+                bindings);
 
             var call = Expression.Call(popParam, method, worldParam, factionParam, templateParam, homeParam, aroundParam, minParam, maxParam, newOptions);
             return Expression.Lambda<OptionsPlatoonInvoker>(
-                call, popParam, worldParam, factionParam, templateParam, homeParam, aroundParam, minParam, maxParam, moneyParam, racesParam).Compile();
+                call, popParam, worldParam, factionParam, templateParam, homeParam, aroundParam, minParam, maxParam, moneyParam, racesParam, femaleParam).Compile();
         }
         catch
         {
