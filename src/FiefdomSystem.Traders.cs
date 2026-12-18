@@ -426,9 +426,7 @@ public sealed partial class FiefdomSystem
         if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
         {
             HandInJobUniform(world, cold, key, TraderTitleKey);
-            if (cold.Running is { Row: (TaskType)TraderRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
-            for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-                if (cold.Jobs[i].Type == (TaskType)TraderRow) cold.Jobs.RemoveAt(i);
+            DropRow(world, slot, cold, TraderRow);
         }
         if (_residents.TryGetValue(id, out var r)) TownOf(key).Tell(world.GameHours, $"{r.Name} is no longer a town trader");
         _dirty = true;
@@ -626,9 +624,7 @@ public sealed partial class FiefdomSystem
                 cold.Jobs.Insert(0, new PermaJob((TaskType)TraderRow, ""));
             else if (!on && hasJob)
             {
-                if (cold.Running is { Row: (TaskType)TraderRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
-                for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-                    if (cold.Jobs[i].Type == (TaskType)TraderRow) cold.Jobs.RemoveAt(i);
+                DropRow(world, slot, cold, TraderRow);
             }
 
             if (on)

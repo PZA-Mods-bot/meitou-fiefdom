@@ -143,9 +143,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void DropRunnerJob(World world, CharacterId c, int slot, CharacterCold cold)
     {
-        if (cold.Running is { Row: (TaskType)RunnerRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
-        for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-            if (cold.Jobs[i].Type == (TaskType)RunnerRow) SendProductionForChar(world, c, new Meitou.Simulation.Production.RemoveJob(c, i) { Tick = world.Tick });
+        DropRow(world, slot, cold, RunnerRow);
     }
 
     /// <summary>

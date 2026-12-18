@@ -127,11 +127,9 @@ public sealed partial class FiefdomSystem
         _dirty = true;
     }
 
-    static void DropStewardJob(World world, int slot, CharacterCold cold)
+    void DropStewardJob(World world, int slot, CharacterCold cold)
     {
-        if (cold.Running is { Row: (TaskType)StewardRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
-        for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-            if (cold.Jobs[i].Type == (TaskType)StewardRow) cold.Jobs.RemoveAt(i);
+        DropRow(world, slot, cold, StewardRow);
     }
 
     /// <summary>

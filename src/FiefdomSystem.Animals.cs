@@ -534,9 +534,7 @@ public sealed partial class FiefdomSystem
         if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
         {
             HandInJobUniform(world, cold, key, HandlerTitleKey);
-            if (cold.Running is { Row: (TaskType)BeastHandlerRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
-            for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-                if (cold.Jobs[i].Type == (TaskType)BeastHandlerRow) cold.Jobs.RemoveAt(i);
+            DropRow(world, slot, cold, BeastHandlerRow);
         }
         if (_residents.TryGetValue(id, out var r)) TownOf(key).Tell(world.GameHours, $"{r.Name} is no longer a beast handler");
         _dirty = true;
@@ -1159,9 +1157,7 @@ public sealed partial class FiefdomSystem
             {
                 // Unpaid or off shift: stop now, mid-round too, rather than stand frozen in the job.
                 if (_handlerRounds.ContainsKey(id)) EndHandlerRound(world, id, slot, cold);
-                if (isCustom)
-                    for (int ji = cold.Jobs.Count - 1; ji >= 0; ji--)
-                        if (cold.Jobs[ji].Type == (TaskType)BeastHandlerRow) cold.Jobs.RemoveAt(ji);
+                if (isCustom) DropRow(world, slot, cold, BeastHandlerRow);
                 continue;
             }
             if (cold.InCombat || cold.Medical.Incapacitated) continue;

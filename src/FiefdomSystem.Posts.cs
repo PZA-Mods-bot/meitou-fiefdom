@@ -1185,7 +1185,7 @@ public sealed partial class FiefdomSystem
     /// is never counted as Fiefdom's. Nor is another mod's job given to someone holding one of its type that Fiefdom did not give: the game
     /// keeps one per type and would move theirs.
     /// </summary>
-    void KeepJobs(World world, ulong id, CharacterId c, CharacterCold cold)
+    void KeepJobs(World world, ulong id, CharacterId c, CharacterCold cold, bool keepOrder = true)
     {
         if (_given.TryGetValue(id, out var given))
             for (int i = given.Count - 1; i >= 0; i--)
@@ -1224,17 +1224,6 @@ public sealed partial class FiefdomSystem
             }
         }
 
-        // If _wanted jobs already present in cold.Jobs are out of priority order (for example after reordering custom duties or when
-        // TownMining reassigns a worker's primary mine), take off Fiefdom's given jobs so the add loop below re-adds them in exact order.
-        if (_wanted.Count > 1 && given is { Count: > 0 } && WantedOutOfOrder(cold))
-        {
-            for (int i = given.Count - 1; i >= 0; i--)
-            {
-                TakeGiven(world, c, cold, given[i]);
-                given.RemoveAt(i);
-            }
-        }
-
         foreach (var (job, order) in _wanted)
         {
             if (Has(cold, job) || HoldsOthers(cold, job, given)) continue;
@@ -1245,32 +1234,71 @@ public sealed partial class FiefdomSystem
         }
 
         if (given is { Count: 0 }) _given.Remove(id);
+        if (keepOrder) KeepOrder(world, c, cold, given);
     }
 
     /// <summary>
-    /// Whether any <see cref="_wanted"/> job currently in <paramref name="cold"/>'s job list appears at a lower index than a higher-priority
-    /// <see cref="_wanted"/> job.
+    /// Where each of a custom job holder's duty rows belongs in their list (<see cref="RankRow"/>), filled with <see cref="_wanted"/> and empty
+    /// for everyone else.
     /// </summary>
-    bool WantedOutOfOrder(CharacterCold cold)
+    readonly List<(int Row, int Rank)> _rowRanks = [];
+
+    /// <summary>
+    /// The rank of each job on the list being ordered (-1 for one <see cref="KeepOrder"/> leaves where it is), reused.
+    /// </summary>
+    readonly List<int> _ranks = [];
+
+    /// <summary>
+    /// The one way Fiefdom keeps a holder's list in the order they should work it: each job Fiefdom gave in <see cref="_wanted"/>'s order, and
+    /// each custom duty's row (<see cref="_rowRanks"/>) at its duty's place among them. Jobs out of order move up with the engine's
+    /// <see cref="MoveJob"/>, which keeps the running job's index, so nothing is taken off or given again; jobs the player or another mod gave
+    /// stay where they are. Free when the list is already in order.
+    /// </summary>
+    void KeepOrder(World world, CharacterId c, CharacterCold cold, List<GivenJob>? given)
     {
-        int prev = -1;
+        if (_wanted.Count + _rowRanks.Count < 2) return;
+        _ranks.Clear();
+        bool sorted = true;
+        int top = -1;
+        foreach (var j in cold.Jobs)
+        {
+            int r = RankOf(j, given);
+            _ranks.Add(r);
+            if (r < 0) continue;
+            if (r < top) sorted = false;
+            else top = r;
+        }
+        if (sorted) return;
+
+        // An insertion sort over the ranked jobs: each moves up to just before the first ranked job above it that should come after it.
+        for (int i = 1; i < _ranks.Count; i++)
+        {
+            int r = _ranks[i];
+            if (r < 0) continue;
+            int to = -1;
+            for (int p = 0; p < i; p++)
+                if (_ranks[p] > r) { to = p; break; }
+            if (to < 0) continue;
+            SendProductionForChar(world, c, new MoveJob(c, i, to) { Tick = world.Tick });
+            _ranks.RemoveAt(i);
+            _ranks.Insert(to, r);
+        }
+    }
+
+    /// <summary>
+    /// A job's place for <see cref="KeepOrder"/>: a duty row's rank, or a wanted job Fiefdom gave at its place in <see cref="_wanted"/>; -1 else.
+    /// </summary>
+    int RankOf(PermaJob j, List<GivenJob>? given)
+    {
+        foreach (var (row, rank) in _rowRanks)
+            if (j.Type == (TaskType)row) return rank;
+        if (given is null) return -1;
         for (int w = 0; w < _wanted.Count; w++)
         {
-            var target = _wanted[w].Job;
-            int found = -1;
-            for (int j = 0; j < cold.Jobs.Count; j++)
-            {
-                if (cold.Jobs[j].Type == target.Type && (cold.Jobs[j].Site ?? "") == target.Site)
-                {
-                    found = j;
-                    break;
-                }
-            }
-            if (found < 0) continue;
-            if (found < prev) return true;
-            prev = found;
+            if (!IsJob(j, _wanted[w].Job)) continue;
+            return given.Contains(_wanted[w].Job) ? w * 64 + 63 : -1;
         }
-        return false;
+        return -1;
     }
 
     /// <summary>
@@ -1311,6 +1339,23 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
+    /// The one way to take one of Fiefdom's own rows (<see cref="RunnerRow"/>, <see cref="JailorRow"/> and the rest) off a character's list: the
+    /// task running on the row ends, then each copy goes through the engine's <see cref="RemoveJob"/>, which keeps the running job's index
+    /// pointing at its job. Never <c>cold.Jobs.RemoveAt</c> a row directly: the running index would then point at the job after it.
+    /// </summary>
+    void DropRow(World world, int slot, CharacterCold cold, int row, TaskEnd end = TaskEnd.Stopped)
+    {
+        if (cold.Running is { } run && run.Row == (TaskType)row) TaskStart.End(world, slot, end);
+        var c = CharacterId.None;
+        for (int i = cold.Jobs.Count - 1; i >= 0; i--)
+        {
+            if (cold.Jobs[i].Type != (TaskType)row) continue;
+            if (c.IsNone) c = world.Characters.IdOf(slot);
+            SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
+        }
+    }
+
+    /// <summary>
     /// Townspeople holding no post who still have jobs Fiefdom gave (left a post, became a guard or a runner, were evicted): those jobs go.
     /// </summary>
     void DropLeftovers(World world)
@@ -1318,18 +1363,54 @@ public sealed partial class FiefdomSystem
         if (_given.Count > 0)
             foreach (ulong id in _given.Keys.Where(k => !_holders.ContainsKey(k) && !_customJobHolders.ContainsKey(k)).ToList()) DropGiven(world, id);
 
-        // Duty jobs left on townspeople without a custom job (given before Fiefdom recorded them): every ten seconds, as they only ever linger.
+        // Every ten seconds, as they only ever linger, on townspeople without a custom job: duty jobs (given before Fiefdom recorded them) on those
+        // holding no post, and on anyone a custom duty's row their own role does not run (left by leaving a custom job before that dropped them).
         if (world.Tick % 300 != 0) return;
         var table = world.Characters;
         foreach (var (id, _) in _residents)
         {
-            if (_holders.ContainsKey(id) || _customJobHolders.ContainsKey(id)) continue;
+            if (_customJobHolders.ContainsKey(id)) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold || InLentSquad(cold)) continue;
+            foreach (int row in s_dutyRows)
+            {
+                if (RunsRow(id, row) || !HasRow(cold, row)) continue;
+                DropRow(world, slot, cold, row);
+                Log($"{cold.Name}: took off the leftover job row {row}, which no role of theirs runs");
+            }
+            if (_holders.ContainsKey(id)) continue;
             for (int i = cold.Jobs.Count - 1; i >= 0; i--)
                 if (IsDutyJob(cold.Jobs[i])) SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
         }
     }
+
+    /// <summary>
+    /// The rows a custom job's duties share with a town role: porter, jailor, beast handler, steward and gate guard.
+    /// </summary>
+    static readonly int[] s_dutyRows = [RunnerRow, JailorRow, BeastHandlerRow, StewardRow, GateGuardRow];
+
+    /// <summary>
+    /// Whether the job list holds one of Fiefdom's rows.
+    /// </summary>
+    static bool HasRow(CharacterCold cold, int row)
+    {
+        foreach (var j in cold.Jobs)
+            if (j.Type == (TaskType)row) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="id"/>'s own town role (not a custom job) runs <paramref name="row"/>.
+    /// </summary>
+    bool RunsRow(ulong id, int row) => row switch
+    {
+        RunnerRow => _runners.ContainsKey(id),
+        JailorRow => _jailors.ContainsKey(id),
+        BeastHandlerRow => _handlers.ContainsKey(id),
+        StewardRow => IsSteward(id),
+        GateGuardRow => _gateGuards.ContainsKey(id),
+        _ => true,
+    };
 
     /// <summary>
     /// Whether <paramref name="cold"/> belongs to a squad another mod lent the town: its jobs are its lender's business.

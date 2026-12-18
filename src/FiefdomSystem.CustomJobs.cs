@@ -379,53 +379,59 @@ public sealed partial class FiefdomSystem
 
     void CleanupRemovedDuty(World world, CustomJobDef def, CustomDuty removed)
     {
-        bool stillHas = def.Duties.Any(d => d.Kind == removed.Kind);
-        if (stillHas) return;
-        var table = world.Characters;
+        if (def.Duties.Any(d => d.Kind == removed.Kind)) return;
+        // Meals and Tidy share the porter's row: it goes only once neither is left.
+        if (removed.Kind is CustomDutyKind.DeliverMeals or CustomDutyKind.TidyItems
+            && def.Duties.Any(d => d.Kind is CustomDutyKind.DeliverMeals or CustomDutyKind.TidyItems)) return;
         foreach (var (rid, jid) in _customJobHolders)
+            if (jid == def.Id) EndDutyFor(world, rid, removed.Kind);
+    }
+
+    /// <summary>
+    /// The custom duties Fiefdom's own systems run with a row of their own or a round in progress, ended by <see cref="EndDutyFor"/>.
+    /// </summary>
+    static readonly CustomDutyKind[] s_rowDuties =
+    [
+        CustomDutyKind.BeastHandler, CustomDutyKind.DeliverMeals, CustomDutyKind.Jailor, CustomDutyKind.GuardGate,
+        CustomDutyKind.StewardDuties, CustomDutyKind.StandPost,
+    ];
+
+    /// <summary>
+    /// The one way a custom job holder stops one duty Fiefdom's own systems run (<see cref="s_rowDuties"/>): its round ends and its row comes off
+    /// their list. Used when the duty leaves the job and, for every such duty, when the holder leaves the job; never drop these rows piecemeal.
+    /// </summary>
+    void EndDutyFor(World world, ulong rid, CustomDutyKind kind)
+    {
+        var table = world.Characters;
+        var c = world.LastingIds.Find(new LastingId(rid));
+        int slot = -1;
+        var cold = !c.IsNone && table.TryResolveNext(c, out slot) ? table.Cold(slot) : null;
+        switch (kind)
         {
-            if (jid != def.Id) continue;
-            var c = world.LastingIds.Find(new LastingId(rid));
-            int slot = -1;
-            bool resolved = !c.IsNone && table.TryResolveNext(c, out slot) && table.Cold(slot) is not null;
-            var cold = resolved ? table.Cold(slot)! : null;
-            switch (removed.Kind)
-            {
-                case CustomDutyKind.BeastHandler:
-                    if (resolved && _handlerRounds.ContainsKey(rid)) EndHandlerRound(world, rid, slot, cold!);
-                    _handlerRounds.Remove(rid);
-                    if (cold is not null)
-                        for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-                            if (cold.Jobs[i].Type == (TaskType)BeastHandlerRow) cold.Jobs.RemoveAt(i);
-                    break;
-                case CustomDutyKind.DeliverMeals or CustomDutyKind.TidyItems:
-                    if (!def.Duties.Any(d => d.Kind is CustomDutyKind.DeliverMeals or CustomDutyKind.TidyItems))
-                    {
-                        _rounds.Remove(rid);
-                        if (resolved) DropRunnerJob(world, c, slot, cold!);
-                    }
-                    break;
-                case CustomDutyKind.Jailor:
-                    _jailorRounds.Remove(rid);
-                    if (cold is not null)
-                    {
-                        if (cold.Running is { Row: (TaskType)JailorRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
-                        for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-                            if (cold.Jobs[i].Type == (TaskType)JailorRow) cold.Jobs.RemoveAt(i);
-                    }
-                    break;
-                case CustomDutyKind.GuardGate:
-                    _gatePostActive.Remove(rid);
-                    if (resolved) DropGateGuardJob(world, slot, cold!);
-                    break;
-                case CustomDutyKind.StewardDuties:
-                    _stewardDuty.Remove(rid);
-                    if (resolved) DropStewardJob(world, slot, cold!);
-                    break;
-                case CustomDutyKind.StandPost:
-                    _cosmeticWalking.Remove(rid);
-                    break;
-            }
+            case CustomDutyKind.BeastHandler:
+                if (cold is not null && _handlerRounds.ContainsKey(rid)) EndHandlerRound(world, rid, slot, cold);
+                _handlerRounds.Remove(rid);
+                if (cold is not null) DropRow(world, slot, cold, BeastHandlerRow);
+                break;
+            case CustomDutyKind.DeliverMeals or CustomDutyKind.TidyItems:
+                _rounds.Remove(rid);
+                if (cold is not null) DropRunnerJob(world, c, slot, cold);
+                break;
+            case CustomDutyKind.Jailor:
+                _jailorRounds.Remove(rid);
+                if (cold is not null) DropRow(world, slot, cold, JailorRow);
+                break;
+            case CustomDutyKind.GuardGate:
+                _gatePostActive.Remove(rid);
+                if (cold is not null) DropGateGuardJob(world, slot, cold);
+                break;
+            case CustomDutyKind.StewardDuties:
+                _stewardDuty.Remove(rid);
+                if (cold is not null) DropStewardJob(world, slot, cold);
+                break;
+            case CustomDutyKind.StandPost:
+                _cosmeticWalking.Remove(rid);
+                break;
         }
     }
 
@@ -527,17 +533,14 @@ public sealed partial class FiefdomSystem
         _dirty = true;
     }
 
+    /// <summary>
+    /// Ends every duty Fiefdom's own systems ran for a holder leaving their custom job, rows included: a porter's, jailor's, beast handler's,
+    /// steward's or gate guard's row left behind kept them at that work for good.
+    /// </summary>
     void ClearCustomDutyTracking(World world, ulong id)
     {
-        _rounds.Remove(id);
-        _jailorRounds.Remove(id);
-        _handlerRounds.Remove(id);
-        _cosmeticWalking.Remove(id);
+        foreach (var kind in s_rowDuties) EndDutyFor(world, id, kind);
         _patrolWalks.Remove(id);
-        _gatePostActive.Remove(id);
-        var c = world.LastingIds.Find(new LastingId(id));
-        if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
-            DropGateGuardJob(world, slot, cold);
     }
 
     void SyncCustomJobGuardSquads(World world, CustomJobDef def, bool nowGuard)
@@ -640,10 +643,13 @@ public sealed partial class FiefdomSystem
 
             // Build ordered native Kenshi perma-job list from the custom job's priority list.
             _wanted.Clear();
+            _rowRanks.Clear();
             if (on && !_mustered.ContainsKey(res.Town))
             {
-                foreach (var d in def.Duties)
+                for (int di = 0; di < def.Duties.Count; di++)
                 {
+                    var d = def.Duties[di];
+                    if (DutyRowOf(d.Kind) is int row and not 0) RankRow(row, di);
                     if (!d.IsNativePermaJob) continue;
                     switch (d.Kind)
                     {
@@ -695,9 +701,35 @@ public sealed partial class FiefdomSystem
                     }
                 }
             }
-            KeepJobs(world, id, c, cold);
+            KeepJobs(world, id, c, cold, keepOrder: false);
             StepCustomGuardDuties(world, town, res, def, id, c, slot, cold, on);
+            KeepOrder(world, c, cold, _given.GetValueOrDefault(id));
+            _rowRanks.Clear();
         }
+    }
+
+    /// <summary>
+    /// The row Fiefdom's own systems put on a custom job holder's list for a duty (0 for a duty given as an ordinary job, or run with no row).
+    /// </summary>
+    static int DutyRowOf(CustomDutyKind kind) => kind switch
+    {
+        CustomDutyKind.DeliverMeals or CustomDutyKind.TidyItems => RunnerRow,
+        CustomDutyKind.Jailor => JailorRow,
+        CustomDutyKind.BeastHandler => BeastHandlerRow,
+        CustomDutyKind.StewardDuties => StewardRow,
+        CustomDutyKind.GuardGate => GateGuardRow,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// Ranks a duty's row (<see cref="DutyRowOf"/>) for <see cref="KeepOrder"/>: after every job the duties above it want, before every job those
+    /// below want, and after the rows of duties above it. The first duty sharing a row (Meals and Tidy) places it.
+    /// </summary>
+    void RankRow(int row, int duty)
+    {
+        foreach (var (r, _) in _rowRanks)
+            if (r == row) return;
+        _rowRanks.Add((row, _wanted.Count * 64 + Math.Min(duty, 62)));
     }
 
     /// <summary>

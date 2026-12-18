@@ -607,9 +607,7 @@ public sealed partial class FiefdomSystem
         var c = world.LastingIds.Find(new LastingId(guardId));
         if (c.IsNone || !world.Characters.TryResolveNext(c, out int slot) || world.Characters.Cold(slot) is not { } cold) return;
         if (cold.ActionClip == ChopClip) cold.ActionClip = null;
-        if (cold.Running is { Row: (TaskType)ExecutionRow }) TaskStart.End(world, slot, TaskEnd.Done);
-        for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-            if (cold.Jobs[i].Type == (TaskType)ExecutionRow) cold.Jobs.RemoveAt(i);
+        DropRow(world, slot, cold, ExecutionRow, TaskEnd.Done);
         DecisionSystem.Request(world, slot);
     }
 

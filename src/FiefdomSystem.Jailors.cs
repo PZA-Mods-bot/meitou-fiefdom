@@ -280,9 +280,7 @@ public sealed partial class FiefdomSystem
         if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
         {
             HandInJobUniform(world, cold, key, JailorTitleKey);
-            if (cold.Running is { Row: (TaskType)JailorRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
-            for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-                if (cold.Jobs[i].Type == (TaskType)JailorRow) cold.Jobs.RemoveAt(i);
+            DropRow(world, slot, cold, JailorRow);
         }
         if (_residents.TryGetValue(id, out var r)) TownOf(key).Tell(world.GameHours, $"{r.Name} is no longer a jailor");
         _dirty = true;
@@ -405,9 +403,7 @@ public sealed partial class FiefdomSystem
         }
         else if (!on && hasJob)
         {
-            if (cold.Running is { Row: (TaskType)JailorRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
-            for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-                if (cold.Jobs[i].Type == (TaskType)JailorRow) cold.Jobs.RemoveAt(i);
+            DropRow(world, slot, cold, JailorRow);
             _jailorRounds.Remove(id);
         }
 

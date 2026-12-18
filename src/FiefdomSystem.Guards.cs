@@ -1100,11 +1100,9 @@ public sealed partial class FiefdomSystem
             DropGateGuardJob(world, slot, cold);
     }
 
-    static void DropGateGuardJob(World world, int slot, CharacterCold cold)
+    void DropGateGuardJob(World world, int slot, CharacterCold cold)
     {
-        if (cold.Running is { Row: (TaskType)GateGuardRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
-        for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-            if (cold.Jobs[i].Type == (TaskType)GateGuardRow) cold.Jobs.RemoveAt(i);
+        DropRow(world, slot, cold, GateGuardRow);
     }
 
     sealed class GateGuardJob(FiefdomSystem system) : IJobSource
