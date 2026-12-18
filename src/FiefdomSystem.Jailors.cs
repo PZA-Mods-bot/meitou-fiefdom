@@ -568,7 +568,7 @@ public sealed partial class FiefdomSystem
             {
                 if (post.Kind != PostKind.Machine || post.Site.Id != currentSite) continue;
                 if (world.Machines.Find(post.Site.Id) is { Output.Full: true }) break;
-                if (SlaveAndResidentCountOn(post, slaveId) < post.Places) return currentSite;
+                if (SlaveFits(world, town, posts, post, slaveId)) return currentSite;
                 break;
             }
         }
@@ -577,7 +577,7 @@ public sealed partial class FiefdomSystem
         foreach (var post in posts)
         {
             if (post.Kind != PostKind.Machine) continue;
-            if (SlaveAndResidentCountOn(post, slaveId) >= post.Places) continue;
+            if (!SlaveFits(world, town, posts, post, slaveId)) continue;
             if (world.Machines.Find(post.Site.Id) is { Output.Full: true })
             {
                 fallbackFull ??= post.Site.Id;
@@ -586,6 +586,27 @@ public sealed partial class FiefdomSystem
             return post.Site.Id;
         }
         return fallbackFull;
+    }
+
+    /// <summary>
+    /// Whether slave <paramref name="slaveId"/> may work <paramref name="post"/>: a place free on it, and its line neither closed nor at the
+    /// number of places the player left it (slaves and daytime workers on the line counted together).
+    /// </summary>
+    bool SlaveFits(World world, int town, IEnumerable<WorkPost> posts, WorkPost post, ulong slaveId)
+    {
+        if (SlaveAndResidentCountOn(post, slaveId) >= post.Places) return false;
+        if (_linePlaces.Count == 0 || world.Buildings.FindTown(town) is not { } t || KeyOf(t) is not { } key) return true;
+        string line = LineOf(post);
+        if (PlacesLimit(key, line) is not { } n) return true;
+        if (n == 0) return false;
+        int count = HoldersOnLine(world, key, line, Shift.Day);
+        foreach (var (sid, srec) in _slaves)
+        {
+            if (sid == slaveId || srec.WorkSite.Length == 0) continue;
+            foreach (var p in posts)
+                if (p.Site.Id == srec.WorkSite && LineOf(p) == line) { count++; break; }
+        }
+        return count < n;
     }
 
     /// <summary>

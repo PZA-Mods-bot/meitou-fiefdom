@@ -55,6 +55,7 @@ static class FiefdomCommandCodecs
         Reg<AddWorker>(ctx, "add-worker", (w, c) => { w.Write(c.Town); w.Write(c.Line); WriteC(w, c.Character); }, (r, t) => new AddWorker(r.ReadInt32(), r.ReadString(), ReadC(r)) { Tick = t });
         Reg<RemoveWorker>(ctx, "remove-worker", (w, c) => { w.Write(c.Town); w.Write(c.Line); }, (r, t) => new RemoveWorker(r.ReadInt32(), r.ReadString()) { Tick = t });
         Reg<SetLineHours>(ctx, "set-line-hours", (w, c) => { w.Write(c.Town); w.Write(c.Line); w.Write((byte)c.Hours); }, (r, t) => new SetLineHours(r.ReadInt32(), r.ReadString(), (Hours)r.ReadByte()) { Tick = t });
+        Reg<SetLinePlaces>(ctx, "set-line-places", (w, c) => { w.Write(c.Town); w.Write(c.Line); w.Write(c.Places); }, (r, t) => new SetLinePlaces(r.ReadInt32(), r.ReadString(), r.ReadInt32()) { Tick = t });
         Reg<PutIdleToWork>(ctx, "put-idle-to-work", (w, c) => w.Write(c.Town), (r, t) => new PutIdleToWork(r.ReadInt32()) { Tick = t });
         Reg<AssignPost>(ctx, "assign-post", (w, c) => { w.Write(c.Town); WriteC(w, c.Character); w.Write(c.Site); w.Write(c.Offer); }, (r, t) => new AssignPost(r.ReadInt32(), ReadC(r), r.ReadString(), r.ReadInt32()) { Tick = t });
         Reg<ClearPost>(ctx, "clear-post", (w, c) => WriteC(w, c.Character), (r, t) => new ClearPost(ReadC(r)) { Tick = t });

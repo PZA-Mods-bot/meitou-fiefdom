@@ -289,6 +289,15 @@ public sealed record WorkLine(string Key, string Name, string Where, PostKind Ki
     public string TitleKey { get; init; } = "";
 
     /// <summary>
+    /// For a line whose places the player can lower: its furniture's places a shift (<see cref="Places"/> is then what the player left it);
+    /// -1 for a line without that setting.
+    /// </summary>
+    public int AllPlaces { get; init; } = -1;
+
+    /// <summary>Whether the player lowered this line's places (<see cref="Places"/> below <see cref="AllPlaces"/>, or set at it).</summary>
+    public bool Limited { get; init; }
+
+    /// <summary>
     /// For the caravan traders, caravan guards, pack animals and caravan guard animals lines: the town's caravans in number order.
     /// </summary>
     public IReadOnlyList<CaravanLine> Caravans { get; init; } = [];
@@ -904,9 +913,13 @@ public sealed partial class FiefdomSystem
                     }
                 }
                 string titleKey = custom is not null ? CustomTitleKey(custom.Id) : RecordTitleKey(first.Record, posts[0].Offer);
-                lines.Add(new WorkLine(group.Key, name, where, posts[0].Kind, posts.Sum(p => p.Places),
+                int allPlaces = posts.Sum(p => p.Places);
+                int? placesLimit = PlacesLimit(state.Key, group.Key);
+                lines.Add(new WorkLine(group.Key, name, where, posts[0].Kind, Math.Min(allPlaces, placesLimit ?? allPlaces),
                     HoursOf(state.Key, group.Key, custom?.DefaultHours ?? Hours.DayAndNight), holders, sites, Goods.None)
                 {
+                    AllPlaces = allPlaces,
+                    Limited = placesLimit is not null,
                     CustomWage = custom?.WagePerShift,
                     TitleKey = titleKey,
                     UniformKey = titleKey,
@@ -1140,9 +1153,13 @@ public sealed partial class FiefdomSystem
                 if (!c.IsNone) cholders.Add(new HolderLine(c, _residents.TryGetValue(id, out var r) ? r.Name : "someone", h.Shift, pay?.Eating ?? false, pay?.Unpaid > 0));
             }
             string customKey = CustomTitleKey(kind.Id);
-            lines.Add(new WorkLine(lineKey, kind.DisplayName, "around town", PostKind.Custom, Math.Max(0, kind.TownPlaces!(residentCount)),
+            int kindPlaces = Math.Max(0, kind.TownPlaces!(residentCount));
+            int? kindLimit = PlacesLimit(state.Key, lineKey);
+            lines.Add(new WorkLine(lineKey, kind.DisplayName, "around town", PostKind.Custom, Math.Min(kindPlaces, kindLimit ?? kindPlaces),
                 HoursOf(state.Key, lineKey, kind.DefaultHours), cholders, [], Goods.None)
             {
+                AllPlaces = kindPlaces,
+                Limited = kindLimit is not null,
                 CustomWage = kind.WagePerShift,
                 TitleKey = customKey,
                 UniformKey = customKey,

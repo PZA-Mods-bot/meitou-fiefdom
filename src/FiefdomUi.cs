@@ -683,6 +683,13 @@ sealed class FiefdomUi : IUiExtension
             case "set-hours" when town is not null && ActiveLine(town) is { } shown:
                 Send(new SetLineHours(town.Number, shown.Key, (Hours)Number(value)) { Tick = 0 });
                 break;
+            case "set-places" when town is not null && ActiveLine(town) is { AllPlaces: >= 0 } limited:
+            {
+                // "all" takes the limit off; a number at or past the furniture's places does too.
+                int want = value == "all" ? -1 : Number(value);
+                Send(new SetLinePlaces(town.Number, limited.Key, want < 0 || want >= limited.AllPlaces ? -1 : want) { Tick = 0 });
+                break;
+            }
             case "plus" when town is not null && Pick(town.Lines, Number(value)) is { } more:
                 Send(new AddWorker(town.Number, more.Key, CharacterId.None) { Tick = 0 });
                 break;
@@ -1903,7 +1910,9 @@ sealed class FiefdomUi : IUiExtension
                 bool unlimited = line.Kind is PostKind.Guard or PostKind.CaravanGuard or PostKind.RoadGuard
                     || (line.Kind == PostKind.CustomJob && line.Capacity == int.MaxValue);
                 string countHex = line.Holders.Count == 0 ? HexDim : (!unlimited && line.Holders.Count >= line.Capacity ? HexGood : HexGold);
-                string countText = unlimited ? $"{countHex}{line.Holders.Count}" : $"{countHex}{line.Holders.Count}/{line.Capacity}";
+                string countText = unlimited ? $"{countHex}{line.Holders.Count}"
+                    : line.Limited && line.Places == 0 && line.Holders.Count == 0 ? $"{HexDim}off"
+                    : $"{countHex}{line.Holders.Count}/{line.Capacity}";
                 row.Children.Add(new UiNode(keys.Node($"work-n-{i}"), UiNodeKind.Label)
                 {
                     Placement = P(38f, 22f, Right: 26f, Top: 3f), Style = keys.CenterText, Text = countText,
@@ -2253,6 +2262,7 @@ sealed class FiefdomUi : IUiExtension
         else if (line.Kind is PostKind.Machine or PostKind.Turret or PostKind.Offer or PostKind.Custom or PostKind.Cosmetic)
         {
             into.Children.Add(MakeShiftRow(keys, line.Hours, inspW));
+            if (line.AllPlaces >= 0) into.Children.Add(MakePlacesRow(keys, line, inspW));
         }
         else if (line.Kind == PostKind.PatrolLeader)
         {
@@ -2480,6 +2490,38 @@ sealed class FiefdomUi : IUiExtension
         // Job title editor
         if (!isAnimal && line.TitleKey.Length > 0)
             AddCompactTitleEditor(into, keys, "people-title-edit", line.TitleKey, line.Holders.Count > 0 ? line.Holders[0].Name : "Bob", "Job title", inspW);
+    }
+
+    /// <summary>
+    /// The row that lowers how many may work a line on each shift: its count (or Closed), then fewer, more and all.
+    /// </summary>
+    static UiNode MakePlacesRow(Keys keys, WorkLine line, float rowWidthPx)
+    {
+        var row = new UiNode(keys.Node("insp-places")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+        string text = !line.Limited ? $"Places a shift: all {line.AllPlaces}"
+            : line.Places == 0 ? $"Places a shift: {HexBad}closed{HexDim} (of {line.AllPlaces})"
+            : $"Places a shift: {HexGold}{line.Places}{HexDim} of {line.AllPlaces}";
+        row.Children.Add(new UiNode(keys.Node("people-places"), UiNodeKind.Label)
+        {
+            Placement = P(new UiLength(-122f, 1f), 22f, 0f, 1f), Style = keys.Text, Text = text,
+            Tooltip = "How many are sent to this work on each shift. Lower it to keep people off it; 0 closes it.",
+        });
+        row.Children.Add(new UiNode(keys.Node("people-places-minus"), UiNodeKind.Button)
+        {
+            Placement = P(26f, 22f, Right: 92f, Top: 1f), Style = keys.Small, Text = "-", Action = keys.Do,
+            Argument = $"set-places:{Math.Max(0, line.Places - 1)}", Enabled = line.Places > 0,
+        });
+        row.Children.Add(new UiNode(keys.Node("people-places-plus"), UiNodeKind.Button)
+        {
+            Placement = P(26f, 22f, Right: 62f, Top: 1f), Style = keys.Small, Text = "+", Action = keys.Do,
+            Argument = $"set-places:{line.Places + 1}", Enabled = line.Limited,
+        });
+        row.Children.Add(new UiNode(keys.Node("people-places-all"), UiNodeKind.Button)
+        {
+            Placement = P(58f, 22f, Right: 0f, Top: 1f), Style = line.Limited ? keys.Small : keys.SmallChosen, Text = "All", Action = keys.Do,
+            Argument = "set-places:all", Enabled = line.Limited,
+        });
+        return row;
     }
 
     static UiNode MakeShiftRow(Keys keys, Hours current, float rowWidthPx)

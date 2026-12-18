@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// The save data's format number. Each format adds to the one before and older ones still load; FEATURES.md "How it is built" lists what
     /// each adds.
     /// </summary>
-    const int SaveVersion = 36;
+    const int SaveVersion = 37;
 
     /// <summary>
     /// How often, in ticks, the view is rebuilt when nothing the system knows of has changed.
@@ -769,6 +769,12 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         WriteCaravanTrade(w);
         WriteErrands(w);
         WritePolicies(w);
+        w.Write(_linePlaces.Count);
+        foreach (var (line, places) in _linePlaces)
+        {
+            w.Write(line);
+            w.Write(places);
+        }
     }
 
     /// <summary>
@@ -788,6 +794,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _sells.Clear();
         _carrying.Clear();
         _lineHours.Clear();
+        _linePlaces.Clear();
         _pay.Clear();
         _runners.Clear();
         _rounds.Clear();
@@ -994,6 +1001,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             ReadErrands(r);
         }
         if (version >= 36) ReadPolicies(r);
+        if (version >= 37)
+            for (int n = r.ReadInt32(); n > 0; n--) _linePlaces[r.ReadString()] = r.ReadInt32();
         _dirty = true;
     }
 
@@ -1018,6 +1027,11 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     {
         HashSentences(ref hasher);
         HashPolicies(ref hasher);
+        foreach (var (line, places) in _linePlaces)
+        {
+            hasher.Add(Rng.StableHash(line));
+            hasher.Add(places + 1200);
+        }
         HashGuards(ref hasher);
         HashCrimes(ref hasher);
         HashBeds(ref hasher);

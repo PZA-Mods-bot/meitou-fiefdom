@@ -120,6 +120,12 @@ public sealed record RemoveWorker(int Town, string Line) : SettlerCommand;
 public sealed record SetLineHours(int Town, string Line, Hours Hours) : SettlerCommand;
 
 /// <summary>
+/// Sets how many may work a line of work on each shift, from 0 (closed) up to its furniture's places; -1 takes the limit off. Workers past the
+/// new number lose the post, and nothing that fills posts (the steward, the fill button, the mining duty, covering similar work) goes past it.
+/// </summary>
+public sealed record SetLinePlaces(int Town, string Line, int Places) : SettlerCommand;
+
+/// <summary>
 /// Puts every resident of the town without a post on the first line with a place free.
 /// </summary>
 public sealed record PutIdleToWork(int Town) : SettlerCommand;
@@ -403,16 +409,49 @@ public sealed partial class FiefdomSystem
     Hours HoursOf(string town, string line, Hours fallback = Hours.DayAndNight) => _lineHours.GetValueOrDefault(town + "#" + line, fallback);
 
     /// <summary>
-    /// The shift a new worker on a post of a line with <paramref name="hours"/> takes, or null when the post is full for those hours.
+    /// The places a shift the player has left on each line of work (key "town#line"), from 0 (closed) up; a line not listed takes as many as its
+    /// furniture has places.
     /// </summary>
-    Shift? FreeShift(WorkPost post, Hours hours, ulong except = 0) => hours switch
+    readonly SortedDictionary<string, int> _linePlaces = new(StringComparer.Ordinal);
+
+    /// <summary>The places a shift the player has left on a line, or null when the line takes as many as its furniture has.</summary>
+    int? PlacesLimit(string town, string line) => _linePlaces.Count > 0 && _linePlaces.TryGetValue(town + "#" + line, out int n) ? n : null;
+
+    /// <summary>
+    /// The one way to ask whether a post has a place free on a shift: its own places and the line's limit both. Never compare
+    /// <see cref="HoldersOn"/> with <see cref="WorkPost.Places"/> alone where a worker is being placed.
+    /// </summary>
+    bool HasPlace(World world, string key, WorkPost post, int? limit, Shift shift, ulong except) =>
+        HoldersOn(post, shift, except) < post.Places && (limit is not { } n || HoldersOnLine(world, key, LineOf(post), shift, except) < n);
+
+    /// <summary>
+    /// How many hold a post of line <paramref name="line"/> in town <paramref name="key"/> on <paramref name="shift"/>.
+    /// </summary>
+    int HoldersOnLine(World world, string key, string line, Shift shift, ulong except = 0)
     {
-        Hours.Day => HoldersOn(post, Shift.Day, except) < post.Places ? Shift.Day : null,
-        Hours.Night => HoldersOn(post, Shift.Night, except) < post.Places ? Shift.Night : null,
-        Hours.TwoShifts => HoldersOn(post, Shift.Day, except) < post.Places ? Shift.Day
-            : HoldersOn(post, Shift.Night, except) < post.Places ? Shift.Night : null,
-        _ => HoldersOn(post, Shift.Always, except) < post.Places ? Shift.Always : null,
-    };
+        int count = 0;
+        foreach (var (id, holder) in _holders)
+            if (id != except && holder.Town == key && Overlap(shift, holder.Shift) && LineOf(world, holder) == line) count++;
+        return count;
+    }
+
+    /// <summary>
+    /// The shift a new worker on a post of a line with <paramref name="hours"/> takes, or null when the post (or its line's limit) is full for
+    /// those hours.
+    /// </summary>
+    Shift? FreeShift(World world, string key, WorkPost post, Hours hours, ulong except = 0)
+    {
+        int? limit = PlacesLimit(key, LineOf(post));
+        if (limit == 0) return null;
+        return hours switch
+        {
+            Hours.Day => HasPlace(world, key, post, limit, Shift.Day, except) ? Shift.Day : null,
+            Hours.Night => HasPlace(world, key, post, limit, Shift.Night, except) ? Shift.Night : null,
+            Hours.TwoShifts => HasPlace(world, key, post, limit, Shift.Day, except) ? Shift.Day
+                : HasPlace(world, key, post, limit, Shift.Night, except) ? Shift.Night : null,
+            _ => HasPlace(world, key, post, limit, Shift.Always, except) ? Shift.Always : null,
+        };
+    }
 
     /// <summary>
     /// Puts a worker on the first post of a line with a place free for its hours; false when the line is full.
@@ -423,6 +462,7 @@ public sealed partial class FiefdomSystem
         {
             var chours = HoursOf(key, line, kind.DefaultHours);
             int cap = Math.Max(0, kind.TownPlaces!(ResidentsOf(key)));
+            if (PlacesLimit(key, line) is { } limit) cap = Math.Min(cap, limit);
             Shift? shift = chours switch
             {
                 Hours.Day => CountTownCustom(key, kindId, Shift.Day, id) < cap ? Shift.Day : null,
@@ -445,7 +485,7 @@ public sealed partial class FiefdomSystem
             if (LineOf(post) != line) continue;
             var fallback = FiefdomApi.FindJobKind(post.CustomKind)?.DefaultHours ?? Hours.DayAndNight;
             var hours = HoursOf(key, line, fallback);
-            if (FreeShift(post, hours, id) is not { } shift) continue;
+            if (FreeShift(world, key, post, hours, id) is not { } shift) continue;
             DropGiven(world, id);
             _holders[id] = new PostHolder(key, post.Site.Id, shift, post.Offer, post.CustomKind);
             if (tell) TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} took the post at the {NameOf(post)} ({Names.Of(shift)})");
@@ -554,7 +594,10 @@ public sealed partial class FiefdomSystem
     /// </summary>
     bool ApplyLine(World world, SettlerCommand command)
     {
-        int number = command switch { AddWorker a => a.Town, RemoveWorker r => r.Town, SetLineHours h => h.Town, PutIdleToWork p => p.Town, _ => -1 };
+        int number = command switch
+        {
+            AddWorker a => a.Town, RemoveWorker r => r.Town, SetLineHours h => h.Town, SetLinePlaces l => l.Town, PutIdleToWork p => p.Town, _ => -1,
+        };
         if (number < 0) return false;
         if (world.Buildings.FindTown(number) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
 
@@ -608,6 +651,38 @@ public sealed partial class FiefdomSystem
                 Log($"{town.Name}: line {set.Line} keeps {set.Hours}; {workers.Count} worker(s) placed again");
                 _dirty = true;
                 return true;
+            case SetLinePlaces places:
+            {
+                string lineKey = key + "#" + places.Line;
+                int? old = PlacesLimit(key, places.Line);
+                if (places.Places < 0) _linePlaces.Remove(lineKey);
+                else _linePlaces[lineKey] = places.Places;
+                if (PlacesLimit(key, places.Line) == old) return true;
+                // Re-place the line's workers in the order they hold it, so those past the new number are the ones who lose the post.
+                var placed = _holders.Where(h => h.Value.Town == key && LineOf(world, h.Value) == places.Line)
+                    .Select(h => (Id: h.Key, JobKey: JobUniformKeyOf(world, h.Key))).ToList();
+                foreach (var (w, _) in placed) _holders.Remove(w);
+                var lost = new List<string>();
+                foreach (var (w, wKey) in placed)
+                {
+                    if (AddToLine(world, town, key, places.Line, w, tell: false)) continue;
+                    lost.Add(_residents[w].Name);
+                    DropGiven(world, w);
+                    HandInCurrentJobUniform(world, w, wKey);
+                    TownOf(key).Tell(world.GameHours, $"{_residents[w].Name} has no post now: the work takes fewer people");
+                }
+                string work = places.Line[(places.Line.IndexOf('|') + 1)..];
+                TownOf(key).Tell(world.GameHours, places.Places switch
+                {
+                    < 0 => $"The {work} work takes as many as it has places for again",
+                    0 => $"The {work} work is closed: nobody is sent to it",
+                    1 => $"The {work} work takes at most 1 person a shift",
+                    _ => $"The {work} work takes at most {places.Places} people a shift",
+                });
+                Log($"{town.Name}: line {places.Line} places {(places.Places < 0 ? "all" : places.Places.ToString())}; {placed.Count} worker(s) placed again, {lost.Count} lost the post{(lost.Count > 0 ? ": " + string.Join(", ", lost) : "")}");
+                _dirty = true;
+                return true;
+            }
             case PutIdleToWork:
                 var lines = PostsOf(world, town.Number).Select(LineOf).Distinct().ToList();
                 foreach (var idle in IdleResidents(world, key).ToList())
@@ -812,7 +887,8 @@ public sealed partial class FiefdomSystem
                 return true;
             case SetShift set when ResidentLasting(world, set.Character) is var id and not 0 && _holders.TryGetValue(id, out var holder)
                 && FindTown(world, holder.Town) is { } stown && PostAt(world, stown.Number, holder.Site, holder.Offer) is { } post
-                && HoldersOn(post, set.Shift, id) < post.Places:
+                && PlacesLimit(holder.Town, LineOf(post)) is var setLimit && setLimit != 0
+                && HasPlace(world, holder.Town, post, setLimit, set.Shift, id):
                 _holders[id] = holder with { Shift = set.Shift };
                 return true;
             case ClearPost or SetShift:
@@ -831,7 +907,7 @@ public sealed partial class FiefdomSystem
         ulong id = ResidentLasting(world, assign.Character);
         if (id == 0 || _residents[id].Town != key || IsGuard(id) || PostAt(world, town.Number, assign.Site, assign.Offer) is not { } post) return;
 
-        if (FreeShift(post, HoursOf(key, LineOf(post)), id) is not { } s) return;
+        if (FreeShift(world, key, post, HoursOf(key, LineOf(post)), id) is not { } s) return;
 
         // A porter, jailor, trader, caravan guard or beast handler leaves that role first (handing in its uniform), so a resident holds one role.
         if (RoleOf(id) is not (TownRole.None or TownRole.Post)) ClearOtherRoles(world, id);
@@ -1088,9 +1164,12 @@ public sealed partial class FiefdomSystem
             : CoverScope.SameKind;
         if (scope == CoverScope.OwnPostOnly) return;
         bool jack = scope == CoverScope.AnyMachine;
+        // A line the player closed is covered by nobody either.
+        string? limitKey = _linePlaces.Count > 0 && world.Buildings.FindTown(town) is { } coverTown ? KeyOf(coverTown) : null;
         foreach (var other in PostsOf(world, town))
         {
             if (other.Site.Id == post.Site.Id || other.Cover is null) continue;
+            if (limitKey is not null && PlacesLimit(limitKey, LineOf(other)) == 0) continue;
             if (other.Cover == post.Cover)
                 _wanted.Add((new GivenJob(other.Job, other.Site.Id), other.Order));
             else if (jack && other.Kind == PostKind.Machine)

@@ -169,6 +169,22 @@ public sealed class FiefdomMod : IMod
                 }
             return "No Fiefdom town.";
         }, hasField: true);
+        AddRow(context, "Fiefdom: line places: <words of the line's name> <number or all> (testing)", context =>
+        {
+            var field = context.Field.Trim();
+            int cut = field.LastIndexOf(' ');
+            if (cut <= 0) return "Give a line's name and a number or all.";
+            string words = field[..cut].Trim(), value = field[(cut + 1)..];
+            int places = value == "all" ? -1 : int.TryParse(value, out int n) ? n : -2;
+            if (places < -1) return "The places must be a number or all.";
+            foreach (var town in FiefdomSystem.View.Details.Values.OrderBy(t => t.Number))
+                if (town.Lines.FirstOrDefault(l => l.AllPlaces >= 0 && l.Name.Contains(words, StringComparison.OrdinalIgnoreCase)) is { } line)
+                {
+                    context.Enqueue(new SetLinePlaces(town.Number, line.Key, places) { Tick = context.Tick });
+                    return $"{town.Name}: {line.Name} ({line.Key}) places {value}, was {(line.Limited ? line.Places.ToString() : "all")} of {line.AllPlaces}.";
+                }
+            return "No such line.";
+        }, hasField: true);
         AddRow(context, "Fiefdom: toggle road patrols defending the town (testing)", context =>
         {
             foreach (var town in FiefdomSystem.View.Details.Values.OrderBy(t => t.Number))

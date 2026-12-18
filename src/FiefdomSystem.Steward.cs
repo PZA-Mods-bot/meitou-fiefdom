@@ -413,7 +413,7 @@ public sealed partial class FiefdomSystem
         {
             string line = LineOf(post);
             var fallback = FiefdomApi.FindJobKind(post.CustomKind)?.DefaultHours ?? Hours.DayAndNight;
-            if (FreeShift(post, HoursOf(key, line, fallback), id) is not null) return line;
+            if (FreeShift(world, key, post, HoursOf(key, line, fallback), id) is not null) return line;
         }
         return null;
     }

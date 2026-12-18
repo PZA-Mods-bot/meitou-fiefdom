@@ -361,6 +361,7 @@ public sealed partial class FiefdomSystem
             case AddWorker c: return TownManageableBySeat(world, c.Town, seat);
             case RemoveWorker c: return TownManageableBySeat(world, c.Town, seat);
             case SetLineHours c: return TownManageableBySeat(world, c.Town, seat);
+            case SetLinePlaces c: return TownManageableBySeat(world, c.Town, seat);
             case PutIdleToWork c: return TownManageableBySeat(world, c.Town, seat);
             case AssignPost c: return TownManageableBySeat(world, c.Town, seat);
 

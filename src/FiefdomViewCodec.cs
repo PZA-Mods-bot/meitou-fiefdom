@@ -443,6 +443,7 @@ public sealed class FiefdomViewCodec
         w.Write(l.PatrolsDefend);
         w.Write(l.CustomJob is not null);
         if (l.CustomJob is { } cj) WriteCustomJobView(w, cj);
+        w.Write(l.AllPlaces); w.Write(l.Limited);
     }
 
     static WorkLine ReadWorkLine(BinaryReader r)
@@ -460,8 +461,10 @@ public sealed class FiefdomViewCodec
         for (int i = 0; i < n; i++) patrols.Add(new PatrolLine(r.ReadInt32(), r.ReadString(), r.ReadInt32(), r.ReadString(), r.ReadString(), r.ReadString()) { Away = r.ReadBoolean(), RoadPos = new System.Numerics.Vector2(r.ReadSingle(), r.ReadSingle()), RoadRegion = r.ReadString() });
         bool defend = r.ReadBoolean();
         CustomJobView? customJob = r.ReadBoolean() ? ReadCustomJobView(r) : null;
+        int allPlaces = r.ReadInt32(); bool limited = r.ReadBoolean();
         return new WorkLine(key, name, where, kind, places, hours, holders, sites, sells)
         {
+            AllPlaces = allPlaces, Limited = limited,
             Gate = gate, BuySurplus = buy, UniformKey = uniformKey, Uniform = uniform, Purse = purse, StockCount = stockCount,
             CustomWage = customWage, TitleKey = titleKey, Caravans = caravans, Patrols = patrols, PatrolsDefend = defend, CustomJob = customJob,
         };

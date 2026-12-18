@@ -806,11 +806,12 @@ public sealed partial class FiefdomSystem
         foreach (var (townKey, miners) in byTown)
         {
             if (FindTown(world, townKey) is not { } town) continue;
-            var mines = TownMinesByYield(world, town.Number, currentShift);
+            var mines = TownMinesByYield(world, town.Number, townKey, currentShift);
             if (mines.Count == 0) continue;
 
             var orderedIds = new List<string>(mines.Count);
-            for (int i = 0; i < mines.Count; i++) orderedIds.Add(mines[i].SiteId);
+            // Fallback mines leave out lines the player limited, so only the planned picks below ever work them.
+            for (int i = 0; i < mines.Count; i++) if (mines[i].Line is null) orderedIds.Add(mines[i].SiteId);
             minesByTown[town.Number] = orderedIds;
 
             // Highest Labouring skill gets first pick of the highest efficiency (%) mine with a free slot.
@@ -822,12 +823,22 @@ public sealed partial class FiefdomSystem
 
             var remaining = new int[mines.Count];
             for (int i = 0; i < mines.Count; i++) remaining[i] = mines[i].FreeSlots;
+            // A line the player limited takes no more miners than its places left after its post holders, shared by all its mines.
+            Dictionary<string, int>? lineLeft = null;
+            for (int i = 0; i < mines.Count; i++)
+                if (mines[i].Line is { } limited && PlacesLimit(townKey, limited) is { } n && (lineLeft ??= new(StringComparer.Ordinal)).TryAdd(limited, 0))
+                    lineLeft[limited] = Math.Max(0, n - HoldersOnLine(world, townKey, limited, currentShift));
 
             foreach (var (minerId, _) in miners)
             {
                 for (int i = 0; i < mines.Count; i++)
                 {
                     if (remaining[i] <= 0) continue;
+                    if (mines[i].Line is { } limited && lineLeft is not null && lineLeft.TryGetValue(limited, out int left))
+                    {
+                        if (left <= 0) continue;
+                        lineLeft[limited] = left - 1;
+                    }
                     assigned[minerId] = mines[i].SiteId;
                     remaining[i]--;
                     break;
@@ -837,16 +848,26 @@ public sealed partial class FiefdomSystem
         return (assigned, minesByTown);
     }
 
-    List<(string SiteId, float Yield, int FreeSlots)> TownMinesByYield(World world, int townNumber, Shift currentShift)
+    /// <summary>
+    /// The town's worked mines by yield with their free places this shift, leaving out lines the player closed; <c>Line</c> is the mine's line
+    /// when the player limited it, else null.
+    /// </summary>
+    List<(string SiteId, float Yield, int FreeSlots, string? Line)> TownMinesByYield(World world, int townNumber, string townKey, Shift currentShift)
     {
-        var list = new List<(string SiteId, float Yield, int FreeSlots)>();
+        var list = new List<(string SiteId, float Yield, int FreeSlots, string? Line)>();
         foreach (var post in PostsOf(world, townNumber))
         {
             if (post.Kind != PostKind.Machine) continue;
             if (world.Machines.Find(post.Site.Id) is not { } m) continue;
             if (m.Data.IsAutomatic || m.Data.Function is not (MachineData.MineFunction or MachineData.NaturalMineFunction)) continue;
+            string? line = null;
+            if (_linePlaces.Count > 0 && PlacesLimit(townKey, LineOf(post)) is { } limit)
+            {
+                if (limit == 0) continue;
+                line = LineOf(post);
+            }
             int free = Math.Max(0, post.Places - HoldersOn(post, currentShift));
-            list.Add((post.Site.Id, m.Yield, free));
+            list.Add((post.Site.Id, m.Yield, free, line));
         }
         list.Sort(static (a, b) =>
         {
