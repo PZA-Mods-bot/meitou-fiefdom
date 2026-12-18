@@ -227,6 +227,7 @@ public sealed class FiefdomMod : IMod
             }
             return "No Fiefdom town.";
         }, hasField: true);
+        AddRow(context, "Fiefdom: custom job test: new, duty <kind>, unduty <index>, hire <name>, fire <name>, delete (testing)", CustomJobNow, hasField: true);
         AddRow(context, "Fiefdom: set town policy: race|faction <id> cage|enslave|execute, attack race|faction <id> on|off, nosteward keep|free|enslave|execute, runaways back|letgo|execute, freeafter 0|15|30, loot off|gear|all, ageslaves <days> (testing)", PolicyNow, hasField: true);
         AddRow(context, "Fiefdom: trigger test crime on first resident (testing)", context =>
         {
@@ -662,6 +663,40 @@ public sealed class FiefdomMod : IMod
             return $"{town.Name}: {who.Name} sentenced: {sentence}.";
         }
         return "No such prisoner.";
+    }
+
+    /// <summary>
+    /// The F10 row for testing: works the first town's last custom job through the same commands the Work tab sends ("new" makes one named
+    /// "Test job"; "duty Engineer" adds a duty by its kind; "unduty 0" removes the duty at that place; "hire Shaku" and "fire Shaku" put a
+    /// townsperson on the job or take them off; "delete" removes the job).
+    /// </summary>
+    static string CustomJobNow(DebugCommandContext context)
+    {
+        var w = (context.Field ?? "").Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+        if (w.Length == 0) return "Give an action.";
+        var town = FiefdomSystem.View.Details.Values.OrderBy(t => t.Number).FirstOrDefault();
+        if (town is null) return "No Fiefdom town.";
+        if (w[0] == "new")
+        {
+            context.Enqueue(new CreateCustomJob(town.Number, "Test job") { Tick = context.Tick });
+            return $"{town.Name}: custom job made.";
+        }
+        if (town.CustomJobs.Count == 0) return "No custom job.";
+        var job = town.CustomJobs[^1];
+        string arg = w.Length > 1 ? w[1].Trim() : "";
+        SimCommand? cmd = w[0] switch
+        {
+            "duty" when Enum.TryParse<CustomDutyKind>(arg, true, out var kind) => new AddCustomJobDuty(job.Id, kind) { Tick = context.Tick },
+            "unduty" when int.TryParse(arg, out int at) => new RemoveCustomJobDuty(job.Id, at) { Tick = context.Tick },
+            "hire" or "fire" when town.People.FirstOrDefault(p => p.Name.Contains(arg, StringComparison.OrdinalIgnoreCase)) is { } who
+                => w[0] == "hire" ? new AddCustomJobWorker(town.Number, job.Id, who.Id) { Tick = context.Tick }
+                    : new RemoveCustomJobWorker(town.Number, job.Id, who.Id) { Tick = context.Tick },
+            "delete" => new DeleteCustomJob(job.Id) { Tick = context.Tick },
+            _ => null,
+        };
+        if (cmd is null) return "Unknown action or name.";
+        context.Enqueue(cmd);
+        return $"{town.Name}: {job.Name}: {context.Field} (duties now: {string.Join(", ", job.Duties.Select(d => d.Kind))})";
     }
 
     /// <summary>

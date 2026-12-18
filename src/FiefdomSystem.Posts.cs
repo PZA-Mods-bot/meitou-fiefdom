@@ -937,6 +937,7 @@ public sealed partial class FiefdomSystem
     void StepPosts(World world)
     {
         if (_production is null) return;
+        RefreshTownWideJobs();
         if (_adoptJobs) AdoptJobs(world);
 
         var live = new Dictionary<string, PlayerTown>(StringComparer.Ordinal);
@@ -1126,6 +1127,23 @@ public sealed partial class FiefdomSystem
             if (IsWanted(new GivenJob(j.Type, j.Site ?? ""))) continue;
             SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
         }
+        if (!InLentSquad(cold))
+        {
+            bool rescueWanted = IsWanted(new GivenJob(TaskType.FindAndRescueIfTheresBeds, ""));
+            for (int i = cold.Jobs.Count - 1; i >= 0; i--)
+            {
+                var j = cold.Jobs[i];
+                if (!IsDutyJob(j)) continue;
+                var duty = new GivenJob(j.Type, "");
+                if (IsWanted(duty) || (j.Type == TaskType.FindBedAndPutIn && rescueWanted))
+                {
+                    if (j.Type != TaskType.FindBedAndPutIn && (given is null || !given.Contains(duty))) (given ??= _given[id] = []).Add(duty);
+                    continue;
+                }
+                given?.Remove(duty);
+                SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
+            }
+        }
 
         // If _wanted jobs already present in cold.Jobs are out of priority order (for example after reordering custom duties or when
         // TownMining reassigns a worker's primary mine), take off Fiefdom's given jobs so the add loop below re-adds them in exact order.
@@ -1218,10 +1236,26 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void DropLeftovers(World world)
     {
-        if (_given.Count == 0) return;
+        if (_given.Count > 0)
+            foreach (ulong id in _given.Keys.Where(k => !_holders.ContainsKey(k) && !_customJobHolders.ContainsKey(k)).ToList()) DropGiven(world, id);
 
-        foreach (ulong id in _given.Keys.Where(k => !_holders.ContainsKey(k) && !_customJobHolders.ContainsKey(k)).ToList()) DropGiven(world, id);
+        // Duty jobs left on townspeople without a custom job (given before Fiefdom recorded them): every ten seconds, as they only ever linger.
+        if (world.Tick % 300 != 0) return;
+        var table = world.Characters;
+        foreach (var (id, _) in _residents)
+        {
+            if (_holders.ContainsKey(id) || _customJobHolders.ContainsKey(id)) continue;
+            var c = world.LastingIds.Find(new LastingId(id));
+            if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold || InLentSquad(cold)) continue;
+            for (int i = cold.Jobs.Count - 1; i >= 0; i--)
+                if (IsDutyJob(cold.Jobs[i])) SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
+        }
     }
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> belongs to a squad another mod lent the town: its jobs are its lender's business.
+    /// </summary>
+    bool InLentSquad(CharacterCold cold) => _lent.ContainsKey(cold.SquadId);
 
     /// <summary>
     /// Whether the job list holds <paramref name="job"/>.
@@ -1229,8 +1263,37 @@ public sealed partial class FiefdomSystem
     static bool Has(CharacterCold cold, GivenJob job)
     {
         foreach (var j in cold.Jobs)
-            if (j.Type == job.Type && j.Site == job.Site) return true;
+            if (IsJob(j, job)) return true;
         return false;
+    }
+
+    /// <summary>
+    /// The one way to tell whether a job on a character's list is <paramref name="job"/>: the engine stores an untargeted job (Engineer, Medic,
+    /// Robotics, Rescue) with no building (null) where Fiefdom's records hold "", so never compare <c>Site</c> with == directly.
+    /// </summary>
+    static bool IsJob(PermaJob j, GivenJob job) => j.Type == job.Type && (j.Site ?? "") == job.Site;
+
+    /// <summary>
+    /// Whether <paramref name="j"/> is an untargeted job only Fiefdom gives a townsperson: a custom job's duty (Engineer, First Aid, Robotics,
+    /// Rescue and the bed finder that comes with Rescue) or the job of a town-wide job kind another mod registered. A settler's job list is
+    /// cleared when they join a town and townspeople cannot take orders from the player, so such a job on one is Fiefdom's.
+    /// </summary>
+    bool IsDutyJob(PermaJob j) => string.IsNullOrEmpty(j.Site)
+        && (j.Type is TaskType.JobBuilder or TaskType.JobMedic or TaskType.JobRepairRobot or TaskType.FindAndRescueIfTheresBeds
+            or TaskType.FindBedAndPutIn || _townWideJobs.Contains(j.Type));
+
+    /// <summary>The stored job types of the town-wide job kinds other mods registered, refreshed each posts step when a kind was added.</summary>
+    readonly HashSet<TaskType> _townWideJobs = [];
+    int _townWideKinds = -1;
+
+    void RefreshTownWideJobs()
+    {
+        if (FiefdomApi.JobKindCount == _townWideKinds) return;
+        var kinds = FiefdomApi.JobKinds;
+        _townWideKinds = kinds.Count;
+        _townWideJobs.Clear();
+        foreach (var kind in kinds)
+            if (kind.IsTownWide) _townWideJobs.Add(PermaJobs.JobOf(kind.Task) ?? kind.Task);
     }
 
     /// <summary>
@@ -1260,7 +1323,7 @@ public sealed partial class FiefdomSystem
 
         for (int i = cold.Jobs.Count - 1; i >= 0; i--)
         {
-            if (cold.Jobs[i].Type != job.Type || cold.Jobs[i].Site != job.Site) continue;
+            if (!IsJob(cold.Jobs[i], job)) continue;
             SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
             if (job.Type == TaskType.FindAndRescueIfTheresBeds)
             {

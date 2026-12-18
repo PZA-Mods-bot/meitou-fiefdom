@@ -341,6 +341,12 @@ public static partial class FiefdomApi
         get { lock (s_gate) return [.. s_jobKinds]; }
     }
 
+    /// <summary>How many job kinds are registered (kinds are only ever added), so a cache of them knows when to refresh without copying the list.</summary>
+    internal static int JobKindCount
+    {
+        get { lock (s_gate) return s_jobKinds.Count; }
+    }
+
     /// <summary>
     /// Looks up a registered custom work post kind by its <see cref="FiefdomJobKind.Id"/>.
     /// </summary>
