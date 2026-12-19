@@ -12,7 +12,7 @@ public sealed class FiefdomViewCodec
 {
     public const string ExtraName = "view";
     public const string ExtraKey = FiefdomSystem.ModId + ":" + ExtraName;
-    const byte WireVersion = 2;
+    const byte WireVersion = 3;
 
     readonly object _encodeLock = new();
     FiefdomView? _lastEncodedView;
@@ -353,8 +353,9 @@ public sealed class FiefdomViewCodec
         foreach (var o in t.CustomDutyOptions) { w.Write((byte)o.Kind); w.Write(o.Site); w.Write(o.Offer); w.Write(o.Label); }
         w.Write(t.CustomJobBaselines.Count);
         foreach (var bl in t.CustomJobBaselines) { w.Write(bl.Key); w.Write(bl.Label); }
-        w.Write(t.Key); w.Write(t.OwnerFaction); w.Write(t.AllowMembersManage); w.Write(t.AutoCageHostiles);
+        w.Write(t.Key); w.Write(t.OwnerFaction); w.Write(t.AllowMembersManage); w.Write(t.AutoCageHostiles); w.Write(t.CiviliansJoinFights);
         w.Write((byte)t.NoStewardSentence); w.Write((byte)t.Runaways); w.Write(t.FreeAfterDays); w.Write((byte)t.Loot);
+        WriteTownEconomy(w, t.Economy);
     }
 
     static TownView ReadTownView(BinaryReader r)
@@ -409,8 +410,9 @@ public sealed class FiefdomViewCodec
         for (int i = 0; i < n; i++) dutyOptions.Add(new CustomDutyOption((CustomDutyKind)r.ReadByte(), r.ReadString(), r.ReadInt32(), r.ReadString()));
         n = r.ReadInt32(); var baselines = new List<CustomJobBaseline>(n);
         for (int i = 0; i < n; i++) baselines.Add(new CustomJobBaseline(r.ReadString(), r.ReadString()));
-        string key = r.ReadString(); int ownerFaction = r.ReadInt32(); bool allowMembers = r.ReadBoolean(); bool autoCage = r.ReadBoolean();
+        string key = r.ReadString(); int ownerFaction = r.ReadInt32(); bool allowMembers = r.ReadBoolean(); bool autoCage = r.ReadBoolean(); bool civFights = r.ReadBoolean();
         var noSteward = (Sentence)r.ReadByte(); var runaways = (RunawayRule)r.ReadByte(); int freeAfter = r.ReadInt32(); var loot = (LootRule)r.ReadByte();
+        var economy = ReadTownEconomy(r);
 
         return new TownView(number, name, region, open, cap, pace, allowHarmed, harms, races, steward, stewardNote, pull, pullReasons, nextGroup,
             residents, beds, freeBeds, homes, groups, news, stewardId, posts, unposted, lines, people, lastPaid, lastUnpaid, policies, captain,
@@ -421,11 +423,31 @@ public sealed class FiefdomViewCodec
             OwnerFaction = ownerFaction,
             AllowMembersManage = allowMembers,
             AutoCageHostiles = autoCage,
+            CiviliansJoinFights = civFights,
             NoStewardSentence = noSteward,
             Runaways = runaways,
             FreeAfterDays = freeAfter,
             Loot = loot,
+            Economy = economy,
         };
+    }
+
+    static void WriteTownEconomy(BinaryWriter w, TownEconomyView e)
+    {
+        w.Write(e.WorkerWageOverride ?? -1); w.Write(e.EffectiveWorkerWage); w.Write(e.GlobalWorkerWage); w.Write(e.WorkerWageStatus); w.Write((byte)e.WorkerWageTone);
+        w.Write(e.GuardWageOverride ?? -1); w.Write(e.EffectiveGuardWage); w.Write(e.GlobalGuardWage); w.Write(e.EffectivePatrolWage); w.Write(e.GuardWageStatus); w.Write((byte)e.GuardWageTone);
+        w.Write(e.InnPriceOverride ?? -1); w.Write(e.EffectiveInnPrice); w.Write(e.GlobalInnPrice); w.Write(e.FairInnCeiling); w.Write(e.InnPriceStatus); w.Write((byte)e.InnPriceTone);
+    }
+
+    static TownEconomyView ReadTownEconomy(BinaryReader r)
+    {
+        int wOv = r.ReadInt32(); int wEff = r.ReadInt32(); int wGlob = r.ReadInt32(); string wSt = r.ReadString(); var wTone = (EconomyTone)r.ReadByte();
+        int gOv = r.ReadInt32(); int gEff = r.ReadInt32(); int gGlob = r.ReadInt32(); int pEff = r.ReadInt32(); string gSt = r.ReadString(); var gTone = (EconomyTone)r.ReadByte();
+        int iOv = r.ReadInt32(); int iEff = r.ReadInt32(); int iGlob = r.ReadInt32(); int iFair = r.ReadInt32(); string iSt = r.ReadString(); var iTone = (EconomyTone)r.ReadByte();
+        return new TownEconomyView(
+            wOv >= 0 ? wOv : null, wEff, wGlob, wSt, wTone,
+            gOv >= 0 ? gOv : null, gEff, gGlob, pEff, gSt, gTone,
+            iOv >= 0 ? iOv : null, iEff, iGlob, iFair, iSt, iTone);
     }
 
     static void WriteWorkLine(BinaryWriter w, WorkLine l)

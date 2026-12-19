@@ -512,6 +512,11 @@ public sealed partial class FiefdomSystem
         string hLine = HandlerLine + key;
         ulong id = character.IsNone ? FirstEligibleIdle(world, key, hLine) : ResidentLasting(world, character);
         if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, hLine, id)) return;
+        if (RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: false, automatic: false, out string? bhWhy))
+        {
+            if (bhWhy is not null) PostFactionMessage(world, town.Owner, bhWhy);
+            return;
+        }
 
         ClearOtherRoles(world, id);
         _handlers[id] = key;
@@ -543,7 +548,6 @@ public sealed partial class FiefdomSystem
 
     void PayHandlers(World world)
     {
-        int wage = FiefdomSettings.Current.WagePerShift * 2;
         foreach (var (id, key) in _handlers.ToList())
         {
             if (!_residents.TryGetValue(id, out var r)) { _handlers.Remove(id); continue; }
@@ -556,6 +560,7 @@ public sealed partial class FiefdomSystem
                 continue;
             }
             if (!ShouldFiefdomPay(world, id)) continue;
+            int wage = WorkerShiftWageOf(key) * 2;
             var pay = PayOf(id);
             if (!TryPayRoleWage(world, id, key, wage, pay, world.Squads.Find(cold.SquadId), out _, out bool shouldLeave))
             {

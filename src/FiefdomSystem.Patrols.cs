@@ -397,6 +397,11 @@ public sealed partial class FiefdomSystem
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
                 if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)
                     || _patrolLeaders.Count(t => t.Value == key) >= PatrolLeaderPlaces(key)) return true;
+                if (RefusesJobForLowWage(world, key, id, isGuard: true, isMerchant: false, automatic: false, out string? plWhy))
+                {
+                    if (plWhy is not null) PostFactionMessage(world, town.Owner, plWhy);
+                    return true;
+                }
                 ClearOtherRoles(world, id);
                 _patrolLeaders[id] = key;
                 SeatPatrolLeader(world, key, id);
@@ -422,6 +427,11 @@ public sealed partial class FiefdomSystem
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
                 if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)) return true;
+                if (RefusesJobForLowWage(world, key, id, isGuard: true, isMerchant: false, automatic: false, out string? rgWhy))
+                {
+                    if (rgWhy is not null) PostFactionMessage(world, town.Owner, rgWhy);
+                    return true;
+                }
                 ClearOtherRoles(world, id);
                 _roadGuards[id] = key;
                 TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} is now a road guard");
@@ -1412,7 +1422,6 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void PayRoadPatrols(World world)
     {
-        int wage = FiefdomSettings.Current.PatrolWagePerDay;
         var table = world.Characters;
         foreach (var (id, key, leader) in _patrolLeaders.Select(p => (p.Key, p.Value, true)).Concat(_roadGuards.Select(g => (g.Key, g.Value, false))).ToList())
         {
@@ -1420,6 +1429,7 @@ public sealed partial class FiefdomSystem
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) continue;
             if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } squad) continue;
+            int wage = PatrolDailyWageOf(key);
             var pay = PayOf(id);
             if (!TryPayRoleWage(world, id, key, wage, pay, squad, out _, out bool shouldLeave))
             {

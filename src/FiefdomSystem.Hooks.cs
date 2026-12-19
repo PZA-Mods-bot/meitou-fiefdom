@@ -101,7 +101,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     internal (int StopAfter, int LeaveAfter) DecideUnpaidPatience(World? world, ulong lid, string townKey)
     {
-        int stop = 1, leave = 3;
+        int stop = 1, leave = TownBaseUnpaidLeaveDays(lid, townKey);
         var hooks = FiefdomApi.DecisionHooks;
         if (world is not null && hooks.Length > 0 && lid != 0)
         {

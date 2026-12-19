@@ -443,6 +443,11 @@ public sealed partial class FiefdomSystem
     void EnlistGuard(World world, PlayerTown town, string key, ulong id, string? gateId)
     {
         if (_player is null || !_residents.TryGetValue(id, out var r)) return;
+        if (RefusesJobForLowWage(world, key, id, isGuard: true, isMerchant: false, automatic: false, out string? why))
+        {
+            if (why is not null) PostFactionMessage(world, town.Owner, why);
+            return;
+        }
         var c = world.LastingIds.Find(new LastingId(id));
         if (c.IsNone) return;
         bool robot = world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold && IsRobot(cold);
@@ -519,7 +524,12 @@ public sealed partial class FiefdomSystem
     void DismissMember(World world, CharacterId c, int factionIndex, int preferredSeat = -1)
     {
         if (_player is null) return;
-        int squadId = world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold ? cold.SquadId : -1;
+        int squadId = -1;
+        if (world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
+        {
+            cold.Orders &= ~CharacterOrders.Passive;
+            squadId = cold.SquadId;
+        }
         var cmd = new DismissCommand(c) { Tick = world.Tick };
         MpBridge.SetCommandSeat(cmd, MpBridge.SeatIdForFaction(world, factionIndex, squadId, -1, preferredSeat));
         _player.Inputs(world, [cmd]);
@@ -529,25 +539,26 @@ public sealed partial class FiefdomSystem
     /// Sends a guard back to live as a resident: if they already live in a <c>Residents</c> home, they simply rejoin that home's squad;
     /// if they live in a <c>Guards</c> barracks, they move to the first <c>Residents</c> home with a free bed (or any home for a robot).
     /// </summary>
-    void Release(World world, PlayerTown town, ulong id)
+    bool Release(World world, PlayerTown town, ulong id, bool tell = true)
     {
-        if (_player is null || !CanLeaveOrEvict(world, id)) return;
+        if (_player is null || !CanLeaveOrEvict(world, id)) return false;
         var r = _residents[id];
         var c = world.LastingIds.Find(new LastingId(id));
-        if (c.IsNone) return;
+        if (c.IsNone) return false;
         bool robot = world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold && IsRobot(cold);
         var homes = Homes(world, town);
         var home = homes.Find(h => h.Site.Id == r.Home)
             ?? (robot ? homes.OrderBy(h => h.Members).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0));
         if (home is null || HomeSquad(world, town, home) is not { } homeSquad)
         {
-            PostFactionMessage(world, town.Owner, robot
-                ? $"{r.Name} has no home to go back to: mark a building for residents first."
-                : $"{r.Name} has no free bed in a home to go back to: build a bed in a building residents live in.");
-            return;
+            if (tell)
+                PostFactionMessage(world, town.Owner, robot
+                    ? $"{r.Name} has no home to go back to: mark a building for residents first."
+                    : $"{r.Name} has no free bed in a home to go back to: build a bed in a building residents live in.");
+            return false;
         }
         string guardHome = r.Home;
-        if (!MoveTo(world, c, homeSquad)) return;
+        if (!MoveTo(world, c, homeSquad)) return false;
         if (world.Characters.TryResolveNext(c, out int moved) && world.Characters.Cold(moved) is { } mover)
             HandInGuardUniform(world, mover, guardHome, r.Town);
         _patrolGuards.Remove(id);
@@ -558,9 +569,10 @@ public sealed partial class FiefdomSystem
             DropGateGuardJob(world, rslot, rcold);
         _residents[id] = r with { Home = home.Site.Id };
         _pay.Remove(id);
-        TownOf(r.Town).Tell(world.GameHours, $"{r.Name} left the guards and lives in the {home.Site.Name}");
+        if (tell) TownOf(r.Town).Tell(world.GameHours, $"{r.Name} left the guards and lives in the {home.Site.Name}");
         Log($"{town.Name}: {r.Name} left the guards for the {home.Site.Name} ({home.Site.Id})");
         _dirty = true;
+        return true;
     }
 
     /// <summary>
@@ -582,7 +594,6 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void PayGuards(World world)
     {
-        long wage = FiefdomSettings.Current.GuardWagePerDay;
         var table = world.Characters;
         foreach (var (id, r) in _residents.ToList())
         {
@@ -590,7 +601,8 @@ public sealed partial class FiefdomSystem
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
             var pay = PayOf(id);
-            if (wage <= 0) continue;
+            long wage = GuardDailyWageOf(r.Town);
+            if (wage <= 0) { pay.Unpaid = 0; continue; }
             bool wasUnpaid = pay.Unpaid > 0;
             if (TryPayRoleWage(world, id, r.Town, wage, pay, world.Squads.Find(cold.SquadId), out _, out bool shouldLeave))
             {

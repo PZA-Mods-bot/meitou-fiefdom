@@ -484,8 +484,10 @@ public sealed partial class FiefdomSystem
         var homes = Homes(world, town);
         var home = robot ? homes.OrderBy(h => h.Members).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0);
         if (home is null || HomeSquad(world, town, home) is not { } homeSquad) return false;
+        var usedNames = CollectUsedCharacterNames(world, [id]);
         StopWalk(world, slot);
         if (!MpBridge.JoinPlayerSquad(world, _population, _data, id, homeSquad)) return false;
+        GiveOwnName(world, id, cold, faction, usedNames);
         CapSettlerCombatStats(world, id, cold);
         ulong lid = world.LastingIds.GetOrGive(id).Value;
         _residents[lid] = new Resident(state.Key, home.Site.Id, world.GameHours, cold.Name);

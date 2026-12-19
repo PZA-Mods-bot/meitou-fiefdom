@@ -198,6 +198,7 @@ public sealed partial class FiefdomSystem
                 _kitTrips.Remove(id);
                 _kitWalking.Remove(id);
                 DropGiven(world, id);
+                cold.Orders &= ~Meitou.Simulation.Player.CharacterOrders.Passive;
                 _residents.Remove(id);
                 _patrolGuards.Remove(id);
                 _gateGuards.Remove(id);
@@ -371,10 +372,10 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// The wage per shift worked for <paramref name="holder"/>: its custom job kind's wage (0 allowed) when it has one, else the global setting.
+    /// The wage per shift worked for <paramref name="holder"/>: its custom job kind's wage (0 allowed) when it has one, else the town's effective worker wage.
     /// </summary>
-    static long ShiftWageOf(PostHolder holder) =>
-        FiefdomApi.FindJobKind(holder.CustomKind)?.WagePerShift ?? FiefdomSettings.Current.WagePerShift;
+    long ShiftWageOf(PostHolder holder) =>
+        FiefdomApi.FindJobKind(holder.CustomKind)?.WagePerShift ?? WorkerShiftWageOf(holder.Town);
 
     /// <summary>
     /// Broadcasts a notable town event to all registered <see cref="ITownEventListener"/> implementations (zero allocation when none exist).

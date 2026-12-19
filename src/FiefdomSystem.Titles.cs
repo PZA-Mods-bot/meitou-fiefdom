@@ -131,6 +131,7 @@ public sealed partial class FiefdomSystem
     }
 
     static volatile Func<ulong, bool>? s_extSuppress;
+    static volatile Func<ulong, ShownPlace, bool>? s_extHasCustomRule;
     static volatile Func<CharacterId, bool>? s_extOpenEditor;
     static volatile bool s_extSuppressChecked;
 
@@ -145,9 +146,83 @@ public sealed partial class FiefdomSystem
             if (mSup is not null) s_extSuppress = mSup.CreateDelegate<Func<ulong, bool>>();
             var mOpen = t.GetMethod("OpenEditorForCharacterId", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, [typeof(CharacterId)]);
             if (mOpen is not null) s_extOpenEditor = mOpen.CreateDelegate<Func<CharacterId, bool>>();
+            s_extHasCustomRule = BuildHasCustomRuleChecker(asm);
             break;
         }
         s_extSuppressChecked = true;
+    }
+
+    /// <summary>
+    /// Compiles a zero-allocation, thread-safe delegate (with acquire semantics via <see cref="Volatile.Read{T}"/>) that checks whether
+    /// <c>UnintrusiveCharacterTitles.TitlesSystem.View.Rules</c> suppresses Fiefdom's job title for a character at <paramref name="place"/>:
+    /// true when the character has <c>IgnoreExternalTitles</c> checked, or has a non-empty custom title rule that applies to <paramref name="place"/>.
+    /// </summary>
+    static Func<ulong, ShownPlace, bool>? BuildHasCustomRuleChecker(System.Reflection.Assembly asm)
+    {
+        try
+        {
+            var sysType = asm.GetType("UnintrusiveCharacterTitles.TitlesSystem");
+            var ruleType = asm.GetType("UnintrusiveCharacterTitles.TitleRule");
+            if (sysType is null || ruleType is null) return null;
+
+            var viewField = sysType.GetField("View", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (viewField is null) return null;
+
+            var rulesProp = viewField.FieldType.GetProperty("Rules", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            var isEmptyProp = ruleType.GetProperty("IsEmpty", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            var ignoreProp = ruleType.GetProperty("IgnoresExternalTitles", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            var appliesMethod = ruleType.GetMethod("AppliesTo", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance, [typeof(ShownPlace)]);
+            if (rulesProp is null || isEmptyProp is null || ignoreProp is null || appliesMethod is null) return null;
+
+            var volatileRead = typeof(Volatile).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == nameof(Volatile.Read) && m.IsGenericMethodDefinition && m.GetParameters().Length == 1)
+                ?.MakeGenericMethod(viewField.FieldType);
+            if (volatileRead is null) return null;
+
+            var dictInterface = typeof(IReadOnlyDictionary<,>).MakeGenericType(typeof(ulong), ruleType);
+            var tryGet = dictInterface.GetMethod("TryGetValue", [typeof(ulong), ruleType.MakeByRefType()]);
+            if (tryGet is null) return null;
+
+            var idParam = System.Linq.Expressions.Expression.Parameter(typeof(ulong), "lastingId");
+            var placeParam = System.Linq.Expressions.Expression.Parameter(typeof(ShownPlace), "place");
+            var viewVar = System.Linq.Expressions.Expression.Variable(viewField.FieldType, "view");
+            var rulesVar = System.Linq.Expressions.Expression.Variable(rulesProp.PropertyType, "rules");
+            var ruleVar = System.Linq.Expressions.Expression.Variable(ruleType, "rule");
+            var retLabel = System.Linq.Expressions.Expression.Label(typeof(bool));
+
+            var suppressedExpr = System.Linq.Expressions.Expression.AndAlso(
+                System.Linq.Expressions.Expression.NotEqual(ruleVar, System.Linq.Expressions.Expression.Constant(null, ruleType)),
+                System.Linq.Expressions.Expression.OrElse(
+                    System.Linq.Expressions.Expression.Property(ruleVar, ignoreProp),
+                    System.Linq.Expressions.Expression.AndAlso(
+                        System.Linq.Expressions.Expression.Not(System.Linq.Expressions.Expression.Property(ruleVar, isEmptyProp)),
+                        System.Linq.Expressions.Expression.Call(ruleVar, appliesMethod, placeParam))));
+
+            var body = System.Linq.Expressions.Expression.Block(
+                [viewVar, rulesVar, ruleVar],
+                System.Linq.Expressions.Expression.IfThen(
+                    System.Linq.Expressions.Expression.Equal(idParam, System.Linq.Expressions.Expression.Constant(0UL)),
+                    System.Linq.Expressions.Expression.Return(retLabel, System.Linq.Expressions.Expression.Constant(false))),
+                System.Linq.Expressions.Expression.Assign(viewVar, System.Linq.Expressions.Expression.Call(volatileRead, System.Linq.Expressions.Expression.Field(null, viewField))),
+                System.Linq.Expressions.Expression.IfThen(
+                    System.Linq.Expressions.Expression.Equal(viewVar, System.Linq.Expressions.Expression.Constant(null, viewField.FieldType)),
+                    System.Linq.Expressions.Expression.Return(retLabel, System.Linq.Expressions.Expression.Constant(false))),
+                System.Linq.Expressions.Expression.Assign(rulesVar, System.Linq.Expressions.Expression.Property(viewVar, rulesProp)),
+                System.Linq.Expressions.Expression.IfThen(
+                    System.Linq.Expressions.Expression.Equal(rulesVar, System.Linq.Expressions.Expression.Constant(null, rulesProp.PropertyType)),
+                    System.Linq.Expressions.Expression.Return(retLabel, System.Linq.Expressions.Expression.Constant(false))),
+                System.Linq.Expressions.Expression.IfThen(
+                    System.Linq.Expressions.Expression.Not(System.Linq.Expressions.Expression.Call(rulesVar, tryGet, idParam, ruleVar)),
+                    System.Linq.Expressions.Expression.Return(retLabel, System.Linq.Expressions.Expression.Constant(false))),
+                System.Linq.Expressions.Expression.Return(retLabel, suppressedExpr),
+                System.Linq.Expressions.Expression.Label(retLabel, System.Linq.Expressions.Expression.Constant(false)));
+
+            return System.Linq.Expressions.Expression.Lambda<Func<ulong, ShownPlace, bool>>(body, idParam, placeParam).Compile();
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -172,12 +247,13 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Optional zero-dependency bridge to Unintrusive Character Titles (<c>TitlesMod.ShouldSuppressExternalTitle</c>): returns true when a
-    /// character has opted to hide Fiefdom job titles so only their custom title shows.
+    /// Optional zero-dependency bridge to Unintrusive Character Titles: returns true when a character has a custom title rule active at
+    /// <paramref name="place"/> (so Fiefdom never stacks a town job title on top of an existing title) or has opted to hide external job titles.
     /// </summary>
-    static bool SuppressedByCustomTitle(ulong lastingId)
+    static bool SuppressedByCustomTitle(ulong lastingId, ShownPlace place)
     {
         ResolveExternalTitleBridge();
+        if (s_extHasCustomRule is { } hasRule) return hasRule(lastingId, place);
         return s_extSuppress is { } check && check(lastingId);
     }
 
@@ -202,8 +278,21 @@ public sealed partial class FiefdomSystem
             return null;
         }
         if (!map.TryGetValue(context.Character, out var title) || title.IsEmpty) return null;
-        if (SuppressedByCustomTitle(context.Character)) return null;
+        if (SuppressedByCustomTitle(context.Character, context.Place)) return null;
         return title.Format(context.Text);
+    }
+
+    /// <summary>
+    /// Diagnostic helper matching <see cref="FormatShownText"/> for <c>LogMinds</c>: returns Fiefdom's formatted name for
+    /// <paramref name="lastingId"/> at <paramref name="place"/>, or plain <paramref name="name"/> when empty or suppressed by UCT.
+    /// </summary>
+    internal static string PreviewJobTitleAt(ulong lastingId, string name, ShownPlace place)
+    {
+        var map = s_charTitles;
+        if (map.Count == 0 || lastingId == 0) return name;
+        if (!map.TryGetValue(lastingId, out var title) || title.IsEmpty) return name;
+        if (SuppressedByCustomTitle(lastingId, place)) return name;
+        return title.Format(name);
     }
 
     /// <summary>

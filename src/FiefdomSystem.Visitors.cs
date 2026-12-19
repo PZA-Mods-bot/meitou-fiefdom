@@ -106,7 +106,7 @@ public sealed partial class FiefdomSystem
 
     /// <summary>
     /// Effective visitor draw of <paramref name="town"/>: weighted sum of stocked merchant shops (Specialty 1.25, Mixed 1.0, Overstretched 0.5),
-    /// plus 0.5 when the town has an open inn.
+    /// plus the town's open inn contribution (which scales with the town's nightly bed price vs its fair ceiling).
     /// </summary>
     double VisitorDrawOf(World world, PlayerTown town, out int stockedShops)
     {
@@ -118,7 +118,8 @@ public sealed partial class FiefdomSystem
             stockedShops++;
             draw += ShopTierOf(SellsAt(site.Id)).DrawWeight;
         }
-        if (HasOpenInn(world, town)) draw += 0.5;
+        if (HasOpenInn(world, town) && KeyOf(town) is { } key)
+            draw = Math.Max(0.0, draw + InnVisitorDrawDelta(world, town, TownOf(key)));
         return draw;
     }
 
@@ -149,7 +150,7 @@ public sealed partial class FiefdomSystem
         var parts = new List<string>(2);
         if (stocked > 0) parts.Add(stocked == 1 ? "1 stocked shop" : $"{stocked} stocked shops");
         else if (playerCounter) parts.Add("player counter");
-        if (inn) parts.Add("open inn");
+        if (inn) parts.Add(KeyOf(town) is { } key ? InnDrawTag(world, town, TownOf(key)) : "open inn");
         return $"Visitors: about every {hours} hours, {groupsText} ({string.Join(", ", parts)}). Specialty shops add more draw.";
     }
 
@@ -408,11 +409,11 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Checks a visiting group into an open inn for the night: living non-robot members rent free guest beds at
-    /// <see cref="FiefdomSettings.InnNightPrice"/> cats per bed (paid from the group's purse to the player's money), receive a
-    /// <see cref="TaskType.UseBed"/> order, and stay until morning.
+    /// Checks a visiting group into an open inn for the night: living non-robot members judge the town's nightly bed price against what the
+    /// town offers, rent free guest beds at <see cref="InnNightPriceOf(TownState)"/> cats per bed (paid from the group's purse to the player's
+    /// money), receive a <see cref="TaskType.UseBed"/> order, and stay until morning.
     /// </summary>
-    void VisitorsStayNight(World world, TownState state, SettlerGroup group, Squad squad, BuildSite inn, List<Fixture> freeBeds)
+    void VisitorsStayNight(World world, PlayerTown town, TownState state, SettlerGroup group, Squad squad, BuildSite inn, List<Fixture> freeBeds)
     {
         var table = world.Characters;
         var sleepers = new List<CharacterId>();
@@ -422,11 +423,28 @@ public sealed partial class FiefdomSystem
             if (table.Cold(slot) is not { Medical.Incapacitated: false } cold || IsRobot(cold)) continue;
             sleepers.Add(m);
         }
+        if (sleepers.Count == 0) return;
 
-        int price = Math.Max(0, FiefdomSettings.Current.InnNightPrice);
+        int price = InnNightPriceOf(state);
+        string name = _data.Db.Find(group.Template)?.Name ?? "travellers";
+        if (!VisitorsAcceptInnPrice(world, town, group, squad.Money, sleepers.Count, price))
+        {
+            state.Tell(world.GameHours, $"visitors ({name}) passed on the {inn.Name} ({price} cats/bed was too steep)");
+            Log($"group {group.Serial}: passed on {inn.Name} ({inn.Id}) because {price} cats/bed exceeded their willingness (fair ceiling {FairInnPriceOf(world, town)})");
+            return;
+        }
+
         int affordable = price > 0 ? (int)Math.Min(sleepers.Count, squad.Money / price) : sleepers.Count;
         int count = Math.Min(affordable, freeBeds.Count);
-        if (count <= 0) return;
+        if (count <= 0)
+        {
+            if (price > 0 && freeBeds.Count > 0)
+            {
+                state.Tell(world.GameHours, $"visitors ({name}) could not afford the {inn.Name} ({price} cats/bed)");
+                Log($"group {group.Serial}: could not afford {inn.Name} ({price} cats/bed, purse {squad.Money})");
+            }
+            return;
+        }
 
         long paid = (long)count * price;
         if (paid > 0)
@@ -443,7 +461,6 @@ public sealed partial class FiefdomSystem
         double baseLeave = double.IsNaN(group.LeaveAt) ? group.ArrivedAt + VisitHours : group.LeaveAt;
         group.LeaveAt = Math.Max(baseLeave, morning);
 
-        string name = _data.Db.Find(group.Template)?.Name ?? "travellers";
         string cost = paid > 0 ? $"{paid} cats" : "free";
         state.Tell(now, $"visitors ({name}) stayed the night at the {inn.Name} ({count} bed{(count > 1 ? "s" : "")}, {cost})");
         Log($"group {group.Serial}: {count} visitor(s) rented beds at {inn.Name} ({inn.Id}) for {paid} cats; leaving at {group.LeaveAt:0.0}h");
@@ -546,7 +563,7 @@ public sealed partial class FiefdomSystem
             if (!Arrived(world, town, group, squad, new System.Numerics.Vector2(chosen.Building.Position.X, chosen.Building.Position.Z), 80)) return;
             foreach (var id in squad.Members)
                 if (world.Characters.TryResolveNext(id, out int slot)) StopWalk(world, slot);
-            VisitorsStayNight(world, state, group, squad, chosen.Building, chosen.FreeBeds);
+            VisitorsStayNight(world, town, state, group, squad, chosen.Building, chosen.FreeBeds);
             group.StayedNight = true;
             _dirty = true;
             return;

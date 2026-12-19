@@ -173,6 +173,12 @@ public sealed class TownState
     public bool AutoCageHostiles { get; set; } = true;
 
     /// <summary>
+    /// Whether non-guard townspeople (workers, merchants, porters, unemployed residents) run to join fights in town (default false; saved in
+    /// format 39). When off, non-guards keep the Passive order so they stay at work while guards, turret gunners, and patrols handle fights.
+    /// </summary>
+    public bool CiviliansJoinFights { get; set; }
+
+    /// <summary>
     /// The game hour the next group is due (NaN: not worked out yet).
     /// </summary>
     public double NextArrival { get; set; } = double.NaN;
@@ -282,6 +288,21 @@ public sealed class TownState
     public LootRule Loot { get; set; } = LootRule.Off;
 
     /// <summary>
+    /// Per-town worker shift wage override in cats (null: use global setting; saved in format 39).
+    /// </summary>
+    public int? WorkerWageOverride { get; set; }
+
+    /// <summary>
+    /// Per-town daily guard wage override in cats (null: use global setting; saved in format 39).
+    /// </summary>
+    public int? GuardWageOverride { get; set; }
+
+    /// <summary>
+    /// Per-town overnight inn bed price override in cats (null: use global setting; saved in format 39).
+    /// </summary>
+    public int? InnPriceOverride { get; set; }
+
+    /// <summary>
     /// Adds a line to the news, dropping the oldest past <see cref="NewsLines"/>.
     /// </summary>
     public void Tell(double hours, string line)
@@ -378,6 +399,10 @@ public sealed class TownState
             w.Write(race);
             w.Write((byte)mask);
         }
+        w.Write(WorkerWageOverride ?? -1);
+        w.Write(GuardWageOverride ?? -1);
+        w.Write(InnPriceOverride ?? -1);
+        w.Write(CiviliansJoinFights);
     }
 
     /// <summary>
@@ -465,6 +490,16 @@ public sealed class TownState
                 else if (mask == SexMask.Both) town.AttackOnSight.Add(race);
             }
         }
+        if (version >= 39)
+        {
+            int wWage = r.ReadInt32();
+            town.WorkerWageOverride = wWage >= 0 ? Math.Clamp(wWage, FiefdomSystem.MinWorkerWage, FiefdomSystem.MaxWorkerWage) : null;
+            int gWage = r.ReadInt32();
+            town.GuardWageOverride = gWage >= 0 ? Math.Clamp(gWage, FiefdomSystem.MinGuardWage, FiefdomSystem.MaxGuardWage) : null;
+            int innPrice = r.ReadInt32();
+            town.InnPriceOverride = innPrice >= 0 ? Math.Clamp(innPrice, FiefdomSystem.MinInnPrice, FiefdomSystem.MaxInnPrice) : null;
+            town.CiviliansJoinFights = r.ReadBoolean();
+        }
         return town;
     }
 
@@ -514,6 +549,10 @@ public sealed class TownState
         h.Add((int)Loot + 70);
         h.Add(Meitou.Simulation.Rng.StableHash(TraderDestination));
         h.Add((int)TraderGoods);
+        h.Add((WorkerWageOverride ?? -1) + 101);
+        h.Add((GuardWageOverride ?? -1) + 102);
+        h.Add((InnPriceOverride ?? -1) + 103);
+        h.Add(CiviliansJoinFights ? 105 : 104);
     }
 }
 

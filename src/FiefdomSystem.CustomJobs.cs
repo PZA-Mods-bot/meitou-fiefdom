@@ -19,6 +19,26 @@ public sealed partial class FiefdomSystem
     #region Custom jobs state
 
     /// <summary>
+    /// Building records whose machine functionality is a chair seat (chair, stool, bench, sitting pillow; excludes thrones). Filled once at mod startup.
+    /// </summary>
+    public static IReadOnlySet<string> SeatRecords { get; set; } = new HashSet<string>();
+
+    /// <summary>
+    /// Building records whose machine functionality is a mounted turret. Filled once at mod startup.
+    /// </summary>
+    public static IReadOnlySet<string> TurretRecords { get; set; } = new HashSet<string>();
+
+    /// <summary>
+    /// Fiefdom's claimed job row for the explicit <see cref="CustomDutyKind.Rest"/> custom job duty (sitting on a free chair in town). Permanent: never renumber.
+    /// </summary>
+    public const int RestRow = 7326;
+
+    /// <summary>
+    /// Fiefdom's claimed low-priority goal row for idle townspeople resting on a chair or strolling around town when no job has work. Permanent: never renumber.
+    /// </summary>
+    public const int IdleRestRow = 7327;
+
+    /// <summary>
     /// Work-line, title, and uniform key prefix for player-defined custom jobs.
     /// </summary>
     public const string CustomJobLine = "customjob|";
@@ -109,8 +129,8 @@ public sealed partial class FiefdomSystem
     long CustomJobDailyWage(CustomJobDef def)
     {
         if (def.EffectiveGuardClass)
-            return FiefdomSettings.Current.GuardWagePerDay;
-        int defaultShift = FiefdomSettings.Current.WagePerShift;
+            return GuardDailyWageOf(def.Town);
+        int defaultShift = WorkerShiftWageOf(def.Town);
         var hours = HoursOf(def.Town, CustomJobLine + def.Id);
         int shifts = hours is Hours.Day or Hours.Night or Hours.TwoShifts ? 1 : 2;
         return (long)defaultShift * shifts;
@@ -119,7 +139,7 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Automatic fair per-shift wage for a non-guard custom job.
     /// </summary>
-    long CustomJobShiftWage(CustomJobDef def) => FiefdomSettings.Current.WagePerShift;
+    long CustomJobShiftWage(CustomJobDef def) => WorkerShiftWageOf(def.Town);
 
     /// <summary>
     /// Number of residents currently assigned to custom job <paramref name="jobId"/>.
@@ -268,6 +288,10 @@ public sealed partial class FiefdomSystem
                 def.Duties.Add(new CustomDuty(CustomDutyKind.Engineer));
                 def.Duties.Add(new CustomDuty(CustomDutyKind.TidyItems));
                 return;
+            case "farmer":
+                def.Duties.Add(new CustomDuty(CustomDutyKind.TownFarming));
+                def.Duties.Add(new CustomDuty(CustomDutyKind.HaulAllStorage));
+                return;
         }
 
         if (baselineKey.StartsWith("gate:", StringComparison.Ordinal))
@@ -310,6 +334,8 @@ public sealed partial class FiefdomSystem
                 if (!d.NeedsSite || src.Town == def.Town)
                     def.Duties.Add(d);
             }
+            if (_titles.TryGetValue(CustomJobLine + src.Id, out var srcTitle) && !srcTitle.IsEmpty)
+                _titles[CustomJobLine + def.Id] = srcTitle;
         }
     }
 
@@ -460,6 +486,8 @@ public sealed partial class FiefdomSystem
         if (_towns.TryGetValue(def.Town, out var state))
             state.JobUniforms.Remove(CustomJobLine + def.Id);
         _lineSexRules.Remove(def.Town + "#" + CustomJobLine + def.Id);
+        _titles.Remove(CustomJobLine + def.Id);
+        RebuildTitles(world);
         _dirty = true;
         TownOf(def.Town).Tell(world.GameHours, $"Deleted custom job: {def.Name}");
         Log($"custom job {def.Id} ({def.Name}): deleted ({holders.Count} worker(s) returned to idle)");
@@ -492,11 +520,16 @@ public sealed partial class FiefdomSystem
         TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} left {def.Name}");
     }
 
-    bool AssignToCustomJob(World world, PlayerTown town, CustomJobDef def, ulong id)
+    bool AssignToCustomJob(World world, PlayerTown town, CustomJobDef def, ulong id, bool automatic = false)
     {
         if (!_residents.TryGetValue(id, out var res) || res.Town != def.Town) return false;
         if (!EligibleForLine(world, def.Town, CustomJobLine + def.Id, id)) return false;
         if (def.Capacity > 0 && CustomJobHolderCount(def.Id) >= def.Capacity) return false;
+        if (RefusesJobForLowWage(world, def.Town, id, def.EffectiveGuardClass, isMerchant: false, automatic, out string? why))
+        {
+            if (!automatic && why is not null) PostFactionMessage(world, town.Owner, why);
+            return false;
+        }
 
         string? oldJobKey = JobUniformKeyOf(world, id);
         if (_holders.Remove(id)) DropGiven(world, id);
@@ -510,6 +543,7 @@ public sealed partial class FiefdomSystem
             MoveCustomWorkerToGuardSquad(world, town, id);
 
         TownOf(def.Town).Tell(world.GameHours, $"{res.Name} started as {def.Name}");
+        RebuildTitles(world);
         _dirty = true;
         return true;
     }
@@ -535,6 +569,7 @@ public sealed partial class FiefdomSystem
                 MoveCustomWorkerToHomeSquad(world, town, id);
         }
 
+        RebuildTitles(world);
         _dirty = true;
     }
 
@@ -629,6 +664,7 @@ public sealed partial class FiefdomSystem
         foreach (ulong rid in _customStaleScratch) _customJobHolders.Remove(rid);
         _customBedCache.Clear();
         var (townMinePicks, townMines) = PlanTownMining(world, table, now);
+        var (townFarms, townFarmers) = PlanTownFarming(world, table, now);
 
         foreach (var (id, jobId) in _customJobHolders)
         {
@@ -706,6 +742,12 @@ public sealed partial class FiefdomSystem
                             break;
                         case CustomDutyKind.TownMining:
                             AppendTownMining(town, id, townMinePicks, townMines);
+                            break;
+                        case CustomDutyKind.TownFarming:
+                            AppendTownFarming(town, id, townFarms, townFarmers);
+                            break;
+                        case CustomDutyKind.Rest:
+                            AddWantedUnique(new GivenJob((TaskType)RestRow, ""), (TaskType)RestRow);
                             break;
                     }
                 }
@@ -938,6 +980,379 @@ public sealed partial class FiefdomSystem
                 AddWantedUnique(new GivenJob(TaskType.OperateMachinery, siteId), TaskType.OperateMachinery);
     }
 
+    /// <summary>
+    /// Collects all completed farm plots (outdoor crop farms and indoor hydroponics) per town and assigns every <see cref="CustomDutyKind.TownFarming"/>
+    /// holder a stable rank across all holders of that duty in their town (zero allocations when unused, zero MoveJob thrashing when one farmer eats or rests).
+    /// </summary>
+    (Dictionary<int, List<string>>? FarmsByTown, Dictionary<int, List<ulong>>? FarmersByTown) PlanTownFarming(World world, CharacterTable table, double now)
+    {
+        Dictionary<int, List<string>>? farmsByTown = null;
+        Dictionary<int, List<ulong>>? farmersByTown = null;
+
+        foreach (var (id, jobId) in _customJobHolders)
+        {
+            if (!_customJobs.TryGetValue(jobId, out var def) || !_residents.TryGetValue(id, out var res)) continue;
+            if (!def.Duties.Any(static d => d.Kind == CustomDutyKind.TownFarming)) continue;
+            if (FindTown(world, res.Town) is not { } town) continue;
+
+            farmersByTown ??= new Dictionary<int, List<ulong>>();
+            if (!farmersByTown.TryGetValue(town.Number, out var flist)) farmersByTown[town.Number] = flist = [];
+            flist.Add(id);
+
+            farmsByTown ??= new Dictionary<int, List<string>>();
+            if (!farmsByTown.ContainsKey(town.Number))
+            {
+                var sites = new List<string>();
+                foreach (var post in PostsOf(world, town.Number))
+                {
+                    if (post.Kind != PostKind.Machine) continue;
+                    if (world.Machines.Find(post.Site.Id) is not { Data.Farm: not null }) continue;
+                    if (_linePlaces.Count > 0 && PlacesLimit(res.Town, LineOf(post)) == 0) continue;
+                    sites.Add(post.Site.Id);
+                }
+                sites.Sort(StringComparer.Ordinal);
+                farmsByTown[town.Number] = sites;
+            }
+        }
+        return (farmsByTown, farmersByTown);
+    }
+
+    /// <summary>
+    /// Appends every completed farm plot in <paramref name="town"/> in a stable, per-worker rotated order so farmers naturally distribute
+    /// across plots and fall through automatically to any plot that needs watering or harvesting.
+    /// </summary>
+    void AppendTownFarming(PlayerTown town, ulong workerId, Dictionary<int, List<string>>? farmsByTown, Dictionary<int, List<ulong>>? farmersByTown)
+    {
+        if (farmsByTown is null || !farmsByTown.TryGetValue(town.Number, out var farms) || farms.Count == 0) return;
+        int offset = 0;
+        if (farmersByTown is not null && farmersByTown.TryGetValue(town.Number, out var farmers))
+        {
+            int idx = farmers.IndexOf(workerId);
+            if (idx > 0) offset = idx % farms.Count;
+        }
+        for (int i = 0; i < farms.Count; i++)
+        {
+            string siteId = farms[(offset + i) % farms.Count];
+            AddWantedUnique(new GivenJob(TaskType.OperateMachinery, siteId), TaskType.OperateMachinery);
+        }
+    }
+
+    #region Rest custom duty & lowest-priority idle life
+
+    /// <summary>
+    /// Per-tick caches of candidate seating furniture and non-gate stroll anchors in each town (rebuilt at most once per tick when checked).
+    /// </summary>
+    long _townSeatsTick = -1;
+    readonly Dictionary<int, List<BuildSite>> _townSeatsByTown = [];
+    long _townStrollTick = -1;
+    readonly Dictionary<int, List<Vector3>> _townStrollByTown = [];
+
+    /// <summary>
+    /// Complete, standing, non-work-post chair seating furniture (<see cref="SeatRecords"/>) in <paramref name="town"/> (chairs, stools, benches,
+    /// sitting pillows in homes, public lounges, unlocked town buildings, or outdoors; excludes thrones). Cached once per tick per town and sorted deterministically.
+    /// </summary>
+    List<BuildSite> TownSeatCandidates(World world, PlayerTown town)
+    {
+        if (_townSeatsTick != world.Tick)
+        {
+            _townSeatsTick = world.Tick;
+            _townSeatsByTown.Clear();
+        }
+        if (_townSeatsByTown.TryGetValue(town.Number, out var cached)) return cached;
+
+        var list = new List<BuildSite>();
+        foreach (var site in world.Buildings.All)
+        {
+            if (!site.Complete || site.Destroyed || !site.Public || site.Owner != town.Owner) continue;
+            if (!SeatRecords.Contains(site.Record) || _cosmeticPosts.Contains(site.Id)) continue;
+            if (site.Parent is { } parentId)
+            {
+                if (world.Buildings.Find(parentId) is not { Complete: true, Destroyed: false, Ruined: false } parent) continue;
+                if (TownOf(world, parent) != town.Number || world.Fixtures.AllDoorsLocked(parent.Id)) continue;
+                list.Add(site);
+            }
+            else if (TownOf(world, site) == town.Number)
+            {
+                list.Add(site);
+            }
+        }
+        list.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
+        _townSeatsByTown[town.Number] = list;
+        return list;
+    }
+
+    /// <summary>
+    /// Validates that <paramref name="seatId"/> is still an available non-work-post seat in <paramref name="town"/> (not dismantled, locked,
+    /// privatized, or marked as a cosmetic work post).
+    /// </summary>
+    bool IsSeatStillValidForRest(World world, PlayerTown town, string seatId)
+    {
+        if (_cosmeticPosts.Contains(seatId)) return false;
+        if (world.Buildings.Find(seatId) is not { Complete: true, Destroyed: false, Public: true } site) return false;
+        if (!SeatRecords.Contains(site.Record)) return false;
+        if (site.Parent is { } parentId)
+        {
+            if (world.Buildings.Find(parentId) is not { Complete: true, Destroyed: false, Ruined: false } parent) return false;
+            return TownOf(world, parent) == town.Number && !world.Fixtures.AllDoorsLocked(parent.Id);
+        }
+        return TownOf(world, site) == town.Number;
+    }
+
+    /// <summary>
+    /// Finds a free, reachable seat in <paramref name="town"/> for resident <paramref name="res"/>, preferring seats in their own home,
+    /// public buildings, or outdoors before other unlocked private buildings, rotating deterministically so townspeople spread across chairs.
+    /// </summary>
+    BuildSite? FindTownSeatFor(World world, int slot, PlayerTown town, Resident res, ulong lid, ulong salt)
+    {
+        if (_production is null || world.Characters.Phase == TablePhase.Parallel) return null;
+        var candidates = TownSeatCandidates(world, town);
+        if (candidates.Count == 0) return null;
+
+        int start = (int)(Rng.Hash(world.Seed, lid, RollPurpose, 0x5EA7u ^ salt) % (ulong)candidates.Count);
+        BuildSite? fallback = null;
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            var site = candidates[(start + i) % candidates.Count];
+            if (_production.CanSit(world, slot, site.Id) != SeatAnswer.Seated) continue;
+
+            bool preferred = site.Parent == res.Home || site.Parent is null
+                || (site.Parent is { } pid && world.Buildings.Find(pid) is { Public: true });
+            if (preferred) return site;
+            fallback ??= site;
+        }
+        return fallback;
+    }
+
+    /// <summary>
+    /// Chooser job source for <see cref="RestRow"/> (<see cref="CustomDutyKind.Rest"/>): mandates sitting on a free chair in town at its exact
+    /// priority slot in the custom job's duty list. Higher-priority jobs preempt it automatically when work appears.
+    /// </summary>
+    sealed class RestJobSource(FiefdomSystem system) : IJobSource
+    {
+        public DecisionCheck CanRun(World world, int slot, int jobIndex)
+        {
+            var table = world.Characters;
+            if (table.Cold(slot) is not { LastingId.IsNone: false, Medical: { Incapacitated: false, Crawling: false }, IsImprisoned: false, InCombat: false, Fleeing: false } cold)
+                return DecisionCheck.No("unavailable");
+            if (!cold.Carrying.IsNone || !cold.CarriedBy.IsNone || Orders.Holding(cold)) return DecisionCheck.No("busy");
+
+            ulong lid = cold.LastingId.Value;
+            if (!system._residents.TryGetValue(lid, out var res) || system._mustered.ContainsKey(res.Town))
+                return DecisionCheck.No("not available");
+            if (FindTown(world, res.Town) is not { } town) return DecisionCheck.No("no town");
+
+            if (cold.Running is { Row: (TaskType)RestRow, Source: TaskSource.Job } run
+                && run.Job == jobIndex
+                && table.Next[slot].Task == (byte)CharacterTask.Operate
+                && !string.IsNullOrEmpty(cold.OperateSite))
+            {
+                if (cold.PathFailed || !system.IsSeatStillValidForRest(world, town, cold.OperateSite))
+                    return DecisionCheck.No("seat gone");
+                return DecisionCheck.Runs;
+            }
+
+            if (table.Phase == TablePhase.Parallel) return DecisionCheck.No("serial only");
+            return system.FindTownSeatFor(world, slot, town, res, lid, (ulong)(world.Tick / 300)) is not null
+                ? DecisionCheck.Run
+                : DecisionCheck.No("no free chair");
+        }
+
+        public void Start(World world, int slot, int jobIndex)
+        {
+            var table = world.Characters;
+            if (table.Cold(slot) is not { LastingId.IsNone: false } cold) return;
+            ulong lid = cold.LastingId.Value;
+            if (!system._residents.TryGetValue(lid, out var res) || FindTown(world, res.Town) is not { } town) return;
+
+            var seat = system.FindTownSeatFor(world, slot, town, res, lid, (ulong)(world.Tick / 300));
+            if (seat is null) return;
+
+            TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, (TaskType)RestRow, TaskSource.Job)
+            {
+                Job = jobIndex,
+                Site = seat.Id,
+            });
+        }
+
+        public void Stop(World world, int slot, int jobIndex)
+        {
+            if (world.Characters.Cold(slot) is { Running.Row: (TaskType)RestRow })
+                TaskStart.End(world, slot, TaskEnd.Stopped);
+        }
+    }
+
+    /// <summary>
+    /// Whether resident <paramref name="id"/> is currently scheduled on shift for a work post, custom job, or guard duty (used so lowest-priority
+    /// idle life lets off-shift organic residents sleep in bed during night hours).
+    /// </summary>
+    bool ResidentOnShiftNow(World world, ulong id, string townKey)
+    {
+        double now = world.GameHours;
+        if (_customJobHolders.TryGetValue(id, out var jid) && _customJobs.TryGetValue(jid, out var def))
+            return OnShiftFor(world, id, CustomJobShiftOf(def, id), now, healthyAndFed: true);
+        if (_holders.TryGetValue(id, out var h))
+            return OnShiftFor(world, id, h.Shift, now, healthyAndFed: true);
+        if (IsGuard(id))
+            return GuardOnShift(world, townKey, id);
+        return false;
+    }
+
+    /// <summary>
+    /// Ends an active <see cref="IdleRestRow"/> sit or stroll cleanly when the resident becomes busy, hungry, mustered, or goes to bed.
+    /// </summary>
+    static void StopIdleLife(World world, int slot, CharacterCold cold)
+    {
+        if (cold.Running is { Row: (TaskType)IdleRestRow })
+            TaskStart.End(world, slot, TaskEnd.Done);
+    }
+
+    /// <summary>
+    /// Stateless, save/load-deterministic lowest-priority idle life for all townspeople (workers whose machines/jobs have nothing to do right now,
+    /// and unassigned residents): on a per-resident staggered schedule, idle residents naturally alternate between resting on free chairs in town
+    /// and strolling around town. Started with <see cref="TaskSource.Job"/> (Job = -1) so <see cref="DecisionSystem.GoalsComeFirst"/> stays true
+    /// and any real job, order, combat, hunger, or sleep goal preempts it immediately on the very next think turn.
+    /// </summary>
+    void StepIdleLife(World world)
+    {
+        if (_production is null || _residents.Count == 0) return;
+
+        var table = world.Characters;
+        long nowTick = world.Tick;
+        bool nightBeds = InCivilianBedHours(world);
+
+        foreach (var (id, res) in _residents)
+        {
+            var c = world.LastingIds.Find(new LastingId(id));
+            if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
+            if (table.Cold(slot) is not { IsPlayer: true } cold) continue;
+
+            if (_mustered.ContainsKey(res.Town) || OnErrand(id) || FindTown(world, res.Town) is not { } town)
+            {
+                StopIdleLife(world, slot, cold);
+                continue;
+            }
+            if (cold.Medical is not { Dead: false, Incapacitated: false, Crawling: false } medical)
+            {
+                StopIdleLife(world, slot, cold);
+                continue;
+            }
+
+            bool blocked = cold.InCombat || cold.Fleeing || cold.IsImprisoned || cold.SlaveState != 0
+                || !cold.Carrying.IsNone || !cold.CarriedBy.IsNone || Orders.Holding(cold)
+                || medical.Hunger < Hungry
+                || cold.InSomething == Meitou.Simulation.Locks.HeldState.Bed
+                || table.Next[slot].Task == (byte)CharacterTask.Sleep
+                || PlayerOrders.Holds(world, slot)
+                || InLentSquad(cold)
+                || _rounds.ContainsKey(id) || _jailorRounds.ContainsKey(id) || _handlerRounds.ContainsKey(id)
+                || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id)
+                || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id)
+                || _stewardDuty.ContainsKey(id) || _patrolWalks.ContainsKey(id) || _gatePostActive.ContainsKey(id)
+                || IsGateGuard(id) || _patrolGuards.ContainsKey(id)
+                || _traders.ContainsKey(id) || _caravanGuards.ContainsKey(id)
+                || _patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id)
+                || CustomDutyActive(world, id, CustomDutyKind.TownPatrol);
+            if (blocked || !InTown(table.Next[slot].Position, town))
+            {
+                StopIdleLife(world, slot, cold);
+                continue;
+            }
+
+            if (nightBeds && !IsRobot(cold) && !ResidentOnShiftNow(world, id, res.Town))
+            {
+                StopIdleLife(world, slot, cold);
+                continue;
+            }
+
+            var task = (CharacterTask)table.Next[slot].Task;
+
+            // Never steal a character whose running provenance is currently running their task, or is an active mod list job
+            // (such as MerchantRow, StandPostRow, or external mod jobs that stand at their post in CharacterTask.Idle).
+            if (cold.Running is { } activeRun && activeRun.Row != (TaskType)IdleRestRow && activeRun.Row != TaskType.Idle)
+            {
+                bool modListJob = activeRun.Source == TaskSource.Job
+                    && activeRun.Job >= 0 && activeRun.Job < cold.Jobs.Count
+                    && (int)activeRun.Row >= SimulationExtensions.FirstModCode;
+                if (activeRun.Runs(task) || modListJob) continue;
+            }
+
+            long stagger = (long)(Rng.Hash(world.Seed, id, RollPurpose, 0x1D11u) % 180);
+            long phased = nowTick + stagger;
+
+            if (cold.Running is { Row: (TaskType)IdleRestRow })
+            {
+                // Stroll finished (arrived at target), seat disappeared/locked, or 30s rest window rolled over: end cleanly.
+                bool arrived = task == CharacterTask.Idle;
+                bool badSeat = task == CharacterTask.Operate
+                    && (string.IsNullOrEmpty(cold.OperateSite) || !IsSeatStillValidForRest(world, town, cold.OperateSite));
+                bool windowOver = phased % 900 < SettlerEvery;
+                if (arrived || badSeat || windowOver || cold.PathFailed)
+                    TaskStart.End(world, slot, TaskEnd.Done);
+                continue;
+            }
+
+            if (task != CharacterTask.Idle) continue;
+            // Deterministic 6-second staggered beat: gives normal job transitions and AI pauses room before stepping in.
+            if (phased % 180 >= SettlerEvery) continue;
+
+            long win = phased / 180;
+            ulong roll = Rng.Hash(world.Seed, id, RollPurpose, 0x1D1Eu ^ (ulong)win);
+            bool preferSit = (win & 1) == 0 || (roll % 100) < 65;
+
+            if (preferSit && FindTownSeatFor(world, slot, town, res, id, roll) is { } seat
+                && _production.SitOn(world, slot, seat.Id, (TaskType)IdleRestRow, TaskSource.Job) == SeatAnswer.Seated)
+            {
+                continue;
+            }
+
+            if (PickTownStrollPoint(world, town, roll) is { } spot)
+                TaskStart.Walk(world, slot, spot, SpeedMode.Walk, (TaskType)IdleRestRow, TaskSource.Job);
+        }
+    }
+
+    /// <summary>
+    /// Cached per-tick list of complete unlocked interior building positions inside <paramref name="town"/> (excluding perimeter gates),
+    /// sorted deterministically by site id.
+    /// </summary>
+    List<Vector3> TownStrollAnchors(World world, PlayerTown town)
+    {
+        if (_townStrollTick != world.Tick)
+        {
+            _townStrollTick = world.Tick;
+            _townStrollByTown.Clear();
+        }
+        if (_townStrollByTown.TryGetValue(town.Number, out var cached)) return cached;
+
+        var sites = new List<BuildSite>();
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Owner != town.Owner || !site.Complete || site.Destroyed || site.Ruined || site.Parent is not null) continue;
+            if (TownOf(world, site) != town.Number || world.Fixtures.AllDoorsLocked(site.Id)) continue;
+            if (RuleRecords.Contains(site.Record) && !GateRecords.Contains(site.Record))
+                sites.Add(site);
+        }
+        sites.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
+        var list = new List<Vector3>(sites.Count);
+        foreach (var s in sites) list.Add(s.Position);
+        _townStrollByTown[town.Number] = list;
+        return list;
+    }
+
+    /// <summary>
+    /// Picks a deterministic horizontal stroll point inside <paramref name="town"/> near one of its complete unlocked buildings (or town center)
+    /// so idle townspeople wander naturally through the settlement with ground elevation resolved by the movement system.
+    /// </summary>
+    Vector2? PickTownStrollPoint(World world, PlayerTown town, ulong roll)
+    {
+        var stops = TownStrollAnchors(world, town);
+        Vector3 anchor = stops.Count > 0 ? stops[(int)(roll % (ulong)stops.Count)] : town.Position;
+        float angle = ((roll >> 8) % 360) * (MathF.PI / 180f);
+        float radius = 10f + ((roll >> 16) % 18);
+        return new Vector2(anchor.X + MathF.Cos(angle) * radius, anchor.Z + MathF.Sin(angle) * radius);
+    }
+
+    #endregion
+
     void StepCustomGuardDuties(World world, PlayerTown town, Resident res, CustomJobDef def, ulong id, CharacterId c, int slot, CharacterCold cold, bool on)
     {
         bool hasGate = false;
@@ -1043,7 +1458,7 @@ public sealed partial class FiefdomSystem
             long baseWage;
             if (def.EffectiveGuardClass)
             {
-                baseWage = FiefdomSettings.Current.GuardWagePerDay;
+                baseWage = GuardDailyWageOf(res.Town);
             }
             else
             {
@@ -1116,6 +1531,10 @@ public sealed partial class FiefdomSystem
         _customJobs.Clear();
         _customJobHolders.Clear();
         _customOnShift.Clear();
+        _townSeatsTick = -1;
+        _townSeatsByTown.Clear();
+        _townStrollTick = -1;
+        _townStrollByTown.Clear();
     }
 
     void WriteCustomJobs(BinaryWriter w)

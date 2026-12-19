@@ -31,6 +31,8 @@ public enum CustomDutyKind : byte
     FillWorkstations = 20,
     TownResearch = 21,
     TownMining = 22,
+    TownFarming = 23,
+    Rest = 24,
 }
 
 /// <summary>
@@ -51,7 +53,8 @@ public sealed record CustomDuty(CustomDutyKind Kind, string Site = "", int Offer
         or CustomDutyKind.Engineer or CustomDutyKind.OperateMachine or CustomDutyKind.ManTurret
         or CustomDutyKind.HaulStorage or CustomDutyKind.ModOffer
         or CustomDutyKind.HaulAllStorage or CustomDutyKind.FillWorkstations
-        or CustomDutyKind.TownResearch or CustomDutyKind.TownMining;
+        or CustomDutyKind.TownResearch or CustomDutyKind.TownMining or CustomDutyKind.TownFarming
+        or CustomDutyKind.Rest;
 
     /// <summary>
     /// Whether this duty makes a custom job Guard-class (barracks housing, guard wage, kit carrying, muster participation).
@@ -79,6 +82,8 @@ public sealed record CustomDuty(CustomDutyKind Kind, string Site = "", int Offer
         CustomDutyKind.FillWorkstations => "Fill workstations (all)",
         CustomDutyKind.TownResearch => "Research (all benches)",
         CustomDutyKind.TownMining => "Mine resources (best yield)",
+        CustomDutyKind.TownFarming => "Farm crops (all farms)",
+        CustomDutyKind.Rest => "Rest (sit on chair)",
         _ => kind.ToString(),
     };
 
@@ -95,6 +100,7 @@ public sealed record CustomDuty(CustomDutyKind Kind, string Site = "", int Offer
         CustomDutyKind.FillWorkstations,
         CustomDutyKind.TownResearch,
         CustomDutyKind.TownMining,
+        CustomDutyKind.TownFarming,
         CustomDutyKind.DeliverMeals,
         CustomDutyKind.TidyItems,
         CustomDutyKind.Jailor,
@@ -103,6 +109,7 @@ public sealed record CustomDuty(CustomDutyKind Kind, string Site = "", int Offer
         CustomDutyKind.GuardCaptain,
         CustomDutyKind.BeastHandler,
         CustomDutyKind.StewardDuties,
+        CustomDutyKind.Rest,
     ];
 }
 

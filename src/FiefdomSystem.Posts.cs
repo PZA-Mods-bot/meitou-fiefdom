@@ -291,6 +291,7 @@ public sealed partial class FiefdomSystem
         PayRoadPatrols(world);
         PayGuards(world);
         PayCustomJobs(world);
+        CheckLowWageTurnover(world);
         foreach (var id in _pay.Keys.Where(k => !HasRole(k)).ToList()) _pay.Remove(id);
         foreach (var (town, (paid, unpaid)) in _lastBill) Log($"wages for {town}: {paid} cats paid, {unpaid} unpaid, faction has {TownMoney(world, town)}");
         _dirty = true;
@@ -612,8 +613,12 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Puts a worker on the first post of a line with a place free for its hours; false when the line is full.
     /// </summary>
-    bool AddToLine(World world, PlayerTown town, string key, string line, ulong id, bool tell = true)
+    bool AddToLine(World world, PlayerTown town, string key, string line, ulong id, bool tell = true, bool automatic = false, bool skipWageCheck = false) =>
+        AddToLine(world, town, key, line, id, out _, tell, automatic, skipWageCheck);
+
+    bool AddToLine(World world, PlayerTown town, string key, string line, ulong id, out bool refusedForWage, bool tell = true, bool automatic = false, bool skipWageCheck = false)
     {
+        refusedForWage = false;
         if (!EligibleForLine(world, key, line, id)) return false;
         if (ParseTownCustomKind(line, key) is { } kindId && FiefdomApi.FindJobKind(kindId) is { IsTownWide: true } kind)
         {
@@ -629,6 +634,12 @@ public sealed partial class FiefdomSystem
                 _ => CountTownCustom(key, kindId, Shift.Always, id) < cap ? Shift.Always : null,
             };
             if (shift is not { } s) return false;
+            if (!skipWageCheck && RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: false, automatic, out string? cwhy, customKind: kindId))
+            {
+                refusedForWage = true;
+                if (!automatic && tell && cwhy is not null) PostFactionMessage(world, town.Owner, cwhy);
+                return false;
+            }
             DropGiven(world, id);
             _holders[id] = new PostHolder(key, "", s, (int)kind.Task, kindId);
             if (tell) TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} took the post: {kind.DisplayName} ({Names.Of(s)})");
@@ -637,12 +648,19 @@ public sealed partial class FiefdomSystem
             return true;
         }
 
+        bool isMerchantLine = line.StartsWith(ShopLine, StringComparison.Ordinal);
         foreach (var post in PostsOf(world, town.Number))
         {
             if (LineOf(post) != line) continue;
             var fallback = FiefdomApi.FindJobKind(post.CustomKind)?.DefaultHours ?? Hours.DayAndNight;
             var hours = HoursOf(key, line, fallback);
             if (FreeShift(world, key, post, hours, id) is not { } shift) continue;
+            if (!skipWageCheck && RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: isMerchantLine || post.Kind == PostKind.Counter, automatic, out string? pwhy, customKind: post.CustomKind))
+            {
+                refusedForWage = true;
+                if (!automatic && tell && pwhy is not null) PostFactionMessage(world, town.Owner, pwhy);
+                return false;
+            }
             DropGiven(world, id);
             _holders[id] = new PostHolder(key, post.Site.Id, shift, post.Offer, post.CustomKind);
             if (tell) TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} took the post at the {NameOf(post)} ({Names.Of(shift)})");
@@ -766,6 +784,14 @@ public sealed partial class FiefdomSystem
             case AddWorker add:
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
                 if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)) return true;
+                bool isShop = add.Line.StartsWith(ShopLine, StringComparison.Ordinal);
+                string? addCustomKind = ParseTownCustomKind(add.Line, key)
+                    ?? PostsOf(world, town.Number).FirstOrDefault(p => LineOf(p) == add.Line).CustomKind;
+                if (RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: isShop, automatic: false, out string? addWhy, customKind: addCustomKind))
+                {
+                    if (addWhy is not null) PostFactionMessage(world, town.Owner, addWhy);
+                    return true;
+                }
                 StopRoles(world, id);
                 string? oldJobKey = JobUniformKeyOf(world, id);
                 _holders.Remove(id, out var before);
@@ -813,7 +839,7 @@ public sealed partial class FiefdomSystem
                     .Select(h => (Id: h.Key, JobKey: JobUniformKeyOf(world, h.Key))).ToList();
                 foreach (var (w, _) in workers) _holders.Remove(w);
                 foreach (var (w, wKey) in workers)
-                    if (!AddToLine(world, town, key, set.Line, w, tell: false))
+                    if (!AddToLine(world, town, key, set.Line, w, tell: false, skipWageCheck: true))
                     {
                         HandInCurrentJobUniform(world, w, wKey);
                         TownOf(key).Tell(world.GameHours, $"{_residents[w].Name} has no post now: the new hours have no place for them");
@@ -843,7 +869,7 @@ public sealed partial class FiefdomSystem
                 var lost = new List<string>();
                 foreach (var (w, wKey) in placed)
                 {
-                    if (AddToLine(world, town, key, places.Line, w, tell: false)) continue;
+                    if (AddToLine(world, town, key, places.Line, w, tell: false, skipWageCheck: true)) continue;
                     lost.Add(_residents[w].Name);
                     DropGiven(world, w);
                     HandInCurrentJobUniform(world, w, wKey);
@@ -863,9 +889,20 @@ public sealed partial class FiefdomSystem
             }
             case PutIdleToWork:
                 var lines = PostsOf(world, town.Number).Select(LineOf).Distinct().ToList();
+                int wageRefusals = 0;
                 foreach (var idle in IdleResidents(world, key).ToList())
+                {
+                    bool placed = false;
+                    bool refused = false;
                     foreach (var line in lines)
-                        if (AddToLine(world, town, key, line, idle)) break;
+                    {
+                        if (AddToLine(world, town, key, line, idle, out bool lineRefused, automatic: true)) { placed = true; break; }
+                        if (lineRefused) refused = true;
+                    }
+                    if (!placed && refused) wageRefusals++;
+                }
+                if (wageRefusals > 0)
+                    TownOf(key).Tell(world.GameHours, $"{wageRefusals} idle resident{(wageRefusals == 1 ? "" : "s")} refused work over low wages");
                 return true;
         }
         return true;
@@ -1155,6 +1192,11 @@ public sealed partial class FiefdomSystem
         ulong id = ResidentLasting(world, assign.Character);
         if (id == 0 || _residents[id].Town != key || IsGuard(id) || PostAt(world, town.Number, assign.Site, assign.Offer) is not { } post) return;
         if (!EligibleForLine(world, key, LineOf(post), id)) return;
+        if (RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: post.Kind == PostKind.Counter, automatic: false, out string? assignWhy, customKind: post.CustomKind))
+        {
+            if (assignWhy is not null) PostFactionMessage(world, town.Owner, assignWhy);
+            return;
+        }
 
         if (FreeShift(world, key, post, HoursOf(key, LineOf(post)), id) is not { } s) return;
 
@@ -1476,6 +1518,8 @@ public sealed partial class FiefdomSystem
                     continue;
                 }
                 given?.Remove(duty);
+                if (j.Type == (TaskType)RestRow && cold.Running is { Row: (TaskType)RestRow } && world.Characters.TryResolveNext(c, out int rslot))
+                    TaskStart.End(world, rslot, TaskEnd.Stopped);
                 SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
             }
         }
@@ -1636,7 +1680,12 @@ public sealed partial class FiefdomSystem
             }
             if (_holders.ContainsKey(id)) continue;
             for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-                if (IsDutyJob(cold.Jobs[i])) SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
+                if (IsDutyJob(cold.Jobs[i]))
+                {
+                    if (cold.Jobs[i].Type == (TaskType)RestRow && cold.Running is { Row: (TaskType)RestRow })
+                        TaskStart.End(world, slot, TaskEnd.Stopped);
+                    SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
+                }
         }
     }
 
@@ -1696,7 +1745,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     bool IsDutyJob(PermaJob j) => string.IsNullOrEmpty(j.Site)
         && (j.Type is TaskType.JobBuilder or TaskType.JobMedic or TaskType.JobRepairRobot or TaskType.FindAndRescueIfTheresBeds
-            or TaskType.FindBedAndPutIn || _townWideJobs.Contains(j.Type));
+            or TaskType.FindBedAndPutIn or (TaskType)RestRow || _townWideJobs.Contains(j.Type));
 
     /// <summary>The stored job types of the town-wide job kinds other mods registered, refreshed each posts step when a kind was added.</summary>
     readonly HashSet<TaskType> _townWideJobs = [];
@@ -1723,6 +1772,15 @@ public sealed partial class FiefdomSystem
             if (!cold.Jobs.Any(j => j.Type == (TaskType)StandPostRow && j.Site == job.Site))
                 cold.Jobs.Add(new PermaJob((TaskType)StandPostRow, job.Site));
         }
+        else if (order == (TaskType)RestRow)
+        {
+            if (!cold.Jobs.Any(j => j.Type == (TaskType)RestRow))
+            {
+                cold.Jobs.Add(new PermaJob((TaskType)RestRow, ""));
+                cold.Orders |= Meitou.Simulation.Player.CharacterOrders.Jobs;
+                DecisionSystem.Request(cold);
+            }
+        }
         else if (string.IsNullOrEmpty(job.Site))
             SendProductionForChar(world, c, new AddOrderJob([c], order, CharacterId.None) { Tick = world.Tick });
         else SendProductionForChar(world, c, new AddJob([c], order, job.Site) { Tick = world.Tick });
@@ -1733,7 +1791,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void TakeGiven(World world, CharacterId c, CharacterCold cold, GivenJob job)
     {
-        if ((job.Type == (TaskType)MerchantRow || job.Type == (TaskType)StandPostRow)
+        if ((job.Type == (TaskType)MerchantRow || job.Type == (TaskType)StandPostRow || job.Type == (TaskType)RestRow)
             && cold.Running is { } run && run.Row == job.Type && world.Characters.TryResolveNext(c, out int slot))
             TaskStart.End(world, slot, TaskEnd.Stopped);
 

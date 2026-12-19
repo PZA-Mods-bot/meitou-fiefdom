@@ -40,6 +40,8 @@ public sealed class FiefdomMod : IMod
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.StandPostRow, "Working at post");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.BeastHandlerRow, "Tending beasts");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.ExecutionRow, "Carrying out an execution");
+        context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.RestRow, "Resting");
+        context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.IdleRestRow, "Resting in town");
         context.AddSystem(FiefdomSystem.ModId, FiefdomSystem.Create, SystemAnchor.End);
         var viewCodec = new FiefdomViewCodec();
         if (MpBridge.Available)
@@ -108,6 +110,16 @@ public sealed class FiefdomMod : IMod
                 bool next = !town.AutoCageHostiles;
                 context.Enqueue(new SetAutoCageHostiles(town.Number, next) { Tick = context.Tick });
                 return $"{town.Name}: auto-cage hostiles {(next ? "ON" : "OFF")}.";
+            }
+            return "No Fiefdom town.";
+        });
+        AddRow(context, "Fiefdom: toggle civilians join fights (testing)", context =>
+        {
+            foreach (var town in FiefdomSystem.View.Details.Values.OrderBy(t => t.Number))
+            {
+                bool next = !town.CiviliansJoinFights;
+                context.Enqueue(new SetCiviliansJoinFights(town.Number, next) { Tick = context.Tick });
+                return $"{town.Name}: civilians join fights {(next ? "ON" : "OFF")}.";
             }
             return "No Fiefdom town.";
         });
@@ -207,6 +219,35 @@ public sealed class FiefdomMod : IMod
         AddRow(context, "Fiefdom: log the steward and the prisoners (testing)", LogStewardNow);
         AddRow(context, "Fiefdom: sentence a prisoner: none, keep, enslave or free, and its number (testing)", SentenceNow, hasField: true);
         AddRow(context, "Fiefdom: send the selected character to an inn bed (testing)", InnBedNow, hasField: true);
+        AddRow(context, "Fiefdom: set town economy worker|guard|inn <cats|default> (testing)", context =>
+        {
+            var town = FiefdomSystem.View.Details.Values.OrderBy(t => t.Number).FirstOrDefault();
+            if (town is null) return "No Fiefdom town.";
+            string field = (context.Field ?? "").Trim();
+            if (field.Length == 0)
+            {
+                var e = town.Economy;
+                return $"{town.Name}: worker={e.EffectiveWorkerWage}c ({e.WorkerWageStatus}); guard={e.EffectiveGuardWage}c ({e.GuardWageStatus}); inn={e.EffectiveInnPrice}c/ceil={e.FairInnCeiling}c ({e.InnPriceStatus}); pull={town.Pull} [{string.Join("; ", town.PullReasons)}]; budgetWages={town.Budget.TotalWagesPerDay}c";
+            }
+            var parts = field.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) return "Use: worker|guard|inn <cats|default>.";
+            TownEconomyField? target = parts[0].ToLowerInvariant() switch
+            {
+                "worker" or "workers" => TownEconomyField.WorkerWage,
+                "guard" or "guards" => TownEconomyField.GuardWage,
+                "inn" or "bed" => TownEconomyField.InnPrice,
+                _ => null,
+            };
+            if (target is not { } kind) return "First word must be worker, guard, or inn.";
+            int? val = null;
+            if (!parts[1].Equals("default", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!int.TryParse(parts[1], out int parsed) || parsed < 0) return "Second word must be a non-negative number or default.";
+                val = parsed;
+            }
+            context.Enqueue(new SetTownEconomy(town.Number, kind, val) { Tick = context.Tick });
+            return $"{town.Name}: setting {kind} to {(val is { } v ? $"{v}c" : "default")}.";
+        }, hasField: true);
         AddRow(context, "Fiefdom: log town crime: who switched it on, testing thieves, open cases (testing)", context =>
         {
             context.Enqueue(new DebugLogCrime { Tick = context.Tick });
@@ -710,6 +751,7 @@ public sealed class FiefdomMod : IMod
             "hire" or "fire" when town.People.FirstOrDefault(p => p.Name.Contains(arg, StringComparison.OrdinalIgnoreCase)) is { } who
                 => w[0] == "hire" ? new AddCustomJobWorker(town.Number, job.Id, who.Id) { Tick = context.Tick }
                     : new RemoveCustomJobWorker(town.Number, job.Id, who.Id) { Tick = context.Tick },
+            "title" => new SetJobTitle(FiefdomSystem.CustomJobLine + job.Id, arg, "") { Tick = context.Tick },
             "delete" => new DeleteCustomJob(job.Id) { Tick = context.Tick },
             _ => null,
         };
@@ -1011,6 +1053,8 @@ public sealed class FiefdomMod : IMod
         var counters = new HashSet<string>(StringComparer.Ordinal);
         var gates = new HashSet<string>(StringComparer.Ordinal);
         var cosmetic = new HashSet<string>(StringComparer.Ordinal);
+        var seats = new HashSet<string>(StringComparer.Ordinal);
+        var turrets = new HashSet<string>(StringComparer.Ordinal);
         foreach (var record in db.OfType(FcsRecordType.Building))
         {
             var build = BuildingBuildData.From(record);
@@ -1021,6 +1065,8 @@ public sealed class FiefdomMod : IMod
             {
                 if (machine.IsStorage) storage.Add(build.Id);
                 if (machine.Function == FiefdomSystem.ShopCounterFunction) counters.Add(build.Id);
+                if (machine.Function == 17) seats.Add(build.Id); // BF_CHAIR: stools, benches, chairs, sitting pillows (not thrones)
+                if (machine.Function == Meitou.Data.World.ObjectRanges.TurretFunction) turrets.Add(build.Id);
             }
             if ((build.IsInteriorFurniture || build.IsExteriorFurniture) && !build.IsDoor && !build.IsNode
                 && (machine is null || (!machine.IsStorage && !machine.Operable
@@ -1035,6 +1081,8 @@ public sealed class FiefdomMod : IMod
         FiefdomSystem.CounterRecords = counters;
         FiefdomSystem.GateRecords = gates;
         FiefdomSystem.CosmeticRecords = cosmetic;
+        FiefdomSystem.SeatRecords = seats;
+        FiefdomSystem.TurretRecords = turrets;
     }
 
     /// <summary>

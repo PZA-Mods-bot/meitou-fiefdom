@@ -221,6 +221,7 @@ public sealed partial class FiefdomSystem
         _shareOwed.Remove(id);
 
         MpBridge.AddMoney(world, townOwner, -fee);
+        cold.Orders &= ~Meitou.Simulation.Player.CharacterOrders.Passive;
         _residents.Remove(id);
         ClearGuardTracking(world, id);
         foreach (int sId in _hireTalkBySeat.Where(kv => kv.Value == id).Select(kv => kv.Key).ToList())

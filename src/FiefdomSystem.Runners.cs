@@ -104,6 +104,11 @@ public sealed partial class FiefdomSystem
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
                 if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)
                     || _runners.Count(r => r.Value == key) >= RunnerPlaces(key)) return true;
+                if (RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: false, automatic: false, out string? runWhy))
+                {
+                    if (runWhy is not null) PostFactionMessage(world, town.Owner, runWhy);
+                    return true;
+                }
                 ClearOtherRoles(world, id);
                 _runners[id] = key;
                 TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} is now a town porter");
@@ -622,14 +627,15 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void PayRunners(World world)
     {
-        long wage = FiefdomSettings.Current.WagePerShift * 2L;
         var table = world.Characters;
         foreach (var (id, key) in _runners.ToList())
         {
             if (!ShouldFiefdomPay(world, id)) continue;
             var c = world.LastingIds.Find(new LastingId(id));
-            if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold || wage <= 0) continue;
+            long wage = WorkerShiftWageOf(key) * 2L;
+            if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
             var pay = PayOf(id);
+            if (wage <= 0) { pay.Unpaid = 0; continue; }
             string name = _residents.TryGetValue(id, out var r) ? r.Name : cold.Name;
             bool wasUnpaid = pay.Unpaid > 0;
             if (TryPayRoleWage(world, id, key, wage, pay, world.Squads.Find(cold.SquadId), out _, out bool shouldLeave))

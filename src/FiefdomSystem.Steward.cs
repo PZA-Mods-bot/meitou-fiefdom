@@ -413,6 +413,8 @@ public sealed partial class FiefdomSystem
         {
             string line = LineOf(post);
             if (!EligibleForLine(world, key, line, id)) continue;
+            if (RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: post.Kind == PostKind.Counter, automatic: true, out _, customKind: post.CustomKind))
+                continue;
             var fallback = FiefdomApi.FindJobKind(post.CustomKind)?.DefaultHours ?? Hours.DayAndNight;
             if (FreeShift(world, key, post, HoursOf(key, line, fallback), id) is not null) return line;
         }
@@ -429,6 +431,7 @@ public sealed partial class FiefdomSystem
             if (def.Town != key || !def.StewardFills || def.Duties.Count == 0) continue;
             if (def.Capacity > 0 && CustomJobHolderCount(def.Id) >= def.Capacity) continue;
             if (!EligibleForLine(world, key, CustomJobLine + def.Id, id)) continue;
+            if (RefusesJobForLowWage(world, key, id, def.EffectiveGuardClass, isMerchant: false, automatic: true, out _)) continue;
             return def;
         }
         return null;
@@ -535,24 +538,24 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void GiveIdlePost(World world, PlayerTown town, TownState state, int slot, ulong idle)
     {
+        if (world.Characters.Cold(slot) is { LastingId.IsNone: false } stewardCold) _stewardDuty.Remove(stewardCold.LastingId.Value);
         if (!_residents.ContainsKey(idle) || HasRole(idle)) return;
         string? assignedLabel = null;
         if (OpenLine(world, town, state.Key, idle) is { } line)
         {
-            if (!AddToLine(world, town, state.Key, line, idle)) return;
+            if (!AddToLine(world, town, state.Key, line, idle, automatic: true)) return;
             assignedLabel = line;
         }
         else
         {
             // Opt-in custom jobs (StewardFills == true) with at least one duty, open capacity, and matching worker sex rule.
-            if (OpenCustomJobFor(world, state.Key, idle) is { } def && AssignToCustomJob(world, town, def, idle))
+            if (OpenCustomJobFor(world, state.Key, idle) is { } def && AssignToCustomJob(world, town, def, idle, automatic: true))
                 assignedLabel = def.Name;
             if (assignedLabel is null) return;
         }
         var c = world.LastingIds.Find(new LastingId(idle));
         if (!c.IsNone) world.Bark(world.Characters.IdOf(slot), "There's work for you. Get to it.");
         Log($"{town.Name}: the steward put {_residents[idle].Name} to work on {assignedLabel}");
-        if (world.Characters.Cold(slot) is { LastingId.IsNone: false } cold) _stewardDuty.Remove(cold.LastingId.Value);
     }
 
     /// <summary>
@@ -625,7 +628,6 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void PayStewards(World world)
     {
-        int wage = FiefdomSettings.Current.WagePerShift * 2;
         var table = world.Characters;
         foreach (var (key, state) in _towns)
         {
@@ -634,6 +636,7 @@ public sealed partial class FiefdomSystem
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) continue;
             if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } squad) continue;
+            int wage = WorkerShiftWageOf(state) * 2;
             var pay = PayOf(id);
             bool wasUnpaid = pay.Unpaid > 0;
             if (TryPayRoleWage(world, id, key, wage, pay, squad, out _, out bool shouldLeave))

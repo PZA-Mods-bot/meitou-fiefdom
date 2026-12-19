@@ -169,6 +169,11 @@ public sealed partial class FiefdomSystem
                 if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)) return true;
                 int cap = JailorPlaces(world, town.Number);
                 if (cap <= 0 || _jailors.Count(j => j.Value == key) >= cap) return true;
+                if (RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: false, automatic: false, out string? jailWhy))
+                {
+                    if (jailWhy is not null) PostFactionMessage(world, town.Owner, jailWhy);
+                    return true;
+                }
                 ClearOtherRoles(world, id);
                 _jailors[id] = key;
                 TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} is now a town jailor");
@@ -297,7 +302,6 @@ public sealed partial class FiefdomSystem
             foreach (ulong sid in _slaves.Keys.ToList())
                 if (!kept.Contains(new LastingId(sid))) { _slaves.Remove(sid); _slaveUnwatchedSince.Remove(sid); _dirty = true; }
         }
-        int wage = FiefdomSettings.Current.WagePerShift * 2;
         var table = world.Characters;
         foreach (var (id, key) in _jailors.ToList())
         {
@@ -306,6 +310,7 @@ public sealed partial class FiefdomSystem
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) continue;
             if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } squad) continue;
 
+            int wage = WorkerShiftWageOf(key) * 2;
             var pay = PayOf(id);
             if (!TryPayRoleWage(world, id, key, wage, pay, squad, out _, out bool shouldLeave))
             {

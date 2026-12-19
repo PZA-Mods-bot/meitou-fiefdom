@@ -196,6 +196,9 @@ public sealed record TownView(
     /// <summary>Whether guards and jailors automatically haul downed hostiles into free cages in this town.</summary>
     public bool AutoCageHostiles { get; init; } = true;
 
+    /// <summary>Whether non-guard townspeople run to join fights in this town (default false).</summary>
+    public bool CiviliansJoinFights { get; init; }
+
     /// <summary>The sentence for prisoners nobody sentenced while the town has no steward.</summary>
     public Sentence NoStewardSentence { get; init; } = Sentence.Keep;
 
@@ -207,6 +210,9 @@ public sealed record TownView(
 
     /// <summary>What porters strip from fallen attackers.</summary>
     public LootRule Loot { get; init; }
+
+    /// <summary>Per-town wage and inn bed price overrides, effective rates, fair ceiling, and status labels.</summary>
+    public TownEconomyView Economy { get; init; } = TownEconomyView.Empty;
 }
 
 /// <summary>
@@ -650,7 +656,9 @@ public sealed partial class FiefdomSystem
             TownCustomJobViews(world, state), TownCustomDutyOptionList(world, town), TownCustomJobBaselineList(world, town, state))
         {
             Key = state.Key, OwnerFaction = town.Owner, AllowMembersManage = state.AllowMembersManage, AutoCageHostiles = state.AutoCageHostiles,
+            CiviliansJoinFights = state.CiviliansJoinFights,
             NoStewardSentence = state.NoStewardSentence, Runaways = state.Runaways, FreeAfterDays = state.FreeAfterDays, Loot = state.Loot,
+            Economy = BuildTownEconomyView(world, town, state),
         };
     }
 
@@ -725,6 +733,7 @@ public sealed partial class FiefdomSystem
             new("captain", "Copy: Guard Captain"),
             new("medic", "Copy: Field Medic (Aid + Robotics + Rescue)"),
             new("engineer", "Copy: Town Engineer"),
+            new("farmer", "Copy: Town Farmer (All farms + Haul)"),
             new("handler", "Copy: Beast Handler"),
             new("steward", "Copy: Town Steward"),
         };
@@ -822,8 +831,8 @@ public sealed partial class FiefdomSystem
     /// </summary>
     TownBudget ComputeBudget(World world, TownState state)
     {
-        int defaultShiftWage = FiefdomSettings.Current.WagePerShift;
-        int guardWage = FiefdomSettings.Current.GuardWagePerDay;
+        int defaultShiftWage = WorkerShiftWageOf(state);
+        int guardWage = GuardDailyWageOf(state);
 
         long workerWages = 0;
         foreach (var (id, h) in _holders)
@@ -850,7 +859,7 @@ public sealed partial class FiefdomSystem
             + _handlers.Count(p => p.Value == state.Key)
             + (state.Steward != 0 && _residents.TryGetValue(state.Steward, out var sr) && sr.Town == state.Key ? 1 : 0);
         int patrolCount = _patrolLeaders.Count(p => p.Value == state.Key) + _roadGuards.Count(p => p.Value == state.Key);
-        long roleWages = (long)roleCount * defaultShiftWage * 2 + (long)patrolCount * FiefdomSettings.Current.PatrolWagePerDay;
+        long roleWages = (long)roleCount * defaultShiftWage * 2 + (long)patrolCount * PatrolDailyWageOf(state);
         foreach (var (cid, jid) in _customJobHolders)
         {
             if (!_residents.TryGetValue(cid, out var cr) || cr.Town != state.Key || !ShouldFiefdomPay(world, cid)) continue;

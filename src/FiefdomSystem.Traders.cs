@@ -315,6 +315,11 @@ public sealed partial class FiefdomSystem
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
                 if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)
                     || _traders.Count(t => t.Value == key) >= TraderPlaces(key)) return true;
+                if (RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: false, automatic: false, out string? tradeWhy))
+                {
+                    if (tradeWhy is not null) PostFactionMessage(world, town.Owner, tradeWhy);
+                    return true;
+                }
                 ClearOtherRoles(world, id);
                 _traders[id] = key;
                 SeatTrader(world, key, id);
@@ -338,6 +343,11 @@ public sealed partial class FiefdomSystem
                 if (world.Buildings.FindTown(add.Town) is not { } ctown || !IsFiefdom(world, ctown) || KeyOf(ctown) is not { } ckey) return true;
                 ulong cgid = add.Character.IsNone ? FirstEligibleIdle(world, ckey, add.Line) : ResidentLasting(world, add.Character);
                 if (cgid == 0 || _residents[cgid].Town != ckey || IsGuard(cgid) || !EligibleForLine(world, ckey, add.Line, cgid)) return true;
+                if (RefusesJobForLowWage(world, ckey, cgid, isGuard: false, isMerchant: false, automatic: false, out string? cgWhy))
+                {
+                    if (cgWhy is not null) PostFactionMessage(world, ctown.Owner, cgWhy);
+                    return true;
+                }
                 ClearOtherRoles(world, cgid);
                 _caravanGuards[cgid] = ckey;
                 TownOf(ckey).Tell(world.GameHours, $"{_residents[cgid].Name} is now a caravan guard");
@@ -387,7 +397,6 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void PayCaravanGuards(World world)
     {
-        int wage = FiefdomSettings.Current.WagePerShift * 2;
         var table = world.Characters;
         foreach (var (id, key) in _caravanGuards.ToList())
         {
@@ -396,6 +405,7 @@ public sealed partial class FiefdomSystem
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) continue;
             if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } squad) continue;
 
+            int wage = WorkerShiftWageOf(key) * 2;
             var pay = PayOf(id);
             if (!TryPayRoleWage(world, id, key, wage, pay, squad, out _, out bool shouldLeave))
             {
@@ -438,7 +448,6 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void PayTraders(World world)
     {
-        int wage = FiefdomSettings.Current.WagePerShift * 2;
         var table = world.Characters;
         foreach (var (id, key) in _traders.ToList())
         {
@@ -447,6 +456,7 @@ public sealed partial class FiefdomSystem
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) continue;
             if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } squad) continue;
 
+            int wage = WorkerShiftWageOf(key) * 2;
             var pay = PayOf(id);
             if (!TryPayRoleWage(world, id, key, wage, pay, squad, out _, out bool shouldLeave))
             {

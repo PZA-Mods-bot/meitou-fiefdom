@@ -495,6 +495,11 @@ public sealed partial class FiefdomSystem
             return;
         }
         if (state.Steward == id) return;
+        if (RefusesJobForLowWage(world, state.Key, id, isGuard: false, isMerchant: false, automatic: false, out string? stewardWhy))
+        {
+            if (stewardWhy is not null) PostFactionMessage(world, town.Owner, stewardWhy);
+            return;
+        }
 
         if (state.Steward != 0) StopSteward(world, state.Steward);
         ClearOtherRoles(world, id);
@@ -550,6 +555,7 @@ public sealed partial class FiefdomSystem
 
         if (IsGuard(cold.LastingId.Value)) HandInGuardUniform(world, cold, resident.Home, resident.Town);
         else HandInJobUniform(world, cold, resident.Town, JobUniformKeyOf(world, cold.LastingId.Value));
+        cold.Orders &= ~CharacterOrders.Passive;
         DismissMember(world, character, ownerFaction, source is not null ? MpBridge.CommandSeat(source) : -1);
         if (cold.IsPlayer) return;
 
@@ -672,6 +678,7 @@ public sealed partial class FiefdomSystem
         }
 
         ulong id = cold.LastingId.Value;
+        cold.Orders &= ~CharacterOrders.Passive;
         if (!MoveTo(world, character, target, preferredSeat: seat.Id))
         {
             PostFactionMessage(world, ownerIndex, $"{resident.Name} could not rejoin {target.Name}.");
@@ -726,6 +733,7 @@ public sealed partial class FiefdomSystem
         StepJobUniforms(world);
         StepLife(world);
         StepErrands(world);
+        StepIdleLife(world);
         if (world.Tick % (SettlerEvery * 30) == 0)
         {
             CheckHunger(world);
@@ -1179,6 +1187,7 @@ public sealed partial class FiefdomSystem
         var homes = Homes(world, town);
         var names = new List<string>();
         var races = new SortedSet<string>(StringComparer.Ordinal);
+        var usedNames = CollectUsedCharacterNames(world, members);
         int shareDivisor = Math.Max(members.Count, totalGroupSize);
         long share = shareDivisor > 0 ? purse / shareDivisor : 0;
         foreach (var id in members)
@@ -1187,10 +1196,13 @@ public sealed partial class FiefdomSystem
             bool robot = IsRobot(cold);
             var home = robot ? homes.OrderBy(h => h.Members).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0);
             if (home is null || HomeSquad(world, town, home) is not { } homeSquad) break;
+            int originFaction = cold.Faction >= 0 ? cold.Faction : p.Faction;
             StopWalk(world, slot);
             if (!MpBridge.JoinPlayerSquad(world, _population!, _data, id, homeSquad)) continue;
-            GiveOwnName(world, id, cold);
-            CapSettlerCombatStats(world, id, cold);
+            GiveOwnName(world, id, cold, originFaction, usedNames);
+            if (!string.IsNullOrWhiteSpace(cold.Name)) usedNames.Add(cold.Name);
+            CapSettlerCombatStats(world, id, cold, state);
+            ApplyGenerousWageSkills(world, state, id, cold);
 
             home.Members++;
             if (!robot) home.BedUsers++;
@@ -1227,17 +1239,193 @@ public sealed partial class FiefdomSystem
         Log($"{town.Name}: {names.Count} moved in ({string.Join(", ", names)}): {reason}");
     }
 
-    /// <summary>
-    /// A settler the game made without a name of their own (named after their record, as "Shek Fighter") takes a personal name from the game's own
-    /// name lists on moving in, rolled from the world seed and their lasting id so a reload gives the same one. A named character keeps theirs.
-    /// </summary>
-    void GiveOwnName(World world, CharacterId id, CharacterCold cold)
-    {
-        if (_data.Db.Find(cold.RecordId) is not { } record || record.GetBool("named") || cold.Name != record.Name) return;
-        if (_population!.Data.Appearances is not { } source) return;
+    static Func<string?, string?, bool, ulong, HashSet<string>, string?>? s_dynamicNameGenerator;
+    static object? s_dynamicNamesRegistry;
+    bool _dnChecked;
 
-        ulong roll = Rng.Hash(world.Seed, world.LastingIds.GetOrGive(id).Value, RollPurpose, 0x4A3E);
-        if (source.RandomName(cold.Appearance?.Female ?? false, roll) is { Length: > 0 } name) cold.Name = name;
+    /// <summary>
+    /// Connects Fiefdom's optional bridge to Dynamic Names (<c>dynamic-names</c>) from <see cref="World.Systems"/> so it works regardless of
+    /// mod load order (whether Dynamic Names loads before or after Fiefdom). Newly admitted settlers who need a personal name (or collided with
+    /// an existing character's name) receive a culture- and faction-aware name with duplicate avoidance.
+    /// </summary>
+    void ConnectDynamicNamesFromWorld(World world)
+    {
+        _dnChecked = true;
+        try
+        {
+            object? dnSystem = null;
+            foreach (var sys in world.Systems)
+            {
+                if (string.Equals(sys.GetType().FullName, "DynamicNames.DynamicNamesSystem", StringComparison.Ordinal))
+                {
+                    dnSystem = sys;
+                    break;
+                }
+            }
+            if (dnSystem is null)
+            {
+                s_dynamicNameGenerator = null;
+                s_dynamicNamesRegistry = null;
+                return;
+            }
+            var asm = dnSystem.GetType().Assembly;
+            object? registry = null;
+            object? dnSettings = null;
+            foreach (var f in dnSystem.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public))
+            {
+                if (registry is null && string.Equals(f.FieldType.FullName, "DynamicNames.NameRegistry", StringComparison.Ordinal))
+                    registry = f.GetValue(dnSystem);
+                else if (dnSettings is null && string.Equals(f.FieldType.FullName, "DynamicNames.DynamicNamesSettings", StringComparison.Ordinal))
+                    dnSettings = f.GetValue(dnSystem);
+            }
+            if (registry is null)
+            {
+                Log("Dynamic Names system found, but NameRegistry field was not found");
+                s_dynamicNameGenerator = null;
+                s_dynamicNamesRegistry = null;
+                return;
+            }
+            var enabledProp = dnSettings?.GetType().GetProperty("Enabled", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            if (ReferenceEquals(registry, s_dynamicNamesRegistry) && s_dynamicNameGenerator is not null)
+                return;
+
+            var regType = registry.GetType();
+            var countProp = regType.GetProperty("CultureCount", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            var resolveMethod = regType.GetMethod("ResolveSpawn", [typeof(string), typeof(string), typeof(IReadOnlyList<string>)]);
+            var prepareMethod = regType.GetMethod("PrepareCulture", [typeof(string), typeof(IReadOnlyList<string>)]);
+            var genderType = asm.GetType("DynamicNames.NameGender");
+            var rngType = asm.GetType("DynamicNames.SplitMix64");
+            var genType = asm.GetType("DynamicNames.NameGenerator");
+            if (countProp is null || resolveMethod is null || prepareMethod is null || genderType is null || rngType is null || genType is null)
+            {
+                Log($"Dynamic Names bridge incomplete (part 1): count={countProp is not null}, resolve={resolveMethod is not null}, prepare={prepareMethod is not null}, gender={genderType is not null}, rng={rngType is not null}, gen={genType is not null}");
+                return;
+            }
+
+            var routeType = resolveMethod.ReturnType;
+            var cultureIdProp = routeType.GetProperty("CultureId");
+            var modifiersProp = routeType.GetProperty("Modifiers");
+            var rngCtor = rngType.GetConstructor([typeof(ulong)]);
+            var genMethod = genType.GetMethod("Generate", [regType, prepareMethod.ReturnType, genderType, rngType.MakeByRefType(), typeof(HashSet<string>)]);
+            if (cultureIdProp is null || modifiersProp is null || rngCtor is null || genMethod is null)
+            {
+                Log($"Dynamic Names bridge incomplete (part 2): cid={cultureIdProp is not null}, mods={modifiersProp is not null}, ctor={rngCtor is not null}, gen={genMethod is not null}");
+                return;
+            }
+
+            object femaleVal = Enum.Parse(genderType, "Female");
+            object maleVal = Enum.Parse(genderType, "Male");
+
+            s_dynamicNameGenerator = (raceName, factionName, female, seed, usedNames) =>
+            {
+                try
+                {
+                    if (dnSettings is not null && enabledProp?.GetValue(dnSettings) is false) return null;
+                    if (countProp.GetValue(registry) is not int c || c <= 0) return null;
+                    var route = resolveMethod.Invoke(registry, [raceName, factionName, null]);
+                    if (route is null) return null;
+                    if (cultureIdProp.GetValue(route) is not string cultureId || modifiersProp.GetValue(route) is not IReadOnlyList<string> mods)
+                        return null;
+                    var culture = prepareMethod.Invoke(registry, [cultureId, mods]);
+                    if (culture is null) return null;
+
+                    object gender = female ? femaleVal : maleVal;
+                    for (int attempt = 0; attempt < 6; attempt++)
+                    {
+                        ulong s = seed ^ ((ulong)attempt * 0x9E3779B97F4A7C15UL);
+                        var args = new object?[] { registry, culture, gender, rngCtor.Invoke([s]), usedNames };
+                        var generated = genMethod.Invoke(null, args);
+                        if (generated is null) return null;
+                        var gt = generated.GetType();
+                        bool hasTitle = gt.GetProperty("HasTitle")?.GetValue(generated) is true;
+                        string? picked = (hasTitle ? gt.GetProperty("BaseName") : gt.GetProperty("Display"))?.GetValue(generated) as string;
+                        if (!string.IsNullOrWhiteSpace(picked) && !usedNames.Contains(picked))
+                            return picked;
+                    }
+                    return null;
+                }
+                catch
+                {
+                    return null;
+                }
+            };
+            s_dynamicNamesRegistry = registry;
+            Log("connected optional settler naming bridge to Dynamic Names");
+        }
+        catch (Exception ex)
+        {
+            Log($"could not connect to Dynamic Names ({ex.Message}); using built-in settler names");
+            s_dynamicNameGenerator = null;
+            s_dynamicNamesRegistry = null;
+        }
+    }
+
+    /// <summary>
+    /// Collects all currently used living character names (excluding the incoming <paramref name="incoming"/> group so already-named settlers
+    /// only collide against existing people and earlier members of their own group).
+    /// </summary>
+    HashSet<string> CollectUsedCharacterNames(World world, List<CharacterId> incoming)
+    {
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var incomingSlots = new HashSet<int>();
+        var table = world.Characters;
+        foreach (var cid in incoming)
+            if (table.TryResolveNext(cid, out int s)) incomingSlots.Add(s);
+
+        for (int slot = 0; slot < table.HighWater; slot++)
+        {
+            if (incomingSlots.Contains(slot) || !table.Next[slot].Alive) continue;
+            if (table.Cold(slot) is { Name.Length: > 0 } cold) used.Add(cold.Name);
+        }
+        foreach (var r in _residents.Values)
+            if (!string.IsNullOrWhiteSpace(r.Name)) used.Add(r.Name);
+        return used;
+    }
+
+    /// <summary>
+    /// A settler the game made without a name of their own (named after their record, as "Shek Fighter"), or a non-unique settler whose name
+    /// collides with someone already living in the world or admitted right beside them, takes a personal name avoiding <paramref name="usedNames"/>.
+    /// Uses Dynamic Names when installed, else the game's own name lists, rolled deterministically from the world seed and lasting id.
+    /// </summary>
+    void GiveOwnName(World world, CharacterId id, CharacterCold cold, int originFaction, HashSet<string> usedNames)
+    {
+        if (!_dnChecked) ConnectDynamicNamesFromWorld(world);
+        var record = _data.Db.Find(cold.RecordId);
+        if (record is not null && record.GetBool("unique")) return;
+
+        bool unnamed = record is not null && !record.GetBool("named") && cold.Name == record.Name;
+        bool duplicate = !string.IsNullOrWhiteSpace(cold.Name) && usedNames.Contains(cold.Name);
+        if (!unnamed && !duplicate) return;
+
+        ulong lid = world.LastingIds.GetOrGive(id).Value;
+        ulong baseRoll = Rng.Hash(world.Seed, lid, RollPurpose, 0x4A3E);
+        bool female = cold.Appearance?.Female ?? false;
+
+        if (s_dynamicNameGenerator is { } dynGen)
+        {
+            string? raceName = cold.Race?.Name;
+            string? factionName = (uint)originFaction < (uint)_data.Factions.Count ? _data.Factions[originFaction].Name : null;
+            if (dynGen(raceName, factionName, female, baseRoll, usedNames) is { Length: > 0 } dynName)
+            {
+                cold.Name = dynName;
+                return;
+            }
+        }
+
+        if (_population!.Data.Appearances is not { } source) return;
+        string? fallback = null;
+        for (int attempt = 0; attempt < 32; attempt++)
+        {
+            ulong roll = attempt == 0 ? baseRoll : Rng.Hash(world.Seed, lid, RollPurpose, 0x4A3Eu + (ulong)attempt * 0x9E3779B97F4A7C15UL);
+            if (source.RandomName(female, roll) is not { Length: > 0 } name) continue;
+            fallback ??= name;
+            if (!usedNames.Contains(name))
+            {
+                cold.Name = name;
+                return;
+            }
+        }
+        if (fallback is not null && unnamed) cold.Name = fallback;
     }
 
     static readonly Meitou.Data.Gameplay.Bodies.StatsEnumerated[] SettlerCombatStats =
@@ -1265,9 +1453,9 @@ public sealed partial class FiefdomSystem
     /// Trims a newly arriving wandering settler's combat stats down to <see cref="FiefdomSettings.SettlerCombatStatCap"/> (with a small deterministic
     /// spread of 0 to 4 points below the cap) when the cap is enabled. Leaves stats at or below the cap and all civilian work skills untouched.
     /// </summary>
-    static void CapSettlerCombatStats(World world, CharacterId id, CharacterCold cold)
+    static void CapSettlerCombatStats(World world, CharacterId id, CharacterCold cold, TownState? state = null)
     {
-        int cap = FiefdomSettings.Current.SettlerCombatStatCap;
+        int cap = EffectiveSettlerCombatCap(state);
         if (cap <= 0 || cold.Stats is not { } stats) return;
 
         ulong lid = world.LastingIds.GetOrGive(id).Value;
@@ -2005,7 +2193,9 @@ public sealed partial class FiefdomSystem
                 string goal = cold.Ai?.Goal?.Task.Type.ToString() ?? "none";
                 string duty = cold.Ai?.Duty?.Task.Type.ToString() ?? "none";
                 bool patrol = AiSystem.WeighsGoal(world, slot, TaskType.PatrolTown);
-                Log($"minds:   {cold.Name}: role {role}, goal {goal}, duty {duty}, task {(CharacterTask)table.Next[slot].Task}, jobs [{string.Join(", ", cold.Jobs.Select(j => j.Type))}], weighs patrol {patrol}");
+                bool passive = (cold.Orders & CharacterOrders.Passive) != 0;
+                string shown = PreviewJobTitleAt(cold.LastingId.Value, cold.Name, Meitou.Localisation.ShownPlace.Panel);
+                Log($"minds:   {cold.Name}: role {role}, goal {goal}, duty {duty}, task {(CharacterTask)table.Next[slot].Task}, jobs [{string.Join(", ", cold.Jobs.Select(j => j.Type))}], weighs patrol {patrol}, passive {passive}, shown \"{shown}\"");
                 if (cold.Inventory is { } worn)
                     Log($"minds:     {cold.Name} wears: {string.Join(", ", worn.Items.Where(i => i.Section is { } sec && sec != Carried).Select(i => $"{i.Section} {i.Name}"))}; pack: {string.Join(", ", worn.Items.Where(i => i.Section == Carried).Select(i => $"{i.Name} x{i.Quantity}"))}");
             }
@@ -2111,8 +2301,21 @@ public sealed partial class FiefdomSystem
         }
         if (HasOpenInn(world, town))
         {
-            score += 5;
-            reasons.Add("+5 open guest inn");
+            var (innDelta, innReason) = InnPullEffect(world, town, state);
+            score += innDelta;
+            reasons.Add(innReason);
+        }
+        var (wPull, wReason) = WorkerWagePullEffect(state);
+        if (wPull != 0 && wReason is not null)
+        {
+            score += wPull;
+            reasons.Add(wReason);
+        }
+        var (gPull, gReason) = GuardWagePullEffect(state);
+        if (gPull != 0 && gReason is not null)
+        {
+            score += gPull;
+            reasons.Add(gReason);
         }
 
         int killed = state.Killings.Count(at => world.GameHours - at <= KillingMemory);
@@ -2127,7 +2330,7 @@ public sealed partial class FiefdomSystem
         {
             int loss = Math.Min(30, left * 10);
             score -= loss;
-            reasons.Add($"-{loss} {left} resident{(left == 1 ? "" : "s")} left hungry in the last three days");
+            reasons.Add($"-{loss} {left} resident{(left == 1 ? "" : "s")} left unhappy in the last three days");
         }
 
         if (FiefdomApi.DecisionHooks.Length > 0 && state.Key is { Length: > 0 } pullKey)
@@ -2185,8 +2388,9 @@ public sealed partial class FiefdomSystem
                 _patrolWalks.Remove(id);
                 TownOf(r.Town).Tell(now, $"{r.Name} is gone");
             }
-            else if (table.TryResolveNext(c, out int slot) && table.Cold(slot) is { IsPlayer: false })
+            else if (table.TryResolveNext(c, out int slot) && table.Cold(slot) is { IsPlayer: false } leftCold)
             {
+                leftCold.Orders &= ~CharacterOrders.Passive;
                 _residents.Remove(id);
                 _patrolGuards.Remove(id);
                 _gateGuards.Remove(id);

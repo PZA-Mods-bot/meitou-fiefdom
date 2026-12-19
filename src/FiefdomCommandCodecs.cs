@@ -69,6 +69,8 @@ static class FiefdomCommandCodecs
         Reg<SetFactionAttack>(ctx, "set-attack-faction", (w, c) => { w.Write(c.Town); w.Write(c.Faction); w.Write(c.Attack); }, (r, t) => new SetFactionAttack(r.ReadInt32(), r.ReadString(), r.ReadBoolean()) { Tick = t });
         Reg<SetEnslavePolicy>(ctx, "set-enslave-policy", (w, c) => { w.Write(c.Town); w.Write(c.On); }, (r, t) => new SetEnslavePolicy(r.ReadInt32(), r.ReadBoolean()) { Tick = t });
         Reg<SetAutoCageHostiles>(ctx, "set-auto-cage", (w, c) => { w.Write(c.Town); w.Write(c.On); }, (r, t) => new SetAutoCageHostiles(r.ReadInt32(), r.ReadBoolean()) { Tick = t });
+        Reg<SetCiviliansJoinFights>(ctx, "set-civ-fights", (w, c) => { w.Write(c.Town); w.Write(c.On); }, (r, t) => new SetCiviliansJoinFights(r.ReadInt32(), r.ReadBoolean()) { Tick = t });
+        Reg<SetTownEconomy>(ctx, "set-town-economy", (w, c) => { w.Write(c.Town); w.Write((byte)c.Field); w.Write(c.Value ?? -1); }, (r, t) => { int town = r.ReadInt32(); var field = (TownEconomyField)r.ReadByte(); int v = r.ReadInt32(); return new SetTownEconomy(town, field, v >= 0 ? v : null) { Tick = t }; });
         Reg<SetTownPolicy>(ctx, "set-town-policy", (w, c) => { w.Write(c.Town); w.Write((byte)c.Kind); w.Write(c.Key); w.Write(c.Value); }, (r, t) => new SetTownPolicy(r.ReadInt32(), (PolicyKind)r.ReadByte(), r.ReadString(), r.ReadByte()) { Tick = t });
         Reg<FreeTownSlave>(ctx, "free-town-slave", (w, c) => { w.Write(c.Town); WriteC(w, c.Character); }, (r, t) => new FreeTownSlave(r.ReadInt32(), ReadC(r)) { Tick = t });
         Reg<SetSentence>(ctx, "set-sentence", (w, c) => { w.Write(c.Town); WriteC(w, c.Character); w.Write((byte)c.Sentence); }, (r, t) => new SetSentence(r.ReadInt32(), ReadC(r), (Sentence)r.ReadByte()) { Tick = t });

@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// The save data's format number. Each format adds to the one before and older ones still load; FEATURES.md "How it is built" lists what
     /// each adds.
     /// </summary>
-    const int SaveVersion = 38;
+    const int SaveVersion = 39;
 
     /// <summary>
     /// How often, in ticks, the view is rebuilt when nothing the system knows of has changed.
@@ -213,6 +213,12 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
                 case SetAutoCageHostiles ac:
                     ApplySetAutoCageHostiles(world, ac);
                     break;
+                case SetCiviliansJoinFights cj:
+                    ApplySetCiviliansJoinFights(world, cj);
+                    break;
+                case SetTownEconomy ec:
+                    ApplySetTownEconomy(world, ec, command);
+                    break;
                 case SetRule p:
                     Apply(world, p);
                     break;
@@ -288,7 +294,22 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         string key = KeyOf(town) ?? NewKey();
         bool was = IsFiefdom(world, town);
         town.ModTags[ModId] = (command.On ? OnPrefix : OffPrefix) + key;
-        if (!command.On && was) ReturnLentForTown(world, key, "town turned off");
+        if (!command.On && was)
+        {
+            ReturnLentForTown(world, key, "town turned off");
+            var table = world.Characters;
+            foreach (var (rid, res) in _residents)
+            {
+                if (res.Town != key) continue;
+                var c = world.LastingIds.Find(new LastingId(rid));
+                if (!c.IsNone && table.TryResolveNext(c, out int slot) && table.Cold(slot) is { } cold
+                    && (cold.Orders & Meitou.Simulation.Player.CharacterOrders.Passive) != 0)
+                {
+                    cold.Orders &= ~Meitou.Simulation.Player.CharacterOrders.Passive;
+                    Meitou.Simulation.Ai.DecisionSystem.Request(cold);
+                }
+            }
+        }
         if (command.On != was) TownOf(key).Tell(world.GameHours, $"{ActorPrefix(world, command)}{(command.On ? "became a Fiefdom town" : "stopped being a Fiefdom town")}");
         _dirty = true;
     }
@@ -513,6 +534,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     public void Ready(World world, bool fromSave)
     {
         _hookWorld = world;
+        ConnectDynamicNamesFromWorld(world);
         _brokenDecisions.Clear();
         _brokenCrime.Clear();
         _brokenCageFilters.Clear();

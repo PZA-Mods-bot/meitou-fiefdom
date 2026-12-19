@@ -16,6 +16,11 @@ public sealed record SetAllowMembersManage(int Town, bool Allow) : SettlerComman
 public sealed record SetAutoCageHostiles(int Town, bool On) : SettlerCommand;
 
 /// <summary>
+/// Sets whether non-guard townspeople run to join fights in a Fiefdom town (off by default so civilians keep working while guards handle fights).
+/// </summary>
+public sealed record SetCiviliansJoinFights(int Town, bool On) : SettlerCommand;
+
+/// <summary>
 /// Snapshot of the local client's multiplayer standing, refreshed each frame from <see cref="WorldSnapshot"/> via <see cref="MpBridge"/> on both
 /// host and replica clients (always <see cref="SinglePlayer"/> on non-multiplayer builds).
 /// </summary>
@@ -303,8 +308,10 @@ public sealed partial class FiefdomSystem
             case AnswerGroup ag:
                 return _groups.TryGetValue(ag.Serial, out var grp) && TownKeyManageableBySeat(world, grp.Town, seat);
 
-            // Job titles: shared across the faction's towns (leader or any town allowing members).
-            case SetJobTitle:
+            // Job titles: custom jobs are scoped to their owning town; shared job titles follow the faction's leader/member rules.
+            case SetJobTitle jt:
+                if (jt.TitleKey.StartsWith(CustomJobLine, StringComparison.Ordinal))
+                    return CustomJobManageableBySeat(world, jt.TitleKey[CustomJobLine.Length..], seat);
                 return leads || AnyOwnedTownAllowsMembers(world, seat.FactionIndex);
 
             // Custom job commands keyed by job id.
@@ -341,6 +348,8 @@ public sealed partial class FiefdomSystem
             case SetFactionAttack c: return TownManageableBySeat(world, c.Town, seat);
             case SetEnslavePolicy c: return TownManageableBySeat(world, c.Town, seat);
             case SetAutoCageHostiles c: return TownManageableBySeat(world, c.Town, seat);
+            case SetCiviliansJoinFights c: return TownManageableBySeat(world, c.Town, seat);
+            case SetTownEconomy c: return TownManageableBySeat(world, c.Town, seat);
             case SetTownPolicy c: return TownManageableBySeat(world, c.Town, seat);
             case FreeTownSlave c: return TownManageableBySeat(world, c.Town, seat);
             case SetSentence c: return TownManageableBySeat(world, c.Town, seat);
@@ -448,6 +457,20 @@ public sealed partial class FiefdomSystem
         if (state.AutoCageHostiles == command.On) return;
         state.AutoCageHostiles = command.On;
         state.Tell(world.GameHours, $"{ActorPrefix(world, command)}auto-caging hostiles {(command.On ? "enabled" : "disabled")}");
+        _dirty = true;
+    }
+
+    /// <summary>
+    /// Applies <see cref="SetCiviliansJoinFights"/> to a Fiefdom town and immediately updates resident Passive flags.
+    /// </summary>
+    void ApplySetCiviliansJoinFights(World world, SetCiviliansJoinFights command)
+    {
+        if (world.Buildings.FindTown(command.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        var state = TownOf(key);
+        if (state.CiviliansJoinFights == command.On) return;
+        state.CiviliansJoinFights = command.On;
+        SyncCivilianPassive(world, key);
+        state.Tell(world.GameHours, $"{ActorPrefix(world, command)}non-guards {(command.On ? "now join fights" : "now stay out of fights")}");
         _dirty = true;
     }
 

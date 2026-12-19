@@ -234,6 +234,7 @@ public sealed partial class FiefdomSystem
                 state.SeenFactions.Remove(faction);
 
             if (hostiles.Count > 0) _threatSeen[state.Key] = world.Tick;
+            SyncCivilianPassive(world, state.Key);
             StepCaptainMuster(world, town, state, hostiles);
             if (_hunts.Count > 0) CallOffHunts(world, town);
             if ((state.HasAnyAttackRace || state.AttackFactions.Count > 0) && outsiders.Count > 0) Enforce(world, town, state, outsiders);
@@ -246,6 +247,50 @@ public sealed partial class FiefdomSystem
         foreach (var (who, seen) in _nearSince)
             if (world.Tick - seen.Last > 120) _nearGone.Add(who);
         foreach (var who in _nearGone) _nearSince.Remove(who);
+    }
+
+    /// <summary>
+    /// Whether resident <paramref name="id"/> holds a town combat role (guard, guard-class custom job, turret gunner, guard captain,
+    /// caravan, road patrol, or lent squad) that should always fight even when <see cref="TownState.CiviliansJoinFights"/> is off.
+    /// </summary>
+    bool IsTownFighter(World world, ulong id, string townKey, CharacterCold cold)
+    {
+        if (IsGuard(id) || _jailors.ContainsKey(id) || IsGuardClassCustomHolder(id) || InLentSquad(cold)) return true;
+        if (_towns.TryGetValue(townKey, out var state) && state.Captain == id) return true;
+        if (_traders.ContainsKey(id) || _caravanGuards.ContainsKey(id) || _patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id))
+            return true;
+        if (HasCustomDuty(id, CustomDutyKind.ManTurret) || HasCustomDuty(id, CustomDutyKind.Jailor)) return true;
+        if (_holders.TryGetValue(id, out var h) && !string.IsNullOrEmpty(h.Site)
+            && world.Buildings.Find(h.Site) is { } site && TurretRecords.Contains(site.Record))
+            return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Keeps <see cref="CharacterOrders.Passive"/> synced on every resident of <paramref name="townKey"/> according to
+    /// <see cref="TownState.CiviliansJoinFights"/>: when off, non-guard civilians stay Passive so they keep working instead of running to join
+    /// fights guards are already handling (they still defend themselves in melee if attacked directly), while guards and turret gunners fight freely.
+    /// </summary>
+    void SyncCivilianPassive(World world, string townKey)
+    {
+        if (!_towns.TryGetValue(townKey, out var state)) return;
+        bool allowJoin = state.CiviliansJoinFights;
+        var table = world.Characters;
+        foreach (var (id, res) in _residents)
+        {
+            if (res.Town != townKey) continue;
+            var c = world.LastingIds.Find(new LastingId(id));
+            if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
+            if (table.Cold(slot) is not { IsPlayer: true } cold) continue;
+
+            bool wantPassive = !allowJoin && !IsTownFighter(world, id, townKey, cold);
+            bool hasPassive = (cold.Orders & CharacterOrders.Passive) != 0;
+            if (wantPassive == hasPassive) continue;
+
+            if (wantPassive) cold.Orders |= CharacterOrders.Passive;
+            else cold.Orders &= ~CharacterOrders.Passive;
+            Meitou.Simulation.Ai.DecisionSystem.Request(cold);
+        }
     }
 
     /// <summary>
