@@ -897,6 +897,77 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
+    /// Wakes an on-shift townsperson or guard out of an off-shift sleep order (<see cref="TaskType.UseBed"/>), an off-shift walk-home leg, or a
+    /// committed AI bedtime goal (<see cref="TaskType.GoHomeAndGoToBed"/>) so their shift jobs can run. Leaves medical bed healing
+    /// (<see cref="_bedHealing"/>) and unrelated orders untouched. Returns true when anything was cleared.
+    /// </summary>
+    bool WakeForDuty(World world, CharacterId c, int slot, CharacterCold cold, ulong id, bool clearPatrolWalk = false)
+    {
+        if (_bedHealing.ContainsKey(id) || cold.InCombat || cold.Medical is { Incapacitated: true } || cold.IsImprisoned || !cold.CarriedBy.IsNone)
+            return false;
+
+        bool woke = false;
+        if (cold.OrderQueue.Front is { Row: TaskType.UseBed })
+        {
+            cold.OrderQueue.Clear();
+            woke = true;
+        }
+        else if (clearPatrolWalk && _patrolWalks.TryGetValue(id, out var leg)
+            && cold.OrderQueue.Front is { IsMove: true } move
+            && Vector2.DistanceSquared(new(move.Point.X, move.Point.Z), new(leg.X, leg.Z)) <= 25f)
+        {
+            cold.OrderQueue.Clear();
+            _patrolWalks.Remove(id);
+            woke = true;
+        }
+
+        if (cold.InSomething == HeldState.Bed)
+        {
+            world.Fixtures.GetOutOfBed(world, c);
+            woke = true;
+        }
+
+        if (world.Characters.Next[slot].Task == (byte)CharacterTask.Sleep
+            || cold.Running is { Row: TaskType.UseBed or TaskType.GoHomeAndGoToBed or TaskType.GoHomeAndGoToBedSecure })
+        {
+            TaskStart.End(world, slot, TaskEnd.Stopped);
+            woke = true;
+        }
+
+        if (cold.Ai is { Goal.Task.Type: TaskType.GoHomeAndGoToBed or TaskType.GoHomeAndGoToBedSecure } mind)
+        {
+            mind.Goal = null;
+            mind.Plan.Clear();
+            mind.CommitUntil = 0;
+            mind.TaskCommitUntil = 0;
+            woke = true;
+        }
+
+        if (woke) DecisionSystem.Request(world, slot);
+        return woke;
+    }
+
+    /// <summary>
+    /// Whether the world clock is inside vanilla civilian bedtime (<c>3107-gamedata.base</c>, 21:00 to 08:00).
+    /// </summary>
+    static bool InCivilianBedHours(World world)
+    {
+        double hour = world.GameHours % 24.0;
+        return hour < 8.0 || hour >= 21.0;
+    }
+
+    /// <summary>
+    /// Rebuilds <paramref name="cold"/>'s derived combat gear, dyes and 3D appearance after Fiefdom adds, removes or swaps worn items or shaves
+    /// their head. Without this, mutating <see cref="Inventory.Items"/> directly leaves the old outfit rendered and the old armour stats cached
+    /// until reload.
+    /// </summary>
+    void RefreshCharacterEquipment(CharacterCold cold)
+    {
+        if (cold.Inventory is not null)
+            Meitou.Simulation.Bodies.CharacterRefresh.Refresh(_data, cold, Meitou.Simulation.Bodies.CharacterRefreshKind.Equipment);
+    }
+
+    /// <summary>
     /// Sends an off-shift guard to a free bed in their home building (barracks or resident home), or walks them home if no bed is free.
     /// </summary>
     void SendGuardOffShift(World world, CharacterId m, int slot, ulong id, CharacterCold cold, string homeId, Dictionary<string, List<Fixture>> bedCache)
@@ -993,10 +1064,9 @@ public sealed partial class FiefdomSystem
                 }
 
                 if (waypoints.Count == 0) continue;
+                WakeForDuty(world, m, slot, cold, id, clearPatrolWalk: false);
                 byte task = table.Next[slot].Task;
-                if (task == (byte)CharacterTask.GoTo) continue;
-                bool held = PlayerOrders.Holds(world, slot);
-                if (task == (byte)CharacterTask.Sleep ? !held : held) continue;
+                if (task == (byte)CharacterTask.GoTo || PlayerOrders.Holds(world, slot)) continue;
 
                 int step = _patrolStep.TryGetValue(id, out int prev)
                     ? (prev + 1) % waypoints.Count
@@ -1050,13 +1120,22 @@ public sealed partial class FiefdomSystem
                         continue;
                     }
 
+                    bool woke = WakeForDuty(world, m, slot, cold, id, clearPatrolWalk: true);
                     var target = spots[onShiftSlot++ % GuardsPerGate];
+                    bool newlyActive = !_gatePostActive.ContainsKey(id);
                     _gatePostActive[id] = (target, outYaw);
+                    bool jobsOff = (cold.Orders & CharacterOrders.Jobs) == 0;
+                    if (jobsOff) cold.Orders |= CharacterOrders.Jobs;
                     int jobIdx = cold.Jobs.FindIndex(j => j.Type == (TaskType)GateGuardRow);
                     if (jobIdx < 0)
                     {
                         cold.Jobs.Insert(0, new PermaJob((TaskType)GateGuardRow, gate.Id));
                         jobIdx = 0;
+                        if (!woke) DecisionSystem.Request(world, slot);
+                    }
+                    else if ((jobsOff || newlyActive) && !woke)
+                    {
+                        DecisionSystem.Request(world, slot);
                     }
 
                     if (cold.Running is not { Row: (TaskType)GateGuardRow }) continue;

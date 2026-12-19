@@ -616,7 +616,12 @@ public sealed partial class FiefdomSystem
             for (int i = cold.Jobs.Count - 1; i >= 0; i--)
                 SendProductionForChar(world, character, new RemoveJob(character, i) { Tick = world.Tick });
         }
-        TaskStart.End(world, slot, TaskEnd.Stopped);
+        cold.OrderQueue.Clear();
+        if (cold.Medical is not { Incapacitated: true })
+        {
+            if (cold.InSomething == Meitou.Simulation.Locks.HeldState.Bed) world.Fixtures.GetOutOfBed(world, character);
+            TaskStart.End(world, slot, TaskEnd.Stopped);
+        }
         cold.Orders |= CharacterOrders.Jobs;
         MpBridge.RemoveFromSelections(world, town.Owner, character);
 
@@ -700,6 +705,7 @@ public sealed partial class FiefdomSystem
     {
         if (_population is null) return;
         if (_reattach) Reattach(world);
+        if (_bedHealingReloadPending) AdoptReloadedBedHealers(world, clearPending: true);
 
         foreach (var group in _groups.Values.ToList()) StepGroup(world, group);
         foreach (var (town, state) in LiveTowns(world))

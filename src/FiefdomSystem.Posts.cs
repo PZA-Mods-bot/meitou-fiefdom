@@ -1282,7 +1282,8 @@ public sealed partial class FiefdomSystem
     {
         var table = world.Characters;
         var c = world.LastingIds.Find(new LastingId(id));
-        var cold = !c.IsNone && table.TryResolveNext(c, out int slot) ? table.Cold(slot) : null;
+        int slot = -1;
+        var cold = !c.IsNone && table.TryResolveNext(c, out slot) ? table.Cold(slot) : null;
         bool resident = _residents.TryGetValue(id, out var r) && r.Town == holder.Town && cold is { IsPlayer: true, Medical.Dead: false };
         var town = live.GetValueOrDefault(holder.Town);
         if (!resident || town is null)
@@ -1309,6 +1310,9 @@ public sealed partial class FiefdomSystem
             _wanted.Clear();
             if (con) _wanted.Add((cjob, kind.Task));
             KeepJobs(world, id, c, cold!);
+            bool chas = Has(cold!, cjob);
+            if (con && ((!chad && chas) || (!InCivilianBedHours(world) && cold!.OrderQueue.Front is { Row: TaskType.UseBed })))
+                WakeForDuty(world, c, slot, cold!, id);
             return;
         }
 
@@ -1329,6 +1333,8 @@ public sealed partial class FiefdomSystem
         WantedJobs(world, town.Number, post, on, id);
         KeepJobs(world, id, c, cold!);
         bool has = Has(cold!, own);
+        if (on && ((!had && has) || (!InCivilianBedHours(world) && cold!.OrderQueue.Front is { Row: TaskType.UseBed })))
+            WakeForDuty(world, c, slot, cold!, id);
         if (on && !had && has) Log($"{r.Name}: on shift at the {NameOf(post)} ({Names.Of(holder.Shift)}), jobs {cold!.Jobs.Count}");
         else if (!on && had) Log($"{r.Name}: off shift ({Names.Of(holder.Shift)}), jobs {cold!.Jobs.Count}");
 

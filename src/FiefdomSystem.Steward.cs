@@ -303,10 +303,11 @@ public sealed partial class FiefdomSystem
             return;
         }
 
+        bool woke = WakeForDuty(world, c, slot, cold, id);
         if (!cold.Jobs.Any(j => j.Type == (TaskType)StewardRow))
         {
             cold.Jobs.Insert(0, new PermaJob((TaskType)StewardRow, ""));
-            DecisionSystem.Request(cold);
+            if (!woke) DecisionSystem.Request(cold);
         }
 
         // Reached, or (for a prisoner or an idle townsperson) unreachable after several tries: done from here, so one cage or person the steward

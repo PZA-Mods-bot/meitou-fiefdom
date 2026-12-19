@@ -583,6 +583,29 @@ public sealed partial class FiefdomSystem
     bool _bedHealingReloadPending = true;
 
     /// <summary>
+    /// One-time post-load scan: re-adopts injured sleepers (and any robot in a repair bed, since robots never sleep normally) into
+    /// <see cref="_bedHealing"/> before any shift or bed-enforcement step can wake them.
+    /// </summary>
+    void AdoptReloadedBedHealers(World world, bool clearPending)
+    {
+        if (!_bedHealingReloadPending) return;
+        if (clearPending) _bedHealingReloadPending = false;
+        if (_residents.Count == 0) return;
+
+        var table = world.Characters;
+        foreach (var (id, _) in _residents)
+        {
+            if (_bedHealing.ContainsKey(id)) continue;
+            var c = world.LastingIds.Find(new LastingId(id));
+            if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
+            if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InSomething: HeldState.Bed } cold) continue;
+            if (table.Next[slot].Task != (byte)CharacterTask.Sleep) continue;
+            if (IsRobot(cold) || StillNeedsBedHeal(cold))
+                _bedHealing[id] = cold.InWhat ?? "";
+        }
+    }
+
+    /// <summary>
     /// Every five seconds: sends injured in-town Fiefdom residents, guards, merchants, and caravan guards to a free town bed to heal
     /// (regular beds in Resident/Guard buildings for organic characters once bandaged; powered Skeleton Repair Beds in Resident/Guard buildings or
     /// outdoors in town for <c>IsRobot</c> characters), and wakes them once fully healed without disturbing healthy residents' normal night sleep.
@@ -592,23 +615,7 @@ public sealed partial class FiefdomSystem
         if (world.Tick % 150 != 0 || _residents.Count == 0) return;
 
         var table = world.Characters;
-
-        // One-time post-load scan: re-adopt injured sleepers (and any robot in a repair bed, since robots never sleep normally) into _bedHealing
-        // without ever waking healthy organic residents sleeping at night.
-        if (_bedHealingReloadPending)
-        {
-            _bedHealingReloadPending = false;
-            foreach (var (id, _) in _residents)
-            {
-                if (_bedHealing.ContainsKey(id)) continue;
-                var c = world.LastingIds.Find(new LastingId(id));
-                if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
-                if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InSomething: HeldState.Bed } cold) continue;
-                if (table.Next[slot].Task != (byte)CharacterTask.Sleep) continue;
-                if (IsRobot(cold) || StillNeedsBedHeal(cold))
-                    _bedHealing[id] = cold.InWhat ?? "";
-            }
-        }
+        AdoptReloadedBedHealers(world, clearPending: true);
 
         // 1. Check active bed-healers: drop interrupted ones first, and wake sleepers once fully healed.
         foreach (ulong id in _bedHealing.Keys.ToList())

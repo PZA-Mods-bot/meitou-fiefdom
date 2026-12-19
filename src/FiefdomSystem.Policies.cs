@@ -306,6 +306,7 @@ public sealed partial class FiefdomSystem
                     taken++;
                 }
                 if (taken == 0) continue;
+                RefreshCharacterEquipment(cold);
                 Log($"{town.Name}: looted {taken} item(s) from {cold.Name}{(medical.Dead ? " (dead)" : "")}");
                 _dirty = true;
             }

@@ -737,10 +737,11 @@ public sealed partial class FiefdomSystem
         }
 
         // On duty from here: the leader keeps the patrol job, which the chooser runs, so the leader walks.
+        bool wokeLeader = cold.OrderQueue.Front is { Row: TaskType.UseBed } && WakeForDuty(world, lc, slot, cold, p.Leader);
         if (!cold.Jobs.Any(j => j.Type == (TaskType)PatrolRow))
         {
             cold.Jobs.Insert(0, new PermaJob((TaskType)PatrolRow, ""));
-            DecisionSystem.Request(cold);
+            if (!wokeLeader) DecisionSystem.Request(cold);
         }
 
         // The leader caged or enslaved away from town: the patrol cannot get them back, so it ends its duty and its guards walk home.
@@ -1150,8 +1151,21 @@ public sealed partial class FiefdomSystem
         p.RestAt = null;
         p.Waiting = "";
         var town = FindTown(world, p.Town);
+        var table = world.Characters;
         var lc = world.LastingIds.Find(new LastingId(p.Leader));
-        Vector3 from = !lc.IsNone && world.Characters.TryResolveNext(lc, out int ls) ? world.Characters.Next[ls].Position : Vector3.Zero;
+        Vector3 from = Vector3.Zero;
+        if (!lc.IsNone && table.TryResolveNext(lc, out int ls))
+        {
+            from = table.Next[ls].Position;
+            if (table.Next[ls].Alive && table.Cold(ls) is { } lcold)
+                WakeForDuty(world, lc, ls, lcold, p.Leader);
+        }
+        foreach (ulong m in p.Members)
+        {
+            var mc = world.LastingIds.Find(new LastingId(m));
+            if (!mc.IsNone && table.TryResolveNext(mc, out int ms) && table.Next[ms].Alive && table.Cold(ms) is { } mcold)
+                WakeForDuty(world, mc, ms, mcold, m);
+        }
         Vector3 to = stage == PatrolStage.Outbound ? RoadEnd(p)?.Pos ?? from
             : town is not null ? new Vector3(Centre(town).X, 0, Centre(town).Y) : from;
         p.Deadline = world.GameHours + LegHours(from, to);
@@ -1344,8 +1358,12 @@ public sealed partial class FiefdomSystem
                     if (cold.Jobs[i].Type is TaskType.Bodyguard or TaskType.StayCloseToTarget) cold.Jobs.RemoveAt(i);
                 cold.Jobs.Add(PermaJob.OfCharacter(TaskType.Bodyguard, escort));
                 cold.Jobs.Add(PermaJob.OfCharacter(TaskType.StayCloseToTarget, escort));
-                DecisionSystem.Request(cold);
+                if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(cold);
                 Log($"{town.Name}: road guard {r.Name} walks with Road patrol {p.Number}");
+            }
+            else if (cold.OrderQueue.Front is { Row: TaskType.UseBed })
+            {
+                WakeForDuty(world, c, slot, cold, id);
             }
 
             if (cold.InCombat || cold.Medical is { Incapacitated: true } || cold.IsImprisoned || !cold.CarriedBy.IsNone) continue;

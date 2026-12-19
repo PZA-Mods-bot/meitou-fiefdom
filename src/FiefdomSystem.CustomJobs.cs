@@ -38,6 +38,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     readonly List<int> _customDutyPruneScratch = [];
     readonly List<ulong> _customStaleScratch = [];
+    readonly HashSet<ulong> _customOnShift = [];
     readonly Dictionary<string, List<Meitou.Simulation.Locks.Fixture>> _customBedCache = new(StringComparer.Ordinal);
 
     #endregion
@@ -520,6 +521,7 @@ public sealed partial class FiefdomSystem
         bool wasGuardClass = _customJobs.TryGetValue(jobId, out var def) && def.EffectiveGuardClass;
 
         _customJobHolders.Remove(id);
+        _customOnShift.Remove(id);
         DropGiven(world, id);
         ClearCustomDutyTracking(world, id);
         if (oldJobKey is not null) HandInCurrentJobUniform(world, id, oldJobKey);
@@ -647,11 +649,15 @@ public sealed partial class FiefdomSystem
             // Build ordered native Kenshi perma-job list from the custom job's priority list.
             _wanted.Clear();
             _rowRanks.Clear();
+            bool hasPatrolDuty = false;
+            bool becameOnShift = false;
             if (on && !_mustered.ContainsKey(res.Town))
             {
+                becameOnShift = _customOnShift.Add(id);
                 for (int di = 0; di < def.Duties.Count; di++)
                 {
                     var d = def.Duties[di];
+                    if (d.Kind == CustomDutyKind.TownPatrol) hasPatrolDuty = true;
                     if (DutyRowOf(d.Kind) is int row and not 0) RankRow(row, di);
                     if (!d.IsNativePermaJob) continue;
                     switch (d.Kind)
@@ -704,7 +710,16 @@ public sealed partial class FiefdomSystem
                     }
                 }
             }
+            else
+            {
+                _customOnShift.Remove(id);
+            }
             KeepJobs(world, id, c, cold, keepOrder: false);
+            if (on && !_mustered.ContainsKey(res.Town)
+                && (becameOnShift || ((def.EffectiveGuardClass || !InCivilianBedHours(world)) && cold.OrderQueue.Front is { Row: TaskType.UseBed })))
+            {
+                WakeForDuty(world, c, slot, cold, id, clearPatrolWalk: !hasPatrolDuty);
+            }
             StepCustomGuardDuties(world, town, res, def, id, c, slot, cold, on);
             KeepOrder(world, c, cold, _given.GetValueOrDefault(id));
             _rowRanks.Clear();
@@ -1100,6 +1115,7 @@ public sealed partial class FiefdomSystem
     {
         _customJobs.Clear();
         _customJobHolders.Clear();
+        _customOnShift.Clear();
     }
 
     void WriteCustomJobs(BinaryWriter w)

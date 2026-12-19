@@ -486,6 +486,7 @@ public sealed partial class FiefdomSystem
             ReportSale(world, state.Key, town.Name, bought.Counter, cold, one.Name, bought.Price);
             RecordPlayerCut(state.Key, cut);
         }
+        RefreshCharacterEquipment(cold);
         Log($"{cold.Name}: put on the uniform's {one.Name} from {from}{(old is not null ? $"; own {old.Name} to {putOld}" : "")}");
         return true;
     }
@@ -513,6 +514,7 @@ public sealed partial class FiefdomSystem
     {
         if (state.Uniform.Count == 0 || cold.Inventory is not { } inv) return;
         var armories = house is null ? [] : ArmoriesOf(world, house);
+        bool handedIn = false;
         foreach (var (slotName, record) in UniformOf(state))
         {
             if (UniformPieceOn(inv, slotName, record) is not { } piece) continue;
@@ -525,9 +527,11 @@ public sealed partial class FiefdomSystem
                 inv.Items.Add(piece);
                 continue;
             }
+            handedIn = true;
             Log($"{cold.Name}: handed in the uniform's {piece.Name}");
             world.Machines.Touch();
         }
+        if (handedIn) RefreshCharacterEquipment(cold);
     }
 
     /// <summary>
@@ -678,7 +682,7 @@ public sealed partial class FiefdomSystem
             if (slotName == WeaponSlot) continue;
             if (UniformPieceOn(inv, slotName, record) is not null) continue;
             if (!CanWear(cold, slaveId, slotName, record)) continue;
-            if (TryIssueJobPiece(world, town, state, cold, inv, slotName, record, townBoxes, allArmories, allowBuy: false, keepOldInPack: false, slaveId))
+            if (TryIssueJobPiece(world, town, state, cold, inv, slotName, record, townBoxes, allArmories, allowBuy: false, keepOldInPack: false, slaveId, refresh: false))
                 touched = true;
         }
         if (touched) world.Machines.Touch();
@@ -689,7 +693,7 @@ public sealed partial class FiefdomSystem
     /// Never unequips locked items (such as slave shackles).
     /// </summary>
     bool TryIssueJobPiece(World world, PlayerTown town, TownState state, CharacterCold cold, Inventory inv, string slotName, string record,
-        List<(string Id, Inventory Stock)> townBoxes, HashSet<string> allArmories, bool allowBuy, bool keepOldInPack, ulong id)
+        List<(string Id, Inventory Stock)> townBoxes, HashSet<string> allArmories, bool allowBuy, bool keepOldInPack, ulong id, bool refresh = true)
     {
         var old = InSlot(inv, slotName);
         if (old is { LockedOn: true }) return false;
@@ -779,6 +783,7 @@ public sealed partial class FiefdomSystem
             ReportSale(world, state.Key, town.Name, bought.Counter, cold, one.Name, bought.Price);
             RecordPlayerCut(state.Key, cut);
         }
+        if (refresh) RefreshCharacterEquipment(cold);
         Log($"{cold.Name}: put on the job uniform's {one.Name} from {from}{(old is not null ? $"; own {old.Name} to {putOld}" : "")}");
         return true;
     }
@@ -807,6 +812,7 @@ public sealed partial class FiefdomSystem
         var town = FindTown(world, townKey);
         if (town is null) return;
         var allArmories = new HashSet<string>(Guardhouses(world, town).SelectMany(h => ArmoriesOf(world, h.Site)).Select(a => a.Id), StringComparer.Ordinal);
+        bool handedIn = false;
         foreach (var (slotName, record) in UniformEntries(entries))
         {
             if (UniformPieceOn(inv, slotName, record) is not { LockedOn: false } piece) continue;
@@ -818,8 +824,10 @@ public sealed partial class FiefdomSystem
                 inv.Items.Add(piece);
                 continue;
             }
+            handedIn = true;
             Log($"{cold.Name}: handed in the job uniform's {piece.Name}");
             world.Machines.Touch();
         }
+        if (handedIn) RefreshCharacterEquipment(cold);
     }
 }

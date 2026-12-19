@@ -58,6 +58,12 @@ public sealed partial class FiefdomSystem : IBedFilter
     volatile BedFilterSnapshot _bedFilter = BedFilterSnapshot.Empty;
 
     /// <summary>
+    /// Residents that <see cref="StepBeds"/> redirected into a <see cref="TaskType.UseBed"/> order (runtime-only; keeps morning wake-up
+    /// active even if the player later clears all bed rules before 08:00).
+    /// </summary>
+    readonly HashSet<ulong> _bedRedirected = [];
+
+    /// <summary>
     /// Rebuilds the lock-free bed filter snapshot read concurrently by <see cref="Allows"/> on AI worker threads.
     /// </summary>
     void RebuildBedFilter()
@@ -252,6 +258,7 @@ public sealed partial class FiefdomSystem : IBedFilter
             owners.Remove(cmd.ResidentId);
             if (owners.Count == 0) _bedOwners.Remove(cmd.Site);
             added = false;
+            ReleaseBedOrders(world, cmd.Site, onlyResidentId: cmd.ResidentId);
         }
         else
         {
@@ -267,8 +274,32 @@ public sealed partial class FiefdomSystem : IBedFilter
     void ApplyClearBedOwners(World world, ClearBedOwners cmd)
     {
         if (!_bedOwners.Remove(cmd.Site)) return;
+        ReleaseBedOrders(world, cmd.Site);
         _dirty = true;
         Log($"bed {cmd.Site}: cleared all bed assignments");
+    }
+
+    /// <summary>
+    /// Releases any non-healing, non-guard <see cref="TaskType.UseBed"/> order targeting <paramref name="bedSiteId"/> (for example when bed
+    /// assignments are cleared or a bed is dismantled) so redirected residents are never left stuck in bed.
+    /// </summary>
+    void ReleaseBedOrders(World world, string bedSiteId, ulong onlyResidentId = 0)
+    {
+        string fixtureId = bedSiteId + "@bed0";
+        var table = world.Characters;
+        foreach (var (id, _) in _residents)
+        {
+            if (onlyResidentId != 0 && id != onlyResidentId) continue;
+            if (_bedHealing.ContainsKey(id) || IsGuard(id) || IsGuardClassCustomHolder(id)) continue;
+            var c = world.LastingIds.Find(new LastingId(id));
+            if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
+            if (table.Cold(slot) is not { } cold) continue;
+            if (cold.OrderQueue.Front is { Row: TaskType.UseBed, Site: var s } && s == fixtureId)
+            {
+                WakeForDuty(world, c, slot, cold, id);
+                _bedRedirected.Remove(id);
+            }
+        }
     }
 
     /// <summary>
@@ -306,16 +337,36 @@ public sealed partial class FiefdomSystem : IBedFilter
     /// </summary>
     void StepBeds(World world)
     {
-        if (_forbiddenBeds.Count == 0 && _bedOwners.Count == 0) return;
+        bool hasRules = _forbiddenBeds.Count > 0 || _bedOwners.Count > 0;
+        if (!hasRules && _bedRedirected.Count == 0) return;
 
-        if (world.Tick % 300 == 0) PruneBedOwners(world);
+        if (hasRules && world.Tick % 300 == 0) PruneBedOwners(world);
 
         var table = world.Characters;
+        bool civilianAwakeHours = !InCivilianBedHours(world);
         foreach (var (id, r) in _residents)
         {
             var c = world.LastingIds.Find(new LastingId(id));
-            if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
+            if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive)
+            {
+                _bedRedirected.Remove(id);
+                continue;
+            }
             if (table.Cold(slot) is not { Medical.Incapacitated: false, IsImprisoned: false, CarriedBy.IsNone: true } cold) continue;
+
+            // A non-guard resident redirected to their assigned bed by StepBeds holds a permanent UseBed order; release it once civilian bedtime ends
+            // (08:00-21:00) so idle residents and non-shift roles never stay stuck in bed forever.
+            if (cold.OrderQueue.Front is not { Row: TaskType.UseBed })
+            {
+                _bedRedirected.Remove(id);
+            }
+            else if (civilianAwakeHours && !_bedHealing.ContainsKey(id) && !IsGuard(id) && !IsGuardClassCustomHolder(id))
+            {
+                WakeForDuty(world, c, slot, cold, id);
+                _bedRedirected.Remove(id);
+                continue;
+            }
+            if (!hasRules) continue;
             if (PlayerOrders.Holds(world, slot)) continue;
 
             string? targetFixtureId = null;
@@ -345,7 +396,10 @@ public sealed partial class FiefdomSystem : IBedFilter
                 if (!robot)
                 {
                     if (FindAllowedHomeBed(world, r.Home, id) is { } alt)
-                        world.GiveOrder(c, TaskType.UseBed, site: alt.Id);
+                    {
+                        if (world.GiveOrder(c, TaskType.UseBed, site: alt.Id).Verdict == OrderVerdict.Run)
+                            _bedRedirected.Add(id);
+                    }
                 }
                 continue;
             }
@@ -365,6 +419,10 @@ public sealed partial class FiefdomSystem : IBedFilter
                     if (res.Verdict == OrderVerdict.Run) _bedHealing[id] = ownBed.Id;
                     else _bedHealing.Remove(id);
                 }
+                else if (res.Verdict == OrderVerdict.Run)
+                {
+                    _bedRedirected.Add(id);
+                }
             }
         }
     }
@@ -382,7 +440,11 @@ public sealed partial class FiefdomSystem : IBedFilter
         _bedPruneScratch.Clear();
         foreach (string id in _bedOwners.Keys)
             if (world.Buildings.Find(id) is null) _bedPruneScratch.Add(id);
-        foreach (string id in _bedPruneScratch) _bedOwners.Remove(id);
+        foreach (string id in _bedPruneScratch)
+        {
+            _bedOwners.Remove(id);
+            ReleaseBedOrders(world, id);
+        }
 
         PruneBedOwners(world);
     }
@@ -418,6 +480,7 @@ public sealed partial class FiefdomSystem : IBedFilter
     {
         _forbiddenBeds.Clear();
         _bedOwners.Clear();
+        _bedRedirected.Clear();
     }
 
     void WriteBeds(BinaryWriter w)

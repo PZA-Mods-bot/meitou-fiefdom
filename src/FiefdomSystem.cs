@@ -549,10 +549,13 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _caravanReturnWalk.Clear();
         _bedHealing.Clear();
         _bedHealingReloadPending = true;
+        _bedRedirected.Clear();
+        _customOnShift.Clear();
         _hireTalkBySeat.Clear();
         _caravanLook = 0;
         _reattach = true;
         ReattachLent(world);
+        if (fromSave) AdoptReloadedBedHealers(world, clearPending: false);
         BuildStores(world);
         RebuildBedFilter();
         View = Build(world);

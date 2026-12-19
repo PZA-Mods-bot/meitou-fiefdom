@@ -348,7 +348,7 @@ public sealed partial class FiefdomSystem
                             _rounds[id] = round;
                             served.UnionWith(round.To);
                             Log($"{cold.Name}: meal round to {string.Join(", ", round.To.Select(t => _residents.TryGetValue(t, out var rn) ? rn.Name : $"prisoner {t}"))}{(round.Box is { } b ? $" via {b}" : "")}");
-                            DecisionSystem.Request(world, slot);
+                            if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(world, slot);
                             continue;
                         }
                     }
@@ -363,7 +363,7 @@ public sealed partial class FiefdomSystem
                     round = new Round { TidyBox = unload.Box, TidyRecord = unload.Record };
                     _rounds[id] = round;
                     Log($"{cold.Name}: unload round for {_data.Db.Find(unload.Record)?.Name ?? unload.Record} -> {unload.Box}");
-                    DecisionSystem.Request(world, slot);
+                    if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(world, slot);
                     continue;
                 }
                 if (!supplyRest && ArmoryNeed(world, town, TownOf(key), inv) is { } need)
@@ -371,7 +371,7 @@ public sealed partial class FiefdomSystem
                     round = new Round { SupplyBox = need.From, SupplyRecord = need.Record, TidyBox = need.To, TidyRecord = need.Record };
                     _rounds[id] = round;
                     Log($"{cold.Name}: armory round for {_data.Db.Find(need.Record)?.Name ?? need.Record}: {need.From} -> {need.To}");
-                    DecisionSystem.Request(world, slot);
+                    if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(world, slot);
                     continue;
                 }
                 if (FindGroundItem(world, town, inv, claimedGround) is { } pick)
@@ -380,11 +380,12 @@ public sealed partial class FiefdomSystem
                     _rounds[id] = round;
                     claimedGround.Add(pick.GroundId);
                     Log($"{cold.Name}: tidy round for ground item {pick.GroundId} -> {pick.BoxId}");
-                    DecisionSystem.Request(world, slot);
+                    if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(world, slot);
                 }
                 continue;
             }
 
+            if (cold.OrderQueue.Front is { Row: TaskType.UseBed }) WakeForDuty(world, c, slot, cold, id);
             if (!round.Walking || cold.Running is not { Row: (TaskType)RunnerRow }) continue;
             var at = table.Next[slot].Position;
 

@@ -50,21 +50,20 @@ visitors.References["Leader AI Goals"] = [.. visit];
 visitors.References["Squad AI Goals"] = [.. visit];
 
 // 4: the patrol guards' package: the game's "Guard town no shifts 24hr" (protecting allies, first aid, fighting without leaving town, law
-// enforcing, bed 20-8) with its day goal "Static guard - building", which keeps the guards standing in their own building, swapped for the
-// game's "Patrol hometown" (strolling about the squad's town). Every goal is the game's own, so a mod that changes one changes the guards too.
+// enforcing) with its day goal "Static guard - building", which keeps the guards standing in their own building, swapped for the game's
+// "Patrol hometown" (strolling about the squad's town). Off-shift sleep is driven by Fiefdom's shift schedule (SendGuardOffShift) rather than
+// a hardcoded 20-8 bed goal so night-shift and all-day guards are never pulled into bed during their shift.
 var patrol = Record(4, FcsRecordType.AiPackage, "Fiefdom patrol guards");
 patrol.Bools["clears existing jobs"] = false;
 patrol.Ints["signal func"] = 0;
 patrol.Ints["unloaded func"] = 5;
-// Leader and members get the same list, so every guard patrols on their own (Patrolling town draws each walker's own point) and goes to bed;
-// a members' list without the patrol left everyone but the leader standing idle.
+// Leader and members get the same list, so every guard patrols on their own (Patrolling town draws each walker's own point).
 patrol.References["Leader AI Goals"] =
 [
     new("957-gamedata.base", 0, 100, 0),
     new("965-gamedata.base", 8, 20, 0),
     new("1360-gamedata.base", 0, 100, 0),
     new("2826-gamedata.base", 0, 100, 0),
-    new("3105-gamedata.base", 20, 8, 0),
     new("959-gamedata.base", 0, 0, 0),
     new("12607-gamedata.base", 0, 24, 0),
 ];

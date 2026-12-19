@@ -671,6 +671,7 @@ public sealed partial class FiefdomSystem
                                 StartedAt = world.GameHours,
                                 ExpectedArrive = world.GameHours + 3.0,
                             };
+                            if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(world, slot);
                         }
                         else
                         {
@@ -678,11 +679,15 @@ public sealed partial class FiefdomSystem
                         }
                     }
                 }
-                else if (cold.Running is { Row: (TaskType)TraderRow }
-                    && !cold.InCombat && cold.Medical is not { Incapacitated: true } && !cold.IsImprisoned
-                    && cold.SlaveState == 0 && cold.CarriedBy.IsNone)
+                else
                 {
-                    DriveTraderTrip(world, town, TownOf(key), id, slot, cold, trip);
+                    if (cold.OrderQueue.Front is { Row: TaskType.UseBed }) WakeForDuty(world, c, slot, cold, id);
+                    if (cold.Running is { Row: (TaskType)TraderRow }
+                        && !cold.InCombat && cold.Medical is not { Incapacitated: true } && !cold.IsImprisoned
+                        && cold.SlaveState == 0 && cold.CarriedBy.IsNone)
+                    {
+                        DriveTraderTrip(world, town, TownOf(key), id, slot, cold, trip);
+                    }
                 }
             }
         }
@@ -859,14 +864,19 @@ public sealed partial class FiefdomSystem
             // Keep Bodyguard + StayCloseToTarget jobs on the active escort target (the trader, or the guard carrying them home).
             int bgIdx = cold.Jobs.FindIndex(j => j.Type == TaskType.Bodyguard);
             int folIdx = cold.Jobs.FindIndex(j => j.Type == TaskType.StayCloseToTarget);
-            if (bgIdx < 0 || cold.Jobs[bgIdx].Character != escortCharId || folIdx < 0 || cold.Jobs[folIdx].Character != escortCharId)
+            bool escortChanged = bgIdx < 0 || cold.Jobs[bgIdx].Character != escortCharId || folIdx < 0 || cold.Jobs[folIdx].Character != escortCharId;
+            if (escortChanged)
             {
                 for (int i = cold.Jobs.Count - 1; i >= 0; i--)
                     if (cold.Jobs[i].Type is TaskType.Bodyguard or TaskType.StayCloseToTarget) cold.Jobs.RemoveAt(i);
                 cold.Jobs.Add(PermaJob.OfCharacter(TaskType.Bodyguard, escortCharId));
                 cold.Jobs.Add(PermaJob.OfCharacter(TaskType.StayCloseToTarget, escortCharId));
-                DecisionSystem.Request(cold);
+                if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(cold);
                 Log($"{town.Name}: caravan guard {r.Name} escorting {escortName}");
+            }
+            else if (cold.OrderQueue.Front is { Row: TaskType.UseBed })
+            {
+                WakeForDuty(world, c, slot, cold, id);
             }
 
             // If the trader is being carried home and this escort guard stalled idle/wandering behind the carrier, nudge them along.

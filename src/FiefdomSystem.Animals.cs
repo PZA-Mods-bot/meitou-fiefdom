@@ -1171,8 +1171,16 @@ public sealed partial class FiefdomSystem
             if (!_handlerRounds.TryGetValue(id, out var round))
             {
                 round = PlanHandlerRound(world, town, key);
-                if (round is not null) _handlerRounds[id] = round;
+                if (round is not null)
+                {
+                    _handlerRounds[id] = round;
+                    WakeForDuty(world, c, slot, cold, id);
+                }
                 else continue;
+            }
+            else if (cold.OrderQueue.Front is { Row: TaskType.UseBed })
+            {
+                WakeForDuty(world, c, slot, cold, id);
             }
 
             if (world.Tick - round.StartedTick > 3600)

@@ -417,11 +417,12 @@ public sealed partial class FiefdomSystem
                 {
                     _jailorRounds[id] = planned;
                     Log($"{town.Name}: jailor {cold.Name} planned {planned.Task}");
-                    DecisionSystem.Request(cold);
+                    if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(cold);
                 }
             }
             else
             {
+                if (cold.OrderQueue.Front is { Row: TaskType.UseBed }) WakeForDuty(world, c, slot, cold, id);
                 bool runningJailor = cold.Running is { Row: (TaskType)JailorRow }
                     || (round.Task == JailorTask.CageHostile && cold.Carrying == round.Target);
                 if (runningJailor && !cold.InCombat && cold.Medical is not { Incapacitated: true } && !cold.IsImprisoned)
@@ -1222,6 +1223,7 @@ public sealed partial class FiefdomSystem
 
         // Dress the new slave in any configured slave uniform pieces available in town stock (e.g., slave rags).
         if (lid != 0) DressSlaveInUniform(world, town, TownOf(townKey), lid, target);
+        RefreshCharacterEquipment(target);
         return changed;
     }
 
