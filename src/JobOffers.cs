@@ -1,5 +1,5 @@
-using System.Collections;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Production;
 
 namespace Fiefdom;
 
@@ -10,40 +10,14 @@ namespace Fiefdom;
 public sealed record OfferedJob(int Type, IReadOnlySet<string> Buildings, string Caption, bool ForPeople = true, bool ForAnimals = false);
 
 /// <summary>
-/// The jobs code mods offer to people and animals, read once from the game's list. Found by reflection, so Fiefdom still loads on a game without
-/// job offers; there the list is empty.
+/// The jobs code mods offer to people and animals, read once per world from <see cref="PlayerSystem.Extensions"/>.
 /// </summary>
 static class JobOffers
 {
-    /// <summary>
-    /// The game's flags for offer takers (<c>ModJobTakers.People</c> = 1, <c>ModJobTakers.Animals</c> = 2).
-    /// </summary>
-    const int People = 1;
-    const int Animals = 2;
-
-    /// <summary>
-    /// The player system, whose extensions hold the game's offers (<see cref="Bind"/>).
-    /// </summary>
     static PlayerSystem? s_player;
-
-    /// <summary>
-    /// The people offers, once read; null until then.
-    /// </summary>
     static IReadOnlyList<OfferedJob>? s_offers;
-
-    /// <summary>
-    /// The animal-only (or animal-capable) offers, once read.
-    /// </summary>
     static IReadOnlyList<OfferedJob>? s_animalOffers;
-
-    /// <summary>
-    /// All offers by job type.
-    /// </summary>
     static Dictionary<int, OfferedJob> s_byType = [];
-
-    /// <summary>
-    /// The building records any people offer names.
-    /// </summary>
     static HashSet<string> s_buildings = new(StringComparer.Ordinal);
 
     static void EnsureLoaded()
@@ -107,39 +81,18 @@ static class JobOffers
         return s_buildings.Contains(record);
     }
 
-    /// <summary>
-    /// Reads the game's offers through the player system's extensions; empty on a game without them.
-    /// </summary>
     static List<OfferedJob> Read()
     {
         var offers = new List<OfferedJob>();
-        object? extensions = s_player?.GetType().GetProperty("Extensions")?.GetValue(s_player);
-        if (extensions?.GetType().GetProperty("JobOffers")?.GetValue(extensions) is not IEnumerable list)
+        if (s_player?.Extensions?.JobOffers is not { } list) return offers;
+
+        foreach (var offer in list)
         {
-            FiefdomSystem.Context?.Log("this game has no job offers: other mods' work does not show in the Work tab");
-            return offers;
+            bool forPeople = (offer.Takers & ModJobTakers.People) != 0;
+            bool forAnimals = (offer.Takers & ModJobTakers.Animals) != 0;
+            if (!forPeople && !forAnimals) continue;
+            offers.Add(new OfferedJob((int)offer.Type, new HashSet<string>(offer.Buildings, StringComparer.Ordinal), offer.Caption, forPeople, forAnimals));
         }
-
-        foreach (object? offer in list)
-            if (offer is not null && Convert(offer) is { } read) offers.Add(read);
-
         return offers;
-    }
-
-    /// <summary>
-    /// One of the game's offers as Fiefdom's, or null when neither people nor animals can take it.
-    /// </summary>
-    static OfferedJob? Convert(object offer)
-    {
-        var type = offer.GetType();
-        int takers = System.Convert.ToInt32(type.GetProperty("Takers")?.GetValue(offer) ?? 0);
-        bool forPeople = (takers & People) != 0;
-        bool forAnimals = (takers & Animals) != 0;
-        if (!forPeople && !forAnimals) return null;
-
-        int job = System.Convert.ToInt32(type.GetProperty("Type")?.GetValue(offer) ?? 0);
-        var buildings = type.GetProperty("Buildings")?.GetValue(offer) as IEnumerable<string> ?? [];
-        string caption = type.GetProperty("Caption")?.GetValue(offer) as string ?? "";
-        return new OfferedJob(job, new HashSet<string>(buildings, StringComparer.Ordinal), caption, forPeople, forAnimals);
     }
 }

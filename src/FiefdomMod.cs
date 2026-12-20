@@ -413,10 +413,8 @@ public sealed class FiefdomMod : IMod
     {
         double speed = double.TryParse(context.Field, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture,
             out double v) ? v : 20;
-        // The mods' speed call is newer than the oldest game the mod supports, so it is looked up by name.
-        var ui = FiefdomSystem.Context?.GetType().GetProperty("Interface")?.GetValue(FiefdomSystem.Context);
-        if (ui?.GetType().GetMethod("SetSpeed", [typeof(double)]) is not { } set) return "This version of the game has no speed call for mods.";
-        return set.Invoke(ui, [speed]) is true ? $"Game speed {speed}." : $"The game refused speed {speed}.";
+        if (FiefdomSystem.Context?.Interface is not { } ui) return "No game interface is active.";
+        return ui.SetSpeed(speed) ? $"Game speed {speed}." : $"The game refused speed {speed}.";
     }
 
     /// <summary>
@@ -907,31 +905,21 @@ public sealed class FiefdomMod : IMod
     }
 
     /// <summary>
-    /// On a game with mod console commands (MeitouClient 0.25.0 and later), adds <c>fiefdom &lt;words&gt; [= &lt;field&gt;]</c>: it runs the one Fiefdom
-    /// F10 row whose name holds every word, with the text after "=" as the row's field, in one console line instead of a walk through the menu;
-    /// <c>fiefdom</c> alone lists the rows. Found by reflection, since Fiefdom still runs on 0.24.0, which has no console commands.
+    /// Registers <c>fiefdom &lt;words&gt; [= &lt;field&gt;]</c> in the dev console: runs the one Fiefdom F10 row whose name holds every word, with
+    /// the text after "=" as the row's field; <c>fiefdom</c> alone lists the rows.
     /// </summary>
     static void AddConsoleRows(ModContext context)
     {
-        var add = typeof(ModContext).GetMethod("AddConsoleCommand");
-        var contextType = typeof(DebugCommandContext).Assembly.GetType("Meitou.Modding.ConsoleCommandContext");
-        if (add is null || contextType is null) return;
-        var run = typeof(FiefdomMod).GetMethod(nameof(ConsoleRun), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
-            .MakeGenericMethod(contextType).Invoke(null, null);
-        add.Invoke(context, ["fiefdom", "fiefdom [words of a row's name] [= field]", "Runs one of Fiefdom's F10 menu rows by name; alone, lists them.", run]);
+        context.AddConsoleCommand(
+            "fiefdom",
+            "fiefdom [words of a row's name] [= field]",
+            "Runs one of Fiefdom's F10 menu rows by name; alone, lists them.",
+            RunConsoleRow);
     }
 
-    static Func<T, string> ConsoleRun<T>() where T : class => c => RunConsoleRow(c);
-
-    /// <summary>
-    /// Runs the row the console line names, handing it the same context the menu would: the field, the selection, the camera target, the tick
-    /// and the command queue.
-    /// </summary>
-    static string RunConsoleRow(object c)
+    static string RunConsoleRow(ConsoleCommandContext c)
     {
-        var t = c.GetType();
-        T Get<T>(string name) => (T)t.GetProperty(name)!.GetValue(c)!;
-        string line = string.Join(' ', Get<IReadOnlyList<string>>("Arguments"));
+        string line = string.Join(' ', c.Arguments);
         int eq = line.IndexOf('=');
         string field = eq >= 0 ? line[(eq + 1)..].Trim() : "";
         var words = (eq >= 0 ? line[..eq] : line).Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -941,8 +929,7 @@ public sealed class FiefdomMod : IMod
             is { Count: 1 } exact) hits = exact;
         if (hits.Count == 0) return $"No Fiefdom row holds \"{string.Join(' ', words)}\".";
         if (hits.Count > 1) return "Several Fiefdom rows match: " + string.Join("; ", hits.Select(h => h.Label));
-        var context = new DebugCommandContext(field, Get<IReadOnlyList<CharacterId>>("Selected"), Get<System.Numerics.Vector3>("Target"),
-            Get<long>("Tick"), Get<Action<SimCommand>>("Enqueue"));
+        var context = new DebugCommandContext(field, c.Selected, c.Target, c.Tick, c.Enqueue);
         return hits[0].Run(context);
     }
 
