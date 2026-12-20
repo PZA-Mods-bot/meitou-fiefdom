@@ -92,6 +92,9 @@ public sealed partial class FiefdomSystem
     /// <summary>Title key for a custom job kind registered through <see cref="FiefdomApi.RegisterJobKind"/>.</summary>
     public static string CustomTitleKey(string kindId) => $"custom:{kindId}";
 
+    /// <summary>Title key for a player-defined Custom Job on the Work tab.</summary>
+    public static string CustomJobTitleKey(string jobId) => CustomJobLine + jobId;
+
     /// <summary>
     /// Configured display titles by title key, shared across all towns in this save.
     /// </summary>
@@ -303,9 +306,15 @@ public sealed partial class FiefdomSystem
     {
         if (string.IsNullOrEmpty(titleKey)) return JobTitle.Empty;
         if (_titles.TryGetValue(titleKey, out var saved)) return saved;
+        if (titleKey.StartsWith(CustomJobLine, StringComparison.Ordinal)
+            && _titles.TryGetValue("custom:" + titleKey[CustomJobLine.Length..], out var legacyCustom))
+            return legacyCustom;
         if (titleKey.StartsWith("custom:", StringComparison.Ordinal))
         {
-            var kind = FiefdomApi.FindJobKind(titleKey["custom:".Length..]);
+            string rest = titleKey["custom:".Length..];
+            if (_titles.TryGetValue(CustomJobLine + rest, out var playerJobTitle))
+                return playerJobTitle;
+            var kind = FiefdomApi.FindJobKind(rest);
             if (kind is not null)
             {
                 var def = new JobTitle(JobTitle.Clean(kind.DefaultTitleBefore), JobTitle.Clean(kind.DefaultTitleAfter));
@@ -394,7 +403,7 @@ public sealed partial class FiefdomSystem
         foreach (ulong id in _residents.Keys)
         {
             if (next.ContainsKey(id)) continue;
-            string? roleKey = _customJobHolders.TryGetValue(id, out var cjId) ? CustomJobLine + cjId : RoleKey(RoleOf(id));
+            string? roleKey = _customJobHolders.TryGetValue(id, out var cjId) ? CustomJobTitleKey(cjId) : RoleKey(RoleOf(id));
             if (roleKey is null) continue;
             var title = EffectiveTitle(roleKey);
             if (!title.IsEmpty) next[id] = title;

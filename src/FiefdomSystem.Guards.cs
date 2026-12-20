@@ -1496,6 +1496,8 @@ public sealed partial class FiefdomSystem
                     int jobIdx = cold.Jobs.FindIndex(j => j.Type == (TaskType)GateGuardRow);
                     if (jobIdx < 0)
                     {
+                        if (cold.Running is { Source: TaskSource.Job })
+                            TaskStart.End(world, slot, TaskEnd.Stopped);
                         cold.Jobs.Insert(0, new PermaJob((TaskType)GateGuardRow, gate.Id));
                         jobIdx = 0;
                         if (!woke) DecisionSystem.Request(world, slot);

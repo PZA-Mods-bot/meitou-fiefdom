@@ -1239,13 +1239,16 @@ public sealed partial class FiefdomSystem
                 };
                 gateHolders.Add(new HolderLine(m, r.Name, shift, false, _pay.GetValueOrDefault(id)?.Unpaid > 0));
             }
+            string gateUniformText = state.JobUniforms.TryGetValue(GateGuardUniformKey, out var gateUniformEntries) && gateUniformEntries.Count > 0
+                ? UniformNames(gateUniformEntries)
+                : (state.Uniform.Count == 0 ? "" : UniformNames(state));
             lines.Add(new WorkLine(gateKey, "Gate guards", EngineHooks.SiteDisplayName(gate), PostKind.GateGuard,
                 GuardsPerGate, gateHours, gateHolders, [gate.Id], Goods.None)
             {
                 Gate = true,
                 TitleKey = GuardGateTitleKey,
-                UniformKey = GuardUniformKey,
-                Uniform = state.Uniform.Count == 0 ? "" : UniformNames(state),
+                UniformKey = GateGuardUniformKey,
+                Uniform = gateUniformText,
             });
         }
         foreach (var def in _customJobs.Values)
@@ -1268,7 +1271,7 @@ public sealed partial class FiefdomSystem
             lines.Add(new WorkLine(lineKey, def.Name, where, PostKind.CustomJob,
                 def.Capacity == 0 ? int.MaxValue : def.Capacity, hours, holders, [], Goods.None)
             {
-                TitleKey = lineKey,
+                TitleKey = CustomJobTitleKey(def.Id),
                 UniformKey = lineKey,
                 Uniform = UniformNames(state.JobUniforms.GetValueOrDefault(lineKey)),
                 CustomJob = MakeCustomJobView(world, def),

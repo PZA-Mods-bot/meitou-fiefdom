@@ -1458,7 +1458,7 @@ public sealed partial class FiefdomSystem
                 }
                 if (!cold.Jobs.Any(j => j.Type == (TaskType)GateGuardRow))
                 {
-                    cold.Jobs.Add(new PermaJob((TaskType)GateGuardRow, ""));
+                    cold.Jobs.Add(new PermaJob((TaskType)GateGuardRow, gateSiteId));
                     cold.Orders |= CharacterOrders.Jobs;
                     DecisionSystem.Request(cold);
                 }

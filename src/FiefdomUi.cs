@@ -2709,8 +2709,8 @@ sealed class FiefdomUi : IUiExtension
         }
 
         // Uniform section
-        string uniKey = isGuard ? FiefdomSystem.GuardUniformKey : line.UniformKey;
-        string uniText = isGuard ? town.Uniform : line.Uniform;
+        string uniKey = line.UniformKey.Length > 0 ? line.UniformKey : (isGuard ? FiefdomSystem.GuardUniformKey : "");
+        string uniText = line.UniformKey.Length > 0 ? line.Uniform : (isGuard ? town.Uniform : "");
         if (!isAnimal && uniKey.Length > 0)
             AddCompactUniformRow(into, keys, "people-uniform", "Uniform", uniText, uniKey, inspW);
 
