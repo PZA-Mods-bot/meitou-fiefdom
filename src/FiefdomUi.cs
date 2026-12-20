@@ -319,8 +319,8 @@ sealed class FiefdomUi : IUiExtension
         var next = (Living)(((int)living + 1) % 4);
         string tip = living switch
         {
-            Living.Residents => "Settlers move in here, one per bed. Press to make it a guardhouse instead (once nobody lives here).",
-            Living.Guards => "The town's guards live here, one per bed: choose who in the Fiefdom window's Work tab. Press to make it a guest inn (once the guards are off).",
+            Living.Residents => "Settlers live here, one per bed (robots need no bed). Press to switch to Guards (residents automatically move to other homes with room).",
+            Living.Guards => "The town's guards live here, one per bed. Press to make it a guest inn (guards automatically move to another guardhouse or home with room).",
             Living.Guests => "Visiting travellers rent beds here for the night when the building is open to the public. Press to house nobody.",
             _ => "Nobody the town places lives here. Press to let settlers move in, one per bed.",
         };

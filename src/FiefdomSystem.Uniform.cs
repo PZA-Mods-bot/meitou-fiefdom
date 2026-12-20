@@ -570,7 +570,7 @@ public sealed partial class FiefdomSystem
                 var source = TownStock(world, town.Number).FirstOrDefault(b => !allArmories.Contains(b.Site.Id) && b.Stock.Items.Any(i => i.Record == record));
                 if (source.Site is null) continue;
                 var sample = source.Stock.Items.First(i => i.Record == record);
-                if (!porter.HasRoomIn(Carried, sample)) continue;
+                if (!HasRoomForItem(porter, sample)) continue;
                 var target = armories.FirstOrDefault(a => a.Stock.HasRoomIn(Carried, sample));
                 if (target.Id is null) continue;
                 return (source.Site.Id, target.Id, record);

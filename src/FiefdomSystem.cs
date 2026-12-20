@@ -550,7 +550,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _seenStates.Clear();
         _lastDistance.Clear();
         _trips.Clear();
-        _rounds.Clear();
+        ClearRunnersRuntime();
+        _idleSince.Clear();
         _cosmeticWalking.Clear();
         _jailorRounds.Clear();
         _captiveJobs.Clear();
@@ -882,6 +883,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         ClearCrimeState();
         ClearBedState();
         ClearCustomJobState();
+        ClearRunnersRuntime();
         _errands.Clear();
         _caravanTradedAt.Clear();
         _caravanLook = 0;

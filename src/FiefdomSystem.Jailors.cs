@@ -62,6 +62,23 @@ public sealed partial class FiefdomSystem
     const long UnwatchedEscapeTicks = 300;
 
     /// <summary>
+    /// Fiefdom's own empty AI package (<c>6-Fiefdom.mod</c>, "Fiefdom town slaves"): replaces raid/assault/retreat packages on enslaved town
+    /// workers without adding vanilla <c>Slave get in Cage</c> or <c>Go Home (Run away)</c>, so former campaign raiders neither flee nor dive
+    /// back into cages during daytime work. Falls back to <see cref="VanillaSlavePackage"/> if <c>6-Fiefdom.mod</c> is not present.
+    /// </summary>
+    const string TownSlavePackage = "6-Fiefdom.mod";
+
+    /// <summary>
+    /// Kenshi's own "Slave only squad" AI package: restored when a slave escapes or is freed so they can run away/leave normally.
+    /// </summary>
+    const string VanillaSlavePackage = "5344-gamedata.base";
+
+    /// <summary>
+    /// How far past a town's radius an uncaged, uncarried slave may wander before being tagged as an escaped runaway.
+    /// </summary>
+    const float SlaveFleeMargin = 80f;
+
+    /// <summary>
     /// The jailors, by lasting id, with their town's key (saved in format 18).
     /// </summary>
     readonly SortedDictionary<ulong, string> _jailors = [];
@@ -226,6 +243,7 @@ public sealed partial class FiefdomSystem
             world.Fixtures.Release(world, cmd.Character, ownerFaction, jailer: true);
         if (ownedByPlayer)
             FixtureRegistry.FreeSlave(world, slot, cold);
+        RestoreReleasedSlaveAi(world, cold);
 
         if (townKey is not null)
         {
@@ -464,6 +482,7 @@ public sealed partial class FiefdomSystem
             if (cold.SlaveState is 0 or >= 3 || cold.SlaveOwner != slaveTownOwner)
             {
                 ClearSlaveJobs(world, slot, cold);
+                RestoreReleasedSlaveAi(world, cold);
                 _slaves.Remove(id);
                 _slaveUnwatchedSince.Remove(id);
                 _dirty = true;
@@ -481,19 +500,53 @@ public sealed partial class FiefdomSystem
             if (cold.SlaveState != 1)
             {
                 ClearSlaveJobs(world, slot, cold);
+                RestoreReleasedSlaveAi(world, cold);
                 rec.WorkSite = "";
                 _slaveUnwatchedSince.Remove(id);
                 continue;
             }
 
-            // Caged slave: wait for a jailor to release them during daytime.
+            // Caged slave: still ensure they are detached from any campaign/assault squad (migrates older saves cleanly), then wait for daytime release.
             if (cold.IsImprisoned)
             {
+                EnsureSlaveSquadAndPackage(world, slot, c, cold, town.Name);
                 if (cold.InWhat is { Length: > 0 } cageId && rec.CageId != cageId) rec.CageId = cageId;
                 ClearSlaveJobs(world, slot, cold);
                 rec.WorkSite = "";
                 _slaveUnwatchedSince.Remove(id);
                 continue;
+            }
+
+            EnsureSlaveSquadAndPackage(world, slot, c, cold, town.Name);
+
+            // If an uncaged, uncarried slave somehow gets outside the town perimeter (e.g. fleeing), tag them escaped so guards pursue them.
+            if (cold.CarriedBy.IsNone && cold.Medical is { Incapacitated: false })
+            {
+                var pos = table.Next[slot].Position;
+                var centre = Centre(town);
+                float fleeR = town.Radius + SlaveFleeMargin;
+                if (Vector2.DistanceSquared(new(pos.X, pos.Z), centre) > fleeR * fleeR)
+                {
+                    string? workSiteId = rec.WorkSite.Length > 0 ? rec.WorkSite
+                        : !string.IsNullOrEmpty(cold.OperateSite) ? cold.OperateSite
+                        : !string.IsNullOrEmpty(cold.Running?.Site) ? cold.Running.Site
+                        : null;
+                    bool workingOutThere = workSiteId is not null
+                        && world.Buildings.Find(workSiteId) is { } ws
+                        && ws.Owner == town.Owner && TownOf(world, ws) == town.Number;
+                    if (!workingOutThere)
+                    {
+                        ClearSlaveJobs(world, slot, cold);
+                        rec.WorkSite = "";
+                        _slaveUnwatchedSince.Remove(id);
+                        FixtureRegistry.TagEscaped(world, cold);
+                        RestoreReleasedSlaveAi(world, cold);
+                        TownOf(rec.Town).Tell(world.GameHours, $"{cold.Name} tried to flee the town");
+                        Log($"{town.Name}: slave {cold.Name} fled past the town edge (tagged escaped)");
+                        _dirty = true;
+                        continue;
+                    }
+                }
             }
 
             // Outside their cage: require a conscious jailor on duty, and keep SlaveMaster pointing at an active jailor squad.
@@ -510,6 +563,7 @@ public sealed partial class FiefdomSystem
                     rec.WorkSite = "";
                     _slaveUnwatchedSince.Remove(id);
                     FixtureRegistry.TagEscaped(world, cold);
+                    RestoreReleasedSlaveAi(world, cold);
                     TownOf(rec.Town).Tell(world.GameHours, $"{cold.Name} saw no jailor on watch and made a break for it");
                     Log($"{town.Name}: slave {cold.Name} escaped (no jailor on duty)");
                     _dirty = true;
@@ -1165,6 +1219,7 @@ public sealed partial class FiefdomSystem
         bool changed = target.SlaveState != 1 || target.SlaveOwner != slaveOwner || !_slaves.ContainsKey(lid);
 
         FixtureRegistry.Enslave(world, target, slaveOwner, masterSquad >= 0 ? masterSquad : -1);
+        EnsureSlaveSquadAndPackage(world, slot, cid, target, FindTown(world, townKey)?.Name ?? townKey);
         _slaves[lid] = new SlaveRecord { Town = townKey, Name = target.Name, CageId = cageId, WorkSite = "" };
         _slaveUnwatchedSince.Remove(lid);
         _dirty = true;
@@ -1175,22 +1230,41 @@ public sealed partial class FiefdomSystem
             return changed;
         }
 
-        // Strip worn gear (weapons, armor, clothing, backpack; never locked shackles or prosthetic limbs) into town stock when room exists.
+        // Strip worn gear (weapons, armor, clothing, backpack; never locked shackles or prosthetic limbs) into matching non-armory town stock.
         var wornGear = inv.Items.Where(i => InventoryCommands.IsEquipmentSection(i.Section) && !i.LockedOn && !LockSystem.IsShackles(i)).ToList();
         foreach (var item in wornGear)
         {
             bool moved = false;
-            foreach (var (_, stock) in TownStock(world, town))
+            if (FindTidyBox(world, town, item) is { } destId && world.Machines.Find(destId)?.Storage is { } stock)
             {
-                if (ItemMoves.Move(inv, item, item.Quantity, stock, null) > 0)
+                if (item.Quantity <= 1)
                 {
-                    world.Machines.Touch();
-                    moved = true;
-                    strippedCount++;
-                    break;
+                    if (ItemMoves.Move(inv, item, item.Quantity, stock, null) > 0)
+                    {
+                        world.Machines.Touch();
+                        moved = true;
+                        strippedCount++;
+                    }
+                }
+                else
+                {
+                    // Move stackable worn items 1 unit at a time while room exists so a partial move never attempts to put remainder back into an equipment slot.
+                    int movedUnits = 0;
+                    while (item.Quantity > 0 && stock.HasRoomIn("main", item))
+                    {
+                        int n = ItemMoves.Move(inv, item, 1, stock, null);
+                        if (n <= 0) break;
+                        movedUnits += n;
+                    }
+                    if (movedUnits > 0)
+                    {
+                        world.Machines.Touch();
+                        moved = item.Quantity <= 0;
+                        strippedCount++;
+                    }
                 }
             }
-            if (!moved)
+            if (!moved && inv.Items.Contains(item))
             {
                 var (sec, wx, wy) = (item.Section, item.X, item.Y);
                 inv.Items.Remove(item);
@@ -1230,6 +1304,135 @@ public sealed partial class FiefdomSystem
         if (lid != 0) DressSlaveInUniform(world, town, TownOf(townKey), lid, target);
         RefreshCharacterEquipment(target);
         return changed;
+    }
+
+    /// <summary>
+    /// Ensures an enslaved town worker (<c>SlaveState == 1</c>) is detached from any campaign platoon (such as an Elite Assault whose retreat or
+    /// assault phase would otherwise pull the slave out of town or launch dialogue attacks), isolated into their own 1-member squad, and running
+    /// Kenshi's <see cref="SlaveOnlyPackage"/>. Fast no-op once already detached and on <see cref="SlaveOnlyPackage"/>.
+    /// </summary>
+    void EnsureSlaveSquadAndPackage(World world, int slot, CharacterId cid, CharacterCold target, string townName)
+    {
+        if (target.IsPlayer || target.SlaveState != 1) return;
+        if (world.Squads.Find(target.SquadId) is not { } squad) return;
+
+        var platoon = squad.PlatoonId >= 0 ? world.Platoons.Find(squad.PlatoonId) : null;
+        string? slavePkg = _data.Db.Find(TownSlavePackage) is not null ? TownSlavePackage
+            : _data.Db.Find(VanillaSlavePackage) is not null ? VanillaSlavePackage
+            : null;
+        bool hasPkg = slavePkg is not null;
+        bool multiMember = squad.Members.Count > 1;
+        bool inCampaign = platoon?.Campaign is not null || platoon?.CampaignGoal is not null;
+        bool separated = platoon is { SeparatedFrom: >= 0 } or { SeparatedFromSquad: >= 0 };
+        bool wrongFlags = platoon is { CanRegenerate: true } or { Persistent: false }
+            || squad.War != WarTargets.None
+            || target.PaceCap is not null
+            || squad.Ai?.Contract is not null;
+        bool wrongPkg = hasPkg && squad.Ai?.Current?.Id != slavePkg;
+
+        // Clear any leftover assault attack order from a raid dialogue while enslaved.
+        if (target.OrderQueue.Front is { Row: TaskType.AttackEnemies or TaskType.DefeatSquad or TaskType.FocusedMeleeAttack })
+            target.OrderQueue.Clear();
+
+        if (!multiMember && !inCampaign && !separated && !wrongFlags && !wrongPkg) return;
+
+        if (multiMember)
+        {
+            var at = world.Characters.Next[slot].Position;
+            var np = new Platoon
+            {
+                Id = world.Platoons.NextId(),
+                Origin = platoon?.Origin ?? squad.Town,
+                TemplateId = platoon?.TemplateId ?? squad.TemplateId,
+                Faction = squad.Faction,
+                Key = (platoon?.Key ?? (ulong)squad.Id) ^ ((ulong)(squad.Members.Count + 1) * 0x9E3779B97F4A7C15UL),
+                Size = 1,
+                Position = new Vector2(at.X, at.Z),
+                State = PlatoonState.Loaded,
+                Persistent = true,
+                CanRegenerate = false,
+                Package = hasPkg ? slavePkg : platoon?.Package,
+            };
+            var made = new Squad
+            {
+                Id = world.Squads.NextId(),
+                TemplateId = squad.TemplateId,
+                Name = squad.Name,
+                Faction = squad.Faction,
+                Town = squad.Town,
+                PlatoonId = np.Id,
+                Position = at,
+                HomeCentre = new Vector2(at.X, at.Z),
+                HomeRadius = squad.HomeRadius,
+                SpawnSize = 1,
+            };
+            world.Saved?.Leave(target);
+            squad.Members.Remove(cid);
+            if (squad.Leader == cid)
+            {
+                CharacterId nextLeader = CharacterId.None;
+                foreach (var m in squad.Members)
+                    if (world.Characters.IsAlive(m)) { nextLeader = m; break; }
+                squad.Leader = nextLeader;
+            }
+            target.SquadId = made.Id;
+            target.Role = (int)SquadRole.Leader;
+            target.PaceCap = null;
+            target.Ai = null;
+            made.Members.Add(cid);
+            made.Leader = cid;
+            np.SquadId = made.Id;
+            world.Squads.Add(made);
+            world.Platoons.Add(np);
+            if (hasPkg && _ai is not null)
+                _ai.Inputs(world, [new ChangeAi(made.Id, slavePkg!) { Tick = world.Tick }]);
+            Log($"{townName}: detached slave {target.Name} from shared squad {squad.Id} into slave squad {made.Id}");
+            return;
+        }
+
+        if (platoon is not null)
+        {
+            if (platoon.Campaign is { } campaign)
+            {
+                campaign.Platoons.Remove(platoon.Id);
+                if (campaign.Leader == platoon.Id)
+                    campaign.Leader = campaign.Platoons.Count > 0 ? campaign.Platoons[0] : -1;
+                platoon.Campaign = null;
+                Log($"{townName}: detached slave {target.Name} from campaign {campaign.CampaignId}");
+            }
+            platoon.CampaignGoal = null;
+            platoon.Persistent = true;
+            platoon.CanRegenerate = false;
+            if (separated)
+            {
+                platoon.SeparatedFrom = -1;
+                platoon.SeparatedFromSquad = -1;
+            }
+            if (hasPkg) platoon.Package = slavePkg;
+        }
+        squad.War = WarTargets.None;
+        target.PaceCap = null;
+        if (squad.Ai?.Contract is not null) squad.Ai.EndContract();
+
+        if (wrongPkg && _ai is not null)
+        {
+            _ai.Inputs(world, [new ChangeAi(squad.Id, slavePkg!) { Tick = world.Tick }]);
+            Log($"{townName}: switched slave {target.Name} (squad {squad.Id}) to town slave AI ({slavePkg})");
+        }
+    }
+
+    /// <summary>
+    /// When a town slave is freed or escapes, switches their squad off <see cref="TownSlavePackage"/> (empty AI) onto
+    /// <see cref="VanillaSlavePackage"/> so they flee or leave town normally instead of standing idle.
+    /// </summary>
+    void RestoreReleasedSlaveAi(World world, CharacterCold cold)
+    {
+        if (cold.IsPlayer || _ai is null || world.Squads.Find(cold.SquadId) is not { } squad) return;
+        if (squad.Ai?.Current?.Id != TownSlavePackage) return;
+        if (_data.Db.Find(VanillaSlavePackage) is null) return;
+        if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { } platoon)
+            platoon.Package = VanillaSlavePackage;
+        _ai.Inputs(world, [new ChangeAi(squad.Id, VanillaSlavePackage) { Tick = world.Tick }]);
     }
 
     void FinishJailorRound(World world, ulong id, int slot)

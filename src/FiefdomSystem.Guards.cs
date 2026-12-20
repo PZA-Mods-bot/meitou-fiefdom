@@ -34,8 +34,8 @@ public enum Living : byte
 }
 
 /// <summary>
-/// Sets who lives in the player's building <paramref name="Site"/>: residents, guards or nobody the town places. Refused while the other kind
-/// still lives there.
+/// Sets who lives in the player's building <paramref name="Site"/>: residents, guards, guests or nobody the town places. Automatically
+/// relocates existing residents or guards into other homes or guardhouses with room, or refuses cleanly when not enough room exists.
 /// </summary>
 public sealed record SetLiving(string Site, Living Living) : SimCommand;
 
@@ -175,27 +175,336 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Sets who lives in a building, when it is the player's, stands in a Fiefdom town and can take rules. Turning a home with residents into a
-    /// guardhouse, or a guardhouse with guards into anything else, is refused with a message.
+    /// Sets who lives in a building, when it is the player's, stands in a Fiefdom town and can take rules. When residents or guards are still tied
+    /// to the building and cannot stay under the new rule, automatically relocates them to other eligible homes or guardhouses in town with room;
+    /// if there is not enough room elsewhere (or a lent squad is anchored there), refuses with a specific explanation.
     /// </summary>
     void Apply(World world, SetLiving command)
     {
         if (OwnedInTown(world, command.Site) is not { } site || !RuleRecords.Contains(site.Record)) return;
+        int townNumber = TownOf(world, site);
+        if (world.Buildings.FindTown(townNumber) is not { } town || KeyOf(town) is not { } townKey) return;
 
         var rules = _rules.GetValueOrDefault(site.Id);
-        bool guards = (rules & BuildingRule.Guards) != 0;
-        if (guards && command.Living != Living.Guards && GuardSquadsOf(world, site.Id).Any(s => LivingIn(world, s) > 0))
+        bool wasGuards = (rules & BuildingRule.Guards) != 0;
+        bool wasResidents = (rules & BuildingRule.Residents) != 0;
+        bool wasGuests = (rules & BuildingRule.Guests) != 0;
+        var current = wasGuests ? Living.Guests : wasGuards ? Living.Guards : wasResidents ? Living.Residents : Living.Nobody;
+        if (current == command.Living) return;
+
+        string siteName = EngineHooks.SiteDisplayName(site);
+
+        // Lent squads are anchored to their agreed building and cannot be silently moved elsewhere.
+        var homeSq = HomeSquadOf(world, site.Id);
+        bool lentHome = homeSq is not null && IsLentSquad(homeSq.Id) && LivingIn(world, homeSq) > 0;
+        bool lentGuard = GuardSquadsOf(world, site.Id).Any(s => IsLentSquad(s.Id) && LivingIn(world, s) > 0);
+        if ((lentHome && command.Living != Living.Residents)
+            || (lentGuard && command.Living is not (Living.Guards or Living.Residents)))
         {
-            PostFactionMessage(world, site.Owner, $"Guards still live in the {site.Name}: take them off in the Fiefdom window's Work tab first.");
+            PostFactionMessage(world, site.Owner, $"A lent squad still lives in the {siteName}: recall it before changing who lives here.");
             return;
         }
-        // Residents away from the home's squad (a caravan's road squad, a shop's squad) still live there: changing the house under them would make
-        // them guards on top of their own role, or leave them a home that is no longer one.
-        if (command.Living != Living.Residents
-            && (HomeSquadOf(world, site.Id) is { } home && LivingIn(world, home) > 0 || _residents.Values.Any(r => r.Home == site.Id)))
+
+        var table = world.Characters;
+        var kept = world.LastingIds.KeptIds();
+        var movingResidents = new List<(ulong Id, Resident Res, CharacterId Cid, int Slot, bool Robot)>();
+        var movingGuards = new List<(ulong Id, Resident Res, CharacterId Cid, int Slot, bool Robot)>();
+        int unlinkedLiving = 0;
+
+        foreach (var (id, res) in _residents)
         {
-            PostFactionMessage(world, site.Owner, $"Residents still live in the {site.Name}: it can change once they have moved out.");
+            if (res.Home != site.Id || res.Town != townKey) continue;
+            var cid = world.LastingIds.Find(new LastingId(id));
+            int slot = -1;
+            bool alive = !cid.IsNone && table.TryResolveNext(cid, out slot) && table.Next[slot].Alive
+                && table.Cold(slot) is { Medical.Dead: false };
+            if (!alive && !kept.Contains(new LastingId(id))) continue;
+
+            bool robot = alive && table.Cold(slot) is { } cold && IsRobot(cold);
+            bool guard = IsGuard(id) || IsGuardClassCustomHolder(id);
+            if (guard)
+            {
+                // Guards may stay when switching between Guards and Residents (fallback-housed guards).
+                if (command.Living is not (Living.Guards or Living.Residents))
+                    movingGuards.Add((id, res, cid, slot, robot));
+            }
+            else
+            {
+                if (command.Living != Living.Residents)
+                    movingResidents.Add((id, res, cid, slot, robot));
+            }
+        }
+
+        // Check for any non-lent living squad member still inside home:<site> or guards:<site> who is not in _residents.
+        if (command.Living != Living.Residents && homeSq is not null && !IsLentSquad(homeSq.Id))
+        {
+            foreach (var m in homeSq.Members)
+                if (table.TryResolveNext(m, out int ms) && table.Next[ms].Alive
+                    && (table.Cold(ms) is not { LastingId.IsNone: false } mc || !_residents.ContainsKey(mc.LastingId.Value)))
+                    unlinkedLiving++;
+        }
+        if (command.Living is not (Living.Guards or Living.Residents))
+        {
+            foreach (var gsq in GuardSquadsOf(world, site.Id))
+            {
+                if (IsLentSquad(gsq.Id)) continue;
+                foreach (var m in gsq.Members)
+                    if (table.TryResolveNext(m, out int ms) && table.Next[ms].Alive
+                        && (table.Cold(ms) is not { LastingId.IsNone: false } mc || !_residents.ContainsKey(mc.LastingId.Value)))
+                        unlinkedLiving++;
+            }
+        }
+        if (unlinkedLiving > 0)
+        {
+            PostFactionMessage(world, site.Owner, $"{unlinkedLiving} town member(s) still live in the {siteName}: wait for them to move out first.");
             return;
+        }
+
+        // Plan relocations transactionally before mutating any state so a failed check leaves everything untouched.
+        int maxSquad = MpBridge.MaxSquadSize(_data);
+        var oldHomeSq = homeSq;
+        var oldGuardSq = GuardSquadOf(world, site.Id);
+        var otherHomes = Homes(world, town).Where(h => h.Site.Id != site.Id).ToList();
+        var otherBarracks = Guardhouses(world, town).Where(h => h.Site.Id != site.Id).ToList();
+        var homeFree = otherHomes.Select(h => Math.Max(0, h.Free)).ToArray();
+        var homeMembers = otherHomes.Select(h => h.Members).ToArray();
+        var homeSquadSize = otherHomes.Select(h => HomeSquadOf(world, h.Site.Id)?.Members.Count ?? 0).ToArray();
+        var barracksFree = otherBarracks.Select(h => Math.Max(0, h.Free)).ToArray();
+        var barracksMembers = otherBarracks.Select(h => h.Members).ToArray();
+        var barracksSquadSize = otherBarracks.Select(h => GuardSquadOf(world, h.Site.Id)?.Members.Count ?? 0).ToArray();
+
+        int organicResNeeded = 0, robotResNeeded = 0;
+        foreach (var item in movingResidents)
+        {
+            if (item.Robot) robotResNeeded++; else organicResNeeded++;
+        }
+
+        var residentPlan = new List<(ulong Id, Resident Res, CharacterId Cid, int Slot, Home Dest, bool NeedsMove)>(movingResidents.Count);
+        foreach (var item in movingResidents)
+        {
+            bool needsMove = !item.Cid.IsNone && item.Slot >= 0 && table.Cold(item.Slot) is { } rc
+                && oldHomeSq is not null && rc.SquadId == oldHomeSq.Id;
+            int pick = -1;
+            if (item.Robot)
+            {
+                int bestMembers = int.MaxValue;
+                for (int i = 0; i < otherHomes.Count; i++)
+                {
+                    if (needsMove && homeSquadSize[i] >= maxSquad) continue;
+                    if (homeMembers[i] < bestMembers) { bestMembers = homeMembers[i]; pick = i; }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < otherHomes.Count; i++)
+                {
+                    if (homeFree[i] <= 0) continue;
+                    if (needsMove && homeSquadSize[i] >= maxSquad) continue;
+                    pick = i;
+                    break;
+                }
+            }
+            if (pick < 0)
+            {
+                int totalFree = otherHomes.Sum(h => Math.Max(0, h.Free));
+                string detail = otherHomes.Count == 0
+                    ? "there is no other Residents home in town"
+                    : totalFree >= organicResNeeded && organicResNeeded + robotResNeeded > 0
+                        ? $"other Residents home squads are at the {maxSquad}-member squad limit"
+                        : $"other Residents homes only have {totalFree} free bed(s)";
+                string breakdown = organicResNeeded > 0 && robotResNeeded > 0
+                    ? $" ({organicResNeeded} needing beds, {robotResNeeded} robot(s))"
+                    : robotResNeeded > 0 ? $" ({robotResNeeded} robot(s))"
+                    : "";
+                PostFactionMessage(world, site.Owner,
+                    $"{movingResidents.Count} resident(s){breakdown} still live in the {siteName}, and {detail}: mark another Residents home with beds or evict them first.");
+                return;
+            }
+            if (!item.Robot) homeFree[pick]--;
+            homeMembers[pick]++;
+            if (needsMove) homeSquadSize[pick]++;
+            residentPlan.Add((item.Id, item.Res, item.Cid, item.Slot, otherHomes[pick], needsMove));
+        }
+
+        var guardPlan = new List<(ulong Id, Resident Res, CharacterId Cid, int Slot, BuildSite DestSite, Home? DestHome, bool IsBarracks, bool NeedsMove)>(movingGuards.Count);
+        foreach (var item in movingGuards)
+        {
+            bool needsMove = !item.Cid.IsNone && item.Slot >= 0 && table.Cold(item.Slot) is { } gc
+                && ((oldGuardSq is not null && gc.SquadId == oldGuardSq.Id)
+                    || (oldHomeSq is not null && gc.SquadId == oldHomeSq.Id));
+            BuildSite? destSite = null;
+            Home? destHome = null;
+            bool isBarracks = false;
+            if (item.Robot)
+            {
+                int bPick = -1, bestM = int.MaxValue;
+                for (int i = 0; i < otherBarracks.Count; i++)
+                {
+                    if (needsMove && barracksSquadSize[i] >= maxSquad) continue;
+                    if (barracksMembers[i] < bestM) { bestM = barracksMembers[i]; bPick = i; }
+                }
+                if (bPick >= 0)
+                {
+                    barracksMembers[bPick]++;
+                    if (needsMove) barracksSquadSize[bPick]++;
+                    destSite = otherBarracks[bPick].Site;
+                    isBarracks = true;
+                }
+                else
+                {
+                    int hPick = -1; bestM = int.MaxValue;
+                    for (int i = 0; i < otherHomes.Count; i++)
+                    {
+                        if (needsMove && homeSquadSize[i] >= maxSquad) continue;
+                        if (homeMembers[i] < bestM) { bestM = homeMembers[i]; hPick = i; }
+                    }
+                    if (hPick >= 0)
+                    {
+                        homeMembers[hPick]++;
+                        if (needsMove) homeSquadSize[hPick]++;
+                        destSite = otherHomes[hPick].Site;
+                        destHome = otherHomes[hPick];
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < otherBarracks.Count; i++)
+                {
+                    if (barracksFree[i] <= 0) continue;
+                    if (needsMove && barracksSquadSize[i] >= maxSquad) continue;
+                    barracksFree[i]--;
+                    barracksMembers[i]++;
+                    if (needsMove) barracksSquadSize[i]++;
+                    destSite = otherBarracks[i].Site;
+                    isBarracks = true;
+                    break;
+                }
+                if (destSite is null)
+                {
+                    for (int i = 0; i < otherHomes.Count; i++)
+                    {
+                        if (homeFree[i] <= 0) continue;
+                        if (needsMove && homeSquadSize[i] >= maxSquad) continue;
+                        homeFree[i]--;
+                        homeMembers[i]++;
+                        if (needsMove) homeSquadSize[i]++;
+                        destSite = otherHomes[i].Site;
+                        destHome = otherHomes[i];
+                        break;
+                    }
+                }
+            }
+            if (destSite is null)
+            {
+                PostFactionMessage(world, site.Owner,
+                    $"{movingGuards.Count} guard(s) still live in the {siteName} and no other guardhouse or Residents home has room: add beds elsewhere or take them off guard duty first.");
+                return;
+            }
+            guardPlan.Add((item.Id, item.Res, item.Cid, item.Slot, destSite, destHome, isBarracks, needsMove));
+        }
+
+        // Execute planned relocations with rollback on any unexpected squad-move failure before committing _residents or _rules.
+        var executed = new List<(ulong Id, Resident PrevRes, CharacterId Cid, Squad? OldSq)>();
+        Squad? firstDestHomeSq = null;
+        Squad? firstDestGuardSq = null;
+        bool moveFailed = false;
+
+        foreach (var (id, res, cid, slot, dest, needsMove) in residentPlan)
+        {
+            Squad? prevSq = null;
+            if (needsMove && !cid.IsNone && slot >= 0 && table.Cold(slot) is { } cold)
+            {
+                prevSq = world.Squads.Find(cold.SquadId);
+                var newSq = HomeSquad(world, town, dest);
+                if (newSq is null || (newSq.Id != cold.SquadId && !MoveTo(world, cid, newSq)))
+                {
+                    moveFailed = true;
+                    break;
+                }
+                firstDestHomeSq ??= newSq;
+            }
+            executed.Add((id, res, cid, prevSq));
+            _residents[id] = res with { Home = dest.Site.Id };
+        }
+        if (!moveFailed)
+        {
+            foreach (var (id, res, cid, slot, destSite, destHome, isBarracks, needsMove) in guardPlan)
+            {
+                Squad? prevSq = null;
+                if (needsMove && !cid.IsNone && slot >= 0 && table.Cold(slot) is { } cold)
+                {
+                    prevSq = world.Squads.Find(cold.SquadId);
+                    var newSq = isBarracks
+                        ? GuardSquad(world, town, destSite)
+                        : destHome is not null ? HomeSquad(world, town, destHome) : GuardSquad(world, town, destSite);
+                    if (newSq is null || (newSq.Id != cold.SquadId && !MoveTo(world, cid, newSq)))
+                    {
+                        moveFailed = true;
+                        break;
+                    }
+                    firstDestGuardSq ??= newSq;
+                }
+                executed.Add((id, res, cid, prevSq));
+                _residents[id] = res with { Home = destSite.Id };
+            }
+        }
+        if (moveFailed)
+        {
+            for (int i = executed.Count - 1; i >= 0; i--)
+            {
+                var (id, prevRes, cid, prevSq) = executed[i];
+                _residents[id] = prevRes;
+                if (!cid.IsNone && prevSq is not null) MoveTo(world, cid, prevSq);
+            }
+            PostFactionMessage(world, site.Owner,
+                $"Could not move everyone out of the {siteName} (destination squad full): mark another home or guardhouse first.");
+            return;
+        }
+
+        // Transfer any accumulated money off emptied home/guard squads so wages are not stranded on abandoned squads.
+        if (oldHomeSq is not null && oldHomeSq.Money > 0 && LivingIn(world, oldHomeSq) == 0 && firstDestHomeSq is not null && firstDestHomeSq.Id != oldHomeSq.Id)
+        {
+            firstDestHomeSq.Money += oldHomeSq.Money;
+            oldHomeSq.Money = 0;
+        }
+        if (oldGuardSq is not null && oldGuardSq.Money > 0 && LivingIn(world, oldGuardSq) == 0 && firstDestGuardSq is not null && firstDestGuardSq.Id != oldGuardSq.Id)
+        {
+            firstDestGuardSq.Money += oldGuardSq.Money;
+            oldGuardSq.Money = 0;
+        }
+
+        // Wake relocated people and any other town sleeper using or heading to a bed inside this building when its rule excludes them.
+        foreach (var (id, _, cid, slot, _, _) in residentPlan)
+            if (!cid.IsNone && slot >= 0 && table.Cold(slot) is { } cold)
+                WakeSleeperInBuilding(world, cid, slot, cold, id, site.Id);
+        foreach (var (id, _, cid, slot, _, _, _, _) in guardPlan)
+            if (!cid.IsNone && slot >= 0 && table.Cold(slot) is { } cold)
+                WakeSleeperInBuilding(world, cid, slot, cold, id, site.Id);
+        if (command.Living != Living.Residents)
+        {
+            foreach (var (id, res) in _residents)
+            {
+                if (res.Town != townKey) continue;
+                if (command.Living == Living.Guards && (IsGuard(id) || IsGuardClassCustomHolder(id))) continue;
+                var cid = world.LastingIds.Find(new LastingId(id));
+                if (!cid.IsNone && table.TryResolveNext(cid, out int s) && table.Next[s].Alive && table.Cold(s) is { } rc)
+                    WakeSleeperInBuilding(world, cid, s, rc, id, site.Id);
+            }
+        }
+
+        // When switching away from Residents (to Guards, Guests, or Nobody), clear specific resident bed assignments inside this building so
+        // guards, inn guests, or private beds are not blocked by stale resident ownership.
+        if (command.Living != Living.Residents && _bedOwners.Count > 0)
+        {
+            var bedsToClear = new List<string>();
+            foreach (string bedSiteId in _bedOwners.Keys)
+                if (world.Buildings.Find(bedSiteId) is { Parent: var p } && p == site.Id) bedsToClear.Add(bedSiteId);
+            foreach (string bedSiteId in bedsToClear)
+            {
+                _bedOwners.Remove(bedSiteId);
+                ReleaseBedOrders(world, bedSiteId);
+            }
         }
 
         rules &= ~(BuildingRule.Residents | BuildingRule.Guards | BuildingRule.Guests);
@@ -205,7 +514,53 @@ public sealed partial class FiefdomSystem
         if (command.Living == Living.Guests) rules |= BuildingRule.Guests;
         if (rules == BuildingRule.None) _rules.Remove(site.Id);
         else _rules[site.Id] = rules;
+
+        int movedTotal = residentPlan.Count + guardPlan.Count;
+        if (movedTotal > 0)
+        {
+            string livingWord = command.Living switch
+            {
+                Living.Residents => "Residents",
+                Living.Guards => "Guards",
+                Living.Guests => "Guests",
+                _ => "Nobody",
+            };
+            string msg = $"Moved {movedTotal} town member(s) out of {siteName} to other homes; {siteName} is now set to {livingWord}.";
+            PostFactionMessage(world, site.Owner, msg);
+            TownOf(townKey).Tell(world.GameHours, msg);
+            Log($"{town.Name}: {msg}");
+        }
         _dirty = true;
+    }
+
+    /// <summary>
+    /// If <paramref name="cold"/> is sleeping in, ordered to use, or walking to a bed inside <paramref name="buildingId"/>, wakes or stops
+    /// them cleanly so a relocated resident does not keep sleeping in a building whose <c>Lives here</c> rule just changed.
+    /// </summary>
+    void WakeSleeperInBuilding(World world, CharacterId cid, int slot, CharacterCold cold, ulong id, string buildingId)
+    {
+        string? bedFixtureId = cold.InSomething == Meitou.Simulation.Locks.HeldState.Bed ? cold.InWhat
+            : cold.OrderQueue.Front is { Row: TaskType.UseBed, Site: var os } ? os
+            : cold.Running is { Row: TaskType.UseBed, Site: var rs } ? rs
+            : null;
+        if (!string.IsNullOrEmpty(bedFixtureId))
+        {
+            if (world.Fixtures.Find(bedFixtureId) is { Kind: Meitou.Simulation.Locks.FixtureKind.Bed } bed
+                && world.Buildings.Find(bed.Building) is { Parent: var p } && p == buildingId)
+            {
+                if (WakeForDuty(world, cid, slot, cold, id))
+                {
+                    _bedHealing.Remove(id);
+                    _bedRedirected.Remove(id);
+                }
+            }
+            return;
+        }
+        if (cold.Running is { Row: TaskType.GoHomeAndGoToBed or TaskType.GoHomeAndGoToBedSecure })
+        {
+            TaskStart.End(world, slot, TaskEnd.Stopped);
+            DecisionSystem.Request(world, slot);
+        }
     }
 
     /// <summary>

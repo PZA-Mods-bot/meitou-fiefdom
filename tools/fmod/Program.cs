@@ -68,7 +68,6 @@ patrol.References["Leader AI Goals"] =
     new("12607-gamedata.base", 0, 24, 0),
 ];
 patrol.References["Squad AI Goals"] = [.. patrol.References["Leader AI Goals"]];
-patrol.References["Slave AI Goals"] = [new("3397-gamedata.base", 0, 24, 0)];
 
 // 5: the merchant faction shop's trade terms: 0.85 buy mult gives the player a 15% buying discount and lowers what the merchant pays when the
 // player sells to them (encouraging city trading and future caravans). No vendor lists, so Fiefdom manages trickle-in stock itself without wiping
@@ -79,12 +78,20 @@ merchantShop.Bools["buys stolen"] = false;
 merchantShop.Bools["buys illegal"] = false;
 merchantShop.Floats["buy mult"] = 0.85f;
 
+// 6: the town slaves' package: empty goal lists so enslaved town workers (including former campaign raiders) never retreat home, launch raid
+// dialogue assaults, or climb back into their cages during daytime work; Fiefdom's own StepSlaves drives daytime work and nighttime caging.
+var townSlaves = Record(6, FcsRecordType.AiPackage, "Fiefdom town slaves");
+townSlaves.Bools["clears existing jobs"] = false;
+townSlaves.Ints["signal func"] = 0;
+townSlaves.Ints["unloaded func"] = 4;
+
 mod.Records.Add(wander);
 mod.Records.Add(residents);
 mod.Records.Add(visitors);
 mod.Records.Add(patrol);
 mod.Records.Add(merchantShop);
-mod.NextId = 6;
+mod.Records.Add(townSlaves);
+mod.NextId = 7;
 FcsWriter.WriteFile(mod, path);
 Console.WriteLine($"wrote {mod.Records.Count} records to {path}");
 

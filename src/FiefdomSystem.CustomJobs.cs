@@ -814,7 +814,7 @@ public sealed partial class FiefdomSystem
             if (site.Owner != town.Owner || !site.Complete || site.Destroyed || TownOf(world, site) != town.Number) continue;
             if (world.Machines.Find(site.Id) is not { } m) continue;
             if (m.Storage is null) continue;
-            if (m.Data.IsFurnace || (m.Data.IsStorageBuilding && IsTownStock(site)))
+            if (m.Data.IsFurnace || (m.Data.IsStorageBuilding && IsTownStock(site) && !IsArmory(site)))
                 sites.Add(site.Id);
         }
         sites.Sort(StringComparer.Ordinal);
@@ -1048,6 +1048,12 @@ public sealed partial class FiefdomSystem
     readonly Dictionary<int, List<Vector3>> _townStrollByTown = [];
 
     /// <summary>
+    /// Tick when each resident was first observed continuously <see cref="CharacterTask.Idle"/> (runtime-only, not saved), so on-shift workers
+    /// with active jobs are never hijacked mid-transition into a casual town stroll before the engine checks their next haul or machine job.
+    /// </summary>
+    readonly Dictionary<ulong, long> _idleSince = [];
+
+    /// <summary>
     /// Complete, standing, non-work-post chair seating furniture (<see cref="SeatRecords"/>) in <paramref name="town"/> (chairs, stools, benches,
     /// sitting pillows in homes, public lounges, unlocked town buildings, or outdoors; excludes thrones). Cached once per tick per town and sorted deterministically.
     /// </summary>
@@ -1207,14 +1213,21 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Stateless, save/load-deterministic lowest-priority idle life for all townspeople (workers whose machines/jobs have nothing to do right now,
-    /// and unassigned residents): on a per-resident staggered schedule, idle residents naturally alternate between resting on free chairs in town
-    /// and strolling around town. Started with <see cref="TaskSource.Job"/> (Job = -1) so <see cref="DecisionSystem.GoalsComeFirst"/> stays true
-    /// and any real job, order, combat, hunger, or sleep goal preempts it immediately on the very next think turn.
+    /// Lowest-priority idle life for all townspeople (workers whose machines/jobs have nothing to do right now, and unassigned residents): after
+    /// a brief idle grace period (12s for on-shift workers with jobs, during which their jobs are re-checked) on a per-resident staggered
+    /// schedule, idle residents naturally alternate between resting on free chairs in town and strolling around town. Started with
+    /// <see cref="TaskSource.Job"/> (Job = -1) so <see cref="DecisionSystem.GoalsComeFirst"/> stays true and any real job, order, combat,
+    /// hunger, or sleep goal preempts it immediately on the very next think turn.
     /// </summary>
     void StepIdleLife(World world)
     {
         if (_production is null || _residents.Count == 0) return;
+
+        if (_idleSince.Count > _residents.Count)
+        {
+            foreach (ulong stale in _idleSince.Keys.Where(k => !_residents.ContainsKey(k)).ToList())
+                _idleSince.Remove(stale);
+        }
 
         var table = world.Characters;
         long nowTick = world.Tick;
@@ -1223,16 +1236,22 @@ public sealed partial class FiefdomSystem
         foreach (var (id, res) in _residents)
         {
             var c = world.LastingIds.Find(new LastingId(id));
-            if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
+            if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive)
+            {
+                _idleSince.Remove(id);
+                continue;
+            }
             if (table.Cold(slot) is not { IsPlayer: true } cold) continue;
 
             if (_mustered.ContainsKey(res.Town) || OnErrand(id) || FindTown(world, res.Town) is not { } town)
             {
+                _idleSince.Remove(id);
                 StopIdleLife(world, slot, cold);
                 continue;
             }
             if (cold.Medical is not { Dead: false, Incapacitated: false, Crawling: false } medical)
             {
+                _idleSince.Remove(id);
                 StopIdleLife(world, slot, cold);
                 continue;
             }
@@ -1254,12 +1273,14 @@ public sealed partial class FiefdomSystem
                 || CustomDutyActive(world, id, CustomDutyKind.TownPatrol);
             if (blocked || !InTown(table.Next[slot].Position, town))
             {
+                _idleSince.Remove(id);
                 StopIdleLife(world, slot, cold);
                 continue;
             }
 
             if (nightBeds && !IsRobot(cold) && !ResidentOnShiftNow(world, id, res.Town))
             {
+                _idleSince.Remove(id);
                 StopIdleLife(world, slot, cold);
                 continue;
             }
@@ -1273,14 +1294,20 @@ public sealed partial class FiefdomSystem
                 bool modListJob = activeRun.Source == TaskSource.Job
                     && activeRun.Job >= 0 && activeRun.Job < cold.Jobs.Count
                     && (int)activeRun.Row >= SimulationExtensions.FirstModCode;
-                if (activeRun.Runs(task) || modListJob) continue;
+                if (activeRun.Runs(task) || modListJob)
+                {
+                    _idleSince.Remove(id);
+                    continue;
+                }
             }
 
+            bool hasWorkJobs = cold.Jobs.Count > 0 && (cold.Orders & CharacterOrders.Jobs) != 0 && ResidentOnShiftNow(world, id, res.Town);
             long stagger = (long)(Rng.Hash(world.Seed, id, RollPurpose, 0x1D11u) % 180);
             long phased = nowTick + stagger;
 
             if (cold.Running is { Row: (TaskType)IdleRestRow })
             {
+                _idleSince.Remove(id);
                 // Stroll finished (arrived at target), seat disappeared/locked, or 30s rest window rolled over: end cleanly.
                 bool arrived = task == CharacterTask.Idle;
                 bool badSeat = task == CharacterTask.Operate
@@ -1288,13 +1315,35 @@ public sealed partial class FiefdomSystem
                 bool windowOver = phased % 900 < SettlerEvery;
                 if (arrived || badSeat || windowOver || cold.PathFailed)
                     TaskStart.End(world, slot, TaskEnd.Done);
+                else if (hasWorkJobs && nowTick % 150 == 0)
+                    DecisionSystem.Request(cold);
                 continue;
             }
 
-            if (task != CharacterTask.Idle) continue;
+            if (task != CharacterTask.Idle || cold.Replan)
+            {
+                _idleSince.Remove(id);
+                continue;
+            }
+
+            if (!_idleSince.TryGetValue(id, out long sinceIdle))
+            {
+                _idleSince[id] = nowTick;
+                continue;
+            }
+            long idleTicks = nowTick - sinceIdle;
+            if (hasWorkJobs)
+            {
+                // Ask the decision system to re-check all jobs (hauling, machines, porters) before treating an on-shift worker as truly idle.
+                if (idleTicks >= 90 && idleTicks < 120)
+                    DecisionSystem.Request(cold);
+                if (idleTicks < 360) continue;
+            }
+
             // Deterministic 6-second staggered beat: gives normal job transitions and AI pauses room before stepping in.
             if (phased % 180 >= SettlerEvery) continue;
 
+            _idleSince.Remove(id);
             long win = phased / 180;
             ulong roll = Rng.Hash(world.Seed, id, RollPurpose, 0x1D1Eu ^ (ulong)win);
             bool preferSit = (win & 1) == 0 || (roll % 100) < 65;
@@ -1535,6 +1584,7 @@ public sealed partial class FiefdomSystem
         _townSeatsByTown.Clear();
         _townStrollTick = -1;
         _townStrollByTown.Clear();
+        _idleSince.Clear();
     }
 
     void WriteCustomJobs(BinaryWriter w)

@@ -176,9 +176,12 @@ public sealed partial class FiefdomSystem
             bool captain = _aggro is not null && CaptainHere(world, town, state) is not null;
             float baseNear = town.Radius + 500;
             float watchNear = captain ? DecideWatchRange(world, state.Key, town.Radius, baseNear) : baseNear;
-            float r2 = town.Radius * town.Radius, near2 = watchNear * watchNear;
+            float huntLimit = town.Radius + HuntBeyond;
+            float scanNear = MathF.Max(watchNear, huntLimit);
+            float r2 = town.Radius * town.Radius, near2 = watchNear * watchNear, scan2 = scanNear * scanNear, hunt2 = huntLimit * huntLimit;
             var table = world.Characters;
             var outsiders = new List<(int Slot, float D2)>();
+            var runaways = new List<(int Slot, float D2)>();
             var hostiles = new List<(int Slot, Vector3 At, int Faction)>();
             var mine = new List<Vector3>();
             // A threat for the muster: a faction the game treats as the player's enemy (hostile and not coexisting) near the town, or anyone not
@@ -192,10 +195,10 @@ public sealed partial class FiefdomSystem
                 if (!table.Next[i].Alive || table.Cold(i) is not { } cold || cold.Medical is { Dead: true }) continue;
                 var at = table.Next[i].Position;
                 float d2 = Vector2.DistanceSquared(new(at.X, at.Z), centre);
-                if (d2 > near2) continue;
-                if (cold.Race?.StringId is { } race && (!state.Seen.TryGetValue(race, out double last) || world.GameHours - last > 1))
+                if (d2 > scan2) continue;
+                if (d2 <= near2 && cold.Race?.StringId is { } race && (!state.Seen.TryGetValue(race, out double last) || world.GameHours - last > 1))
                     state.Seen[race] = world.GameHours;
-                if (!cold.IsPlayer && cold.Faction != playerFaction && FactionKey(cold.Faction) is { } faction
+                if (d2 <= near2 && !cold.IsPlayer && cold.Faction != playerFaction && FactionKey(cold.Faction) is { } faction
                     && (!state.SeenFactions.TryGetValue(faction, out double lastFaction) || world.GameHours - lastFaction > 1))
                     state.SeenFactions[faction] = world.GameHours;
                 if (cold.IsPlayer)
@@ -209,7 +212,10 @@ public sealed partial class FiefdomSystem
                 bool held = cold.IsImprisoned || !cold.CarriedBy.IsNone || (cold.SlaveState == 1 && cold.SlaveOwner == playerFaction)
                     || cold.InSomething == Meitou.Simulation.Locks.HeldState.Imprisoned;
                 if (!held && d2 <= r2) outsiders.Add((i, d2));
-                if (_aggro is not null && cold.Medical is { Incapacitated: false } && !held)
+                if (!held && state.Runaways != RunawayRule.LetGo && cold.SlaveState == 2 && cold.SlaveOwner == playerFaction
+                    && cold.Medical is { Incapacitated: false } && d2 <= hunt2)
+                    runaways.Add((i, d2));
+                if (d2 <= near2 && _aggro is not null && cold.Medical is { Incapacitated: false } && !held)
                 {
                     // Enemies standing outside the town are timed whether or not anyone watches, for the hauling step's NewlyNear too.
                     bool enemy = AggroSystem.IsEnemy(_aggro.Relations, playerFaction, cold.Faction);
@@ -236,8 +242,9 @@ public sealed partial class FiefdomSystem
             if (hostiles.Count > 0) _threatSeen[state.Key] = world.Tick;
             SyncCivilianPassive(world, state.Key);
             StepCaptainMuster(world, town, state, hostiles);
-            if (_hunts.Count > 0) CallOffHunts(world, town);
-            if ((state.HasAnyAttackRace || state.AttackFactions.Count > 0) && outsiders.Count > 0) Enforce(world, town, state, outsiders);
+            if (_hunts.Count > 0) CallOffHunts(world, town, state);
+            if (runaways.Count > 0 || ((state.HasAnyAttackRace || state.AttackFactions.Count > 0) && outsiders.Count > 0))
+                Enforce(world, town, state, outsiders, runaways);
             if (mine.Count > 0) Greet(world, state, mine);
         }
 
@@ -503,62 +510,149 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Sends the town's free patrol guards (awake, not fighting, not already sent after someone) after the nearest outsider in town of a race or
-    /// a faction the town attacks on sight, once. Gate guards keep their gates: their own package fights what comes at them without leaving town.
+    /// Sends the town's free patrol guards (and, for runaway slaves, free jailors) after the nearest standing runaway slave (when
+    /// <see cref="TownState.Runaways"/> is not <see cref="RunawayRule.LetGo"/>), or else the nearest outsider in town of a race or faction the
+    /// town attacks on sight. Gate guards keep their gates: their own package fights what comes at them without leaving town.
     /// </summary>
-    void Enforce(World world, PlayerTown town, TownState state, List<(int Slot, float D2)> outsiders)
+    void Enforce(World world, PlayerTown town, TownState state, List<(int Slot, float D2)> outsiders, List<(int Slot, float D2)> runaways)
     {
         var table = world.Characters;
         int? target = null;
+        bool isRunaway = false;
         float best = float.MaxValue;
-        foreach (var (s, d2) in outsiders)
+        foreach (var (s, d2) in runaways)
         {
-            if (d2 >= best || table.Cold(s) is not { Medical.Incapacitated: false } cold || !MarkedOnSight(state, cold)) continue;
+            if (d2 >= best || table.Cold(s) is not { Medical.Incapacitated: false, IsImprisoned: false }) continue;
             target = s;
             best = d2;
+            isRunaway = true;
+        }
+        if (target is null && (state.HasAnyAttackRace || state.AttackFactions.Count > 0))
+        {
+            foreach (var (s, d2) in outsiders)
+            {
+                if (d2 >= best || table.Cold(s) is not { Medical.Incapacitated: false } cold || !MarkedOnSight(state, cold)) continue;
+                target = s;
+                best = d2;
+            }
         }
         if (target is not { } slot) return;
         var id = table.IdOf(slot);
+        float targetDist = Vector2.Distance(new(table.Next[slot].Position.X, table.Next[slot].Position.Z), Centre(town));
+        float defaultReach = town.Radius + HuntBeyond;
 
         var guards = new List<CharacterId>();
+        var seen = new HashSet<CharacterId>();
+        bool CanHunt(CharacterId who, int g, CharacterCold gcold, bool checkGate)
+        {
+            if (gcold.InCombat || gcold.Medical is { Incapacitated: true } || !gcold.Carrying.IsNone) return false;
+            ulong lid = gcold.LastingId.IsNone ? 0 : gcold.LastingId.Value;
+            if (lid != 0)
+            {
+                if (checkGate && IsGateGuard(lid)) return false;
+                if (_bedHealing.ContainsKey(lid) || _jailorRounds.ContainsKey(lid)) return false;
+                if (FiefdomApi.DecisionHooks.Length > 0
+                    && targetDist > DecideChaseRange(world, lid, state.Key, town.Radius, defaultReach))
+                    return false;
+            }
+            bool inBed = gcold.InSomething == Meitou.Simulation.Locks.HeldState.Bed
+                || gcold.OrderQueue.Front is { Row: TaskType.UseBed };
+            if (inBed)
+            {
+                if (lid == 0 || !ResidentOnShiftNow(world, lid, state.Key)) return false;
+                if (!WakeForDuty(world, who, g, gcold, lid)) return false;
+            }
+            return true;
+        }
+
         foreach (var squad in AllGuardSquads(world, town))
         {
             foreach (var m in squad.Members)
-                if (!_hunts.ContainsKey(m) && table.TryResolveNext(m, out int g) && table.Next[g].Alive
-                    && table.Cold(g) is { InCombat: false, Medical.Incapacitated: false } gcold
-                    && (gcold.LastingId.IsNone || !IsGateGuard(gcold.LastingId.Value)))
+                if (!_hunts.ContainsKey(m) && seen.Add(m) && table.TryResolveNext(m, out int g) && table.Next[g].Alive
+                    && table.Cold(g) is { } gcold && CanHunt(m, g, gcold, checkGate: true))
                     guards.Add(m);
+        }
+        if (isRunaway)
+        {
+            foreach (var (jid, jkey) in _jailors)
+            {
+                if (jkey != state.Key) continue;
+                var jc = world.LastingIds.Find(new LastingId(jid));
+                if (!jc.IsNone && !_hunts.ContainsKey(jc) && seen.Add(jc) && table.TryResolveNext(jc, out int jg) && table.Next[jg].Alive
+                    && table.Cold(jg) is { IsImprisoned: false } jcold && CanHunt(jc, jg, jcold, checkGate: false))
+                    guards.Add(jc);
+            }
+            foreach (var (cid, _) in _customJobHolders)
+            {
+                if (!_residents.TryGetValue(cid, out var cr) || cr.Town != state.Key || !HasCustomDuty(cid, CustomDutyKind.Jailor)) continue;
+                var jc = world.LastingIds.Find(new LastingId(cid));
+                if (!jc.IsNone && !_hunts.ContainsKey(jc) && seen.Add(jc) && table.TryResolveNext(jc, out int jg) && table.Next[jg].Alive
+                    && table.Cold(jg) is { IsImprisoned: false } jcold && CanHunt(jc, jg, jcold, checkGate: false))
+                    guards.Add(jc);
+            }
         }
         if (guards.Count == 0) return;
         foreach (var g in guards) _hunts[g] = id;
         EnqueueOrderForChars(world, guards, new AttackOrder(guards, id) { Tick = world.Tick + 1 });
         var marked = table.Cold(slot)!;
-        string why = marked.Race is { StringId: { } raceId } && state.AttackMaskOf(raceId) is var rmask && SettlerData.MatchesRaceMask(raceId, CharacterIsFemale(marked), rmask)
-            ? SettlerData.RaceSexLabel(raceId, rmask)
-            : FactionKey(marked.Faction) is { } factionId ? FactionName(factionId) ?? factionId : "";
-        state.Tell(world.GameHours, $"the guards went after {marked.Name} ({why}) on sight");
-        Log($"{town.Name}: {guards.Count} guard(s) ordered to attack {marked.Name} ({why})");
+        if (isRunaway)
+        {
+            state.Tell(world.GameHours, $"the guards went after runaway slave {marked.Name}");
+            Log($"{town.Name}: {guards.Count} guard(s) ordered to catch runaway slave {marked.Name}");
+        }
+        else
+        {
+            string why = marked.Race is { StringId: { } raceId } && state.AttackMaskOf(raceId) is var rmask && SettlerData.MatchesRaceMask(raceId, CharacterIsFemale(marked), rmask)
+                ? SettlerData.RaceSexLabel(raceId, rmask)
+                : FactionKey(marked.Faction) is { } factionId ? FactionName(factionId) ?? factionId : "";
+            state.Tell(world.GameHours, $"the guards went after {marked.Name} ({why}) on sight");
+            Log($"{town.Name}: {guards.Count} guard(s) ordered to attack {marked.Name} ({why})");
+        }
         _dirty = true;
     }
 
     /// <summary>
-    /// Ends the hunts of this town's guards whose target is down, dead, gone or more than <see cref="HuntBeyond"/> past the town's edge: a guard
-    /// still on the order is stopped, so it goes back to its duty once rather than chasing out of town.
+    /// Ends the hunts of this town's guards and jailors whose target is down, dead, caged, no longer a valid runaway/marked target, gone, or
+    /// more than <see cref="HuntBeyond"/> past the town's edge: a hunter still on the order is stopped, so it goes back to its duty once rather
+    /// than chasing out of town.
     /// </summary>
-    void CallOffHunts(World world, PlayerTown town)
+    void CallOffHunts(World world, PlayerTown town, TownState state)
     {
         var table = world.Characters;
         var centre = Centre(town);
         float reach = town.Radius + HuntBeyond;
-        var guards = AllGuardSquads(world, town).SelectMany(s => s.Members).ToHashSet();
+        var hunters = AllGuardSquads(world, town).SelectMany(s => s.Members).ToHashSet();
+        foreach (var (jid, jkey) in _jailors)
+            if (jkey == state.Key && world.LastingIds.Find(new LastingId(jid)) is { IsNone: false } jc) hunters.Add(jc);
+        foreach (var (cid, _) in _customJobHolders)
+            if (_residents.TryGetValue(cid, out var cr) && cr.Town == state.Key && HasCustomDuty(cid, CustomDutyKind.Jailor)
+                && world.LastingIds.Find(new LastingId(cid)) is { IsNone: false } jc) hunters.Add(jc);
+
         foreach (var (guard, target) in _hunts.ToList())
         {
-            if (!guards.Contains(guard)) continue;
+            if (!table.TryResolveNext(guard, out int gs) || !table.Next[gs].Alive || table.Cold(gs) is not { Medical.Dead: false } gcold)
+            {
+                _hunts.Remove(guard);
+                continue;
+            }
+            if (!hunters.Contains(guard))
+            {
+                // If this character belongs to this town (e.g., an unassigned jailor or removed guard) they should not stay leaked in _hunts.
+                if (!gcold.LastingId.IsNone && _residents.TryGetValue(gcold.LastingId.Value, out var gr) && gr.Town == state.Key)
+                {
+                    _hunts.Remove(guard);
+                    if (PlayerOrders.Holds(world, gs)) EnqueueOrderForChar(world, guard, new StopCommand([guard]) { Tick = world.Tick + 1 });
+                }
+                continue;
+            }
             float guardReach = reach;
-            if (FiefdomApi.DecisionHooks.Length > 0 && table.TryResolveNext(guard, out int gs) && table.Cold(gs) is { LastingId.IsNone: false } gcold
-                && KeyOf(town) is { } tkey)
-                guardReach = DecideChaseRange(world, gcold.LastingId.Value, tkey, town.Radius, reach);
-            float dist = table.TryResolveNext(target, out int t) && table.Next[t].Alive && table.Cold(t) is { Medical.Incapacitated: false }
+            if (FiefdomApi.DecisionHooks.Length > 0 && !gcold.LastingId.IsNone)
+                guardReach = DecideChaseRange(world, gcold.LastingId.Value, state.Key, town.Radius, reach);
+            bool validTarget = table.TryResolveNext(target, out int t) && table.Next[t].Alive
+                && table.Cold(t) is { Medical.Incapacitated: false, IsImprisoned: false, CarriedBy.IsNone: true } tcold
+                && ((state.Runaways != RunawayRule.LetGo && tcold.SlaveState == 2 && tcold.SlaveOwner == town.Owner)
+                    || MarkedOnSight(state, tcold));
+            float dist = validTarget
                 ? Vector2.Distance(new(table.Next[t].Position.X, table.Next[t].Position.Z), centre)
                 : float.MaxValue;
             if (dist <= guardReach)
@@ -566,7 +660,7 @@ public sealed partial class FiefdomSystem
                 continue;
             }
             _hunts.Remove(guard);
-            if (table.TryResolveNext(guard, out int g) && PlayerOrders.Holds(world, g)) EnqueueOrderForChar(world, guard, new StopCommand([guard]) { Tick = world.Tick + 1 });
+            if (PlayerOrders.Holds(world, gs)) EnqueueOrderForChar(world, guard, new StopCommand([guard]) { Tick = world.Tick + 1 });
         }
     }
 
