@@ -445,7 +445,7 @@ public sealed partial class FiefdomSystem
             r.Town,
             r.Home,
             r.Name,
-            IsGuardOrCustomGuard(lastingId),
+            IsGuardWageRole(lastingId),
             state is not null && state.Steward == lastingId,
             state is not null && state.Captain == lastingId));
     }
@@ -479,7 +479,7 @@ public sealed partial class FiefdomSystem
                 r.Town,
                 r.Home,
                 r.Name,
-                IsGuardOrCustomGuard(lid),
+                IsGuardWageRole(lid),
                 state is not null && state.Steward == lid,
                 state is not null && state.Captain == lid)));
         }

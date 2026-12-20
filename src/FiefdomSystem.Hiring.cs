@@ -105,11 +105,11 @@ public sealed partial class FiefdomSystem
 
     string RoleLabelOf(World world, ulong id) => RoleOf(id) switch
     {
-        TownRole.Guard => "patrol guard",
+        TownRole.Guard => "town guard",
         TownRole.GateGuard => "gate guard",
         TownRole.Porter => "town porter",
         TownRole.Jailor => "town jailor",
-        TownRole.Trader => "town trader",
+        TownRole.Trader => "caravan trader",
         TownRole.CaravanGuard => "caravan guard",
         TownRole.BeastHandler => "beast handler",
         TownRole.PatrolLeader => "patrol leader",

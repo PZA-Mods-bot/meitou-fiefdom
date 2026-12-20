@@ -487,7 +487,7 @@ public sealed partial class FiefdomSystem
 
     string LineDisplayLabel(string line)
     {
-        if (line.StartsWith(PatrolGuardLine, StringComparison.Ordinal)) return "Patrol guards";
+        if (line.StartsWith(PatrolGuardLine, StringComparison.Ordinal)) return "Town guards";
         if (line.StartsWith(GateGuardLine, StringComparison.Ordinal)) return "Gate guards";
         if (line.StartsWith(RunnerLine, StringComparison.Ordinal)) return "Porters";
         if (line.StartsWith(JailorLine, StringComparison.Ordinal)) return "Jailors";

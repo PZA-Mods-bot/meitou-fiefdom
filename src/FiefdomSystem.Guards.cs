@@ -828,7 +828,7 @@ public sealed partial class FiefdomSystem
 
         string roleLabel = gateId is not null
             ? $"the gate guards at {NameOfSite(world, gateId)}"
-            : "the patrol guards";
+            : "the town guards";
         TownOf(key).Tell(world.GameHours, $"{r.Name} joined {roleLabel}");
         Log($"{town.Name}: {r.Name} joined {roleLabel} (housed at {homeSite.Name} {homeSite.Id}, squad {squad.Id})");
         _dirty = true;

@@ -729,7 +729,7 @@ public sealed partial class FiefdomSystem
             new("warden", "Prison Warden (Captain + Jailor + Patrol)"),
             new("porter", "Copy: Town Porter"),
             new("jailor", "Copy: Town Jailor"),
-            new("patrol", "Copy: Patrol Guard"),
+            new("patrol", "Copy: Town Guard"),
             new("captain", "Copy: Guard Captain"),
             new("medic", "Copy: Field Medic (Aid + Robotics + Rescue)"),
             new("engineer", "Copy: Town Engineer"),
@@ -739,7 +739,7 @@ public sealed partial class FiefdomSystem
         };
         foreach (var gate in world.Buildings.All)
             if (gate.Owner == town.Owner && gate.Complete && !gate.Destroyed && GateRecords.Contains(gate.Record) && TownOf(world, gate) == town.Number)
-                list.Add(new CustomJobBaseline("gate:" + gate.Id, $"Copy: Gate guard ({EngineHooks.SiteDisplayName(gate)})"));
+                list.Add(new CustomJobBaseline("gate:" + gate.Id, $"Copy: Gate Guard ({EngineHooks.SiteDisplayName(gate)})"));
         foreach (var p in PostsOf(world, town.Number))
         {
             if (p.Kind is not (PostKind.Machine or PostKind.Turret or PostKind.Cosmetic or PostKind.Offer)) continue;
@@ -852,14 +852,20 @@ public sealed partial class FiefdomSystem
             guardWages += guardWage;
         }
 
+        int patrolCount = 0;
+        foreach (var (pid, ptown) in _patrolLeaders)
+            if (ptown == state.Key && ShouldFiefdomPay(world, pid)) patrolCount++;
+        foreach (var (rgid, rgtown) in _roadGuards)
+            if (rgtown == state.Key && ShouldFiefdomPay(world, rgid)) patrolCount++;
+        guardWages += (long)patrolCount * PatrolDailyWageOf(state);
+
         int roleCount = _runners.Count(p => p.Value == state.Key)
             + _jailors.Count(p => p.Value == state.Key)
             + _traders.Count(p => p.Value == state.Key)
             + _caravanGuards.Count(p => p.Value == state.Key)
             + _handlers.Count(p => p.Value == state.Key)
             + (state.Steward != 0 && _residents.TryGetValue(state.Steward, out var sr) && sr.Town == state.Key ? 1 : 0);
-        int patrolCount = _patrolLeaders.Count(p => p.Value == state.Key) + _roadGuards.Count(p => p.Value == state.Key);
-        long roleWages = (long)roleCount * defaultShiftWage * 2 + (long)patrolCount * PatrolDailyWageOf(state);
+        long roleWages = (long)roleCount * defaultShiftWage * 2;
         foreach (var (cid, jid) in _customJobHolders)
         {
             if (!_residents.TryGetValue(cid, out var cr) || cr.Town != state.Key || !ShouldFiefdomPay(world, cid)) continue;
@@ -1208,7 +1214,7 @@ public sealed partial class FiefdomSystem
                 };
                 patrolHolders.Add(new HolderLine(m, r.Name, shift, false, _pay.GetValueOrDefault(id)?.Unpaid > 0));
             }
-            lines.Add(new WorkLine(patrolKey, "Patrol guards", "patrolling the town", PostKind.Guard,
+            lines.Add(new WorkLine(patrolKey, "Town guards", "patrolling the town", PostKind.Guard,
                 Math.Max(1, patrolHolders.Count), patrolHours, patrolHolders, [], Goods.None)
             {
                 TitleKey = GuardPatrolTitleKey,
@@ -1375,13 +1381,13 @@ public sealed partial class FiefdomSystem
                 TownRole.Post => $"{NameOfPost(world, _holders[id])}, {Names.Of(_holders[id].Shift)}",
                 TownRole.Porter => "porter, day and night",
                 TownRole.Jailor => "jailor, day and night",
-                TownRole.Trader => _traderTrips.TryGetValue(id, out var tr) ? $"trader ({tr.Stage.ToString().ToLowerInvariant()} {tr.DestinationName})" : "town trader",
+                TownRole.Trader => _traderTrips.TryGetValue(id, out var tr) ? $"caravan trader ({tr.Stage.ToString().ToLowerInvariant()} {tr.DestinationName})" : "caravan trader",
                 TownRole.CaravanGuard => "caravan guard",
                 TownRole.BeastHandler => "beast handler, day and night",
                 TownRole.PatrolLeader => PatrolLedBy(id) is { } led ? $"patrol leader, Road patrol {led.Number} ({PatrolStageText(led, RoadEnd(led)?.Name ?? "")})" : "patrol leader",
                 TownRole.RoadGuard => PatrolOfGuard(id) is { } walks ? $"road guard, Road patrol {walks.Number}" : "road guard, in no patrol",
                 TownRole.Steward => StewardDutyText(id),
-                TownRole.Guard => $"patrol guard ({NameOfSite(world, r.Home)})",
+                TownRole.Guard => $"town guard ({NameOfSite(world, r.Home)})",
                 TownRole.GateGuard => $"gate guard, {NameOfSite(world, _gateGuards[id].Gate)}",
                 TownRole.CustomJob => CustomJobOf(id)?.Name ?? "custom job",
                 TownRole.None => "",
