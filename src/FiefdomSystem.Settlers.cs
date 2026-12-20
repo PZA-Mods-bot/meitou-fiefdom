@@ -1269,6 +1269,17 @@ public sealed partial class FiefdomSystem
                 return;
             }
             var asm = dnSystem.GetType().Assembly;
+            if (asm.GetType("DynamicNames.DynamicNamesApi")?.GetMethod(
+                "TryGenerateName",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
+                [typeof(string), typeof(string), typeof(bool), typeof(ulong), typeof(HashSet<string>)]) is { ReturnType: var rt } pubApi
+                && rt == typeof(string))
+            {
+                s_dynamicNameGenerator = pubApi.CreateDelegate<Func<string?, string?, bool, ulong, HashSet<string>, string?>>();
+                s_dynamicNamesRegistry = dnSystem;
+                Log("connected optional settler naming bridge to Dynamic Names public API");
+                return;
+            }
             object? registry = null;
             object? dnSettings = null;
             foreach (var f in dnSystem.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public))

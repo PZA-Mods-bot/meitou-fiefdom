@@ -485,4 +485,30 @@ public sealed partial class FiefdomSystem
         }
         return list;
     }
+
+    /// <summary>
+    /// Returns read-only summaries for Fiefdom shop counters in <paramref name="townKey"/> (or across all live Fiefdom towns when null/empty).
+    /// </summary>
+    internal IReadOnlyList<ShopSummary> GetShopSummaries(World world, string? townKey)
+    {
+        var list = new List<ShopSummary>();
+        foreach (var (town, state) in LiveTowns(world))
+        {
+            if (!string.IsNullOrEmpty(townKey) && state.Key != townKey) continue;
+            foreach (var post in PostsOf(world, town.Number))
+            {
+                if (post.Kind != PostKind.Counter) continue;
+                var shopSquad = ShopSquadOf(world, post.Site.Id);
+                list.Add(new ShopSummary(
+                    post.Site.Id,
+                    state.Key,
+                    town.Number,
+                    shopSquad?.Id ?? -1,
+                    SellsAt(post.Site.Id),
+                    BuysSurplusAt(post.Site.Id),
+                    shopSquad?.Shop is not null));
+            }
+        }
+        return list;
+    }
 }

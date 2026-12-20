@@ -195,6 +195,10 @@ public sealed partial class FiefdomSystem
     /// <summary>Whether haulers have given up on the cage <paramref name="cageId"/>.</summary>
     bool CageGivenUp(string cageId) => _cageFails.TryGetValue(cageId, out var f) && f.Count >= HaulStrikes;
 
+    readonly List<CharacterId> _haulCharPruneScratch = [];
+    readonly List<string> _haulCagePruneScratch = [];
+    readonly List<(ulong GuardId, CaptiveJob Job)> _captiveJobScratch = [];
+
     /// <summary>
     /// Forgets failed hauls older than <see cref="HaulFailMemory"/>, and those of bodies that are gone.
     /// </summary>
@@ -204,12 +208,20 @@ public sealed partial class FiefdomSystem
         foreach (var fails in (ReadOnlySpan<Dictionary<CharacterId, (int Count, Vector3 At, long Tick)>>)[_reachFails, _corpseCarryFails])
         {
             if (fails.Count == 0) continue;
-            foreach (var (cid, f) in fails.ToList())
-                if (world.Tick - f.Tick > HaulFailMemory || !table.TryResolveNext(cid, out int hs) || !table.Next[hs].Alive) fails.Remove(cid);
+            _haulCharPruneScratch.Clear();
+            foreach (var (cid, f) in fails)
+                if (world.Tick - f.Tick > HaulFailMemory || !table.TryResolveNext(cid, out int hs) || !table.Next[hs].Alive)
+                    _haulCharPruneScratch.Add(cid);
+            for (int i = 0; i < _haulCharPruneScratch.Count; i++) fails.Remove(_haulCharPruneScratch[i]);
         }
         if (_cageFails.Count > 0)
-            foreach (var (cageId, f) in _cageFails.ToList())
-                if (world.Tick - f.Tick > HaulFailMemory || world.Fixtures.Find(cageId) is null) _cageFails.Remove(cageId);
+        {
+            _haulCagePruneScratch.Clear();
+            foreach (var (cageId, f) in _cageFails)
+                if (world.Tick - f.Tick > HaulFailMemory || world.Fixtures.Find(cageId) is null)
+                    _haulCagePruneScratch.Add(cageId);
+            for (int i = 0; i < _haulCagePruneScratch.Count; i++) _cageFails.Remove(_haulCagePruneScratch[i]);
+        }
     }
 
     /// <summary>
@@ -283,20 +295,35 @@ public sealed partial class FiefdomSystem
     {
         var table = world.Characters;
 
-        foreach (var (cid, until) in _captiveRetry.ToList())
-            if (until <= world.Tick || !table.IsAlive(cid)) _captiveRetry.Remove(cid);
+        if (_captiveRetry.Count > 0)
+        {
+            _haulCharPruneScratch.Clear();
+            foreach (var (cid, until) in _captiveRetry)
+                if (until <= world.Tick || !table.IsAlive(cid)) _haulCharPruneScratch.Add(cid);
+            for (int i = 0; i < _haulCharPruneScratch.Count; i++) _captiveRetry.Remove(_haulCharPruneScratch[i]);
+        }
         PruneHaulFails(world);
         if (_noCarryOut.Count > 0)
             _noCarryOut.RemoveWhere(cid => !table.TryResolveNext(cid, out int ns) || !table.Next[ns].Alive
                 || table.Cold(ns) is not { Medical: { Dead: false, Incapacitated: true } });
 
-        foreach (var (guardId, job) in _captiveJobs.ToList())
-            DriveCaptiveJob(world, guardId, job);
+        if (_captiveJobs.Count > 0)
+        {
+            _captiveJobScratch.Clear();
+            foreach (var pair in _captiveJobs) _captiveJobScratch.Add((pair.Key, pair.Value));
+            for (int i = 0; i < _captiveJobScratch.Count; i++)
+                DriveCaptiveJob(world, _captiveJobScratch[i].GuardId, _captiveJobScratch[i].Job);
+        }
 
         if (world.Tick % 90 != 0) return;
 
-        foreach (var (cid, seen) in _foughtTown.ToList())
-            if (world.Tick - seen > FoughtMemoryTicks || !table.IsAlive(cid)) _foughtTown.Remove(cid);
+        if (_foughtTown.Count > 0)
+        {
+            _haulCharPruneScratch.Clear();
+            foreach (var (cid, seen) in _foughtTown)
+                if (world.Tick - seen > FoughtMemoryTicks || !table.IsAlive(cid)) _haulCharPruneScratch.Add(cid);
+            for (int i = 0; i < _haulCharPruneScratch.Count; i++) _foughtTown.Remove(_haulCharPruneScratch[i]);
+        }
 
         var combat = _combat;
         var claimedCages = new HashSet<string>(StringComparer.Ordinal);

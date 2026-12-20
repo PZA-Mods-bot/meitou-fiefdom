@@ -1501,6 +1501,7 @@ public sealed partial class FiefdomSystem
             if (j.Type is not (TaskType.OperateMachinery or TaskType.OperateAutomaticMachinery
                 or TaskType.OperateStorage or TaskType.ManATurretPlayerJob))
                 continue;
+            if (JobOffers.Of((int)j.Type) is not null) continue;
             if (IsWanted(new GivenJob(j.Type, j.Site ?? ""))) continue;
             SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
         }

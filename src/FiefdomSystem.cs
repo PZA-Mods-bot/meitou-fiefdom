@@ -71,9 +71,21 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     const int SaveVersion = 39;
 
     /// <summary>
-    /// How often, in ticks, the view is rebuilt when nothing the system knows of has changed.
+    /// How often, in ticks, the view is rebuilt while the Town window is open (or in multiplayer) when nothing the system knows of has changed.
     /// </summary>
     const int RefreshEvery = 100;
+
+    /// <summary>
+    /// How often, in ticks, the view is rebuilt in single-player while the Town window is closed and nothing changed.
+    /// </summary>
+    const int ClosedWindowRefreshEvery = 300;
+
+    static volatile bool s_viewRequested;
+
+    /// <summary>
+    /// Requests a fresh <see cref="View"/> snapshot on the next slow step (for example, when the player opens the Town window).
+    /// </summary>
+    internal static void RequestViewRefresh() => s_viewRequested = true;
 
     /// <summary>
     /// The latest view, for the interface's thread.
@@ -457,7 +469,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     void SlowWorldSteps(World world)
     {
         _hookWorld = world;
-        bool settle = world.Tick % SettlerEvery == 0;
+        long phase = world.Tick % SettlerEvery;
+        bool settle = phase == 0;
         if (_captiveJobs.Count > 0) CatchCaptivePickups(world);
         if (_corpseJobs.Count > 0) CatchCorpsePickups(world);
         if (_executions.Count > 0) StepExecutions(world);
@@ -471,26 +484,39 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             StepCorpseDisposal(world);
             StepCaptives(world);
             StepTraders(world);
-            StepPatrols(world);
-            StepStewards(world);
             StepPolicies(world);
             StepAnimals(world);
             StepCrimes(world);
             StepBeds(world);
             StepCustomJobs(world);
         }
+        else if (phase == 10)
+        {
+            StepPatrols(world);
+            StepStewards(world);
+        }
 
         bool built = world.Buildings.Revision != _seenRevision;
-        if (!_dirty && !built && world.Tick % RefreshEvery != 0)
+        bool requested = s_viewRequested;
+        if (requested) s_viewRequested = false;
+        int refreshEvery = FiefdomUi.IsWindowOpen || MpBridge.SeatCount(world) > 1 ? RefreshEvery : ClosedWindowRefreshEvery;
+        if (!_dirty && !built && !requested && world.Tick % refreshEvery != 0)
         {
-            if (settle) BuildStores(world);
+            if (settle)
+            {
+                int squadCount = (world.Squads.All as IReadOnlyCollection<Meitou.Simulation.Factions.Squad>)?.Count ?? -1;
+                bool boxesDue = _lastStoresSquadCount != squadCount
+                    || _lastStoresSlaveCount != _slaves.Count
+                    || world.Tick - _lastStoresBoxTick >= SettlerEvery * 5;
+                BuildStores(world, rebuildBoxes: boxesDue);
+            }
             return;
         }
 
         _seenRevision = world.Buildings.Revision;
         _dirty = false;
         Forget(world);
-        BuildStores(world);
+        BuildStores(world, rebuildBoxes: true);
         RebuildBedFilter();
         View = Build(world);
     }

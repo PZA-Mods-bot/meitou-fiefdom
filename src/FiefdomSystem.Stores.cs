@@ -198,7 +198,15 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     /// Builds a new snapshot from the mod's squads and the player's boxes, and tells a Fiefdom town with townspeople and no town stock how to
     /// give them some. Runs in the serial slow step once a game second, and when a save has loaded or a new game started.
     /// </summary>
-    void BuildStores(World world)
+    int _lastStoresSquadCount = -1;
+    int _lastStoresSlaveCount = -1;
+    long _lastStoresBoxTick = -1000;
+
+    /// <summary>
+    /// Refreshes lock-free character sets every second, and rebuilds the town squad/box snapshot when buildings, rules, marks, squad counts, or the
+    /// periodic safety interval require it.
+    /// </summary>
+    void BuildStores(World world, bool rebuildBoxes = true)
     {
         if (_traders.Count == 0 && _traderTrips.Count == 0 && _rounds.Count == 0 && _jailorRounds.Count == 0 && _handlerRounds.Count == 0)
         {
@@ -220,7 +228,7 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
             _keepDitch = keep;
         }
 
-        // Refresh per-world lock-free CharacterId sets for the PR 1721 inventory access and world map marker filter hooks.
+        // Refresh per-world lock-free CharacterId sets for inventory access and world map marker filter hooks.
         s_byWorld.AddOrUpdate(world, this);
         if (_slaves.Count == 0)
         {
@@ -235,29 +243,39 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
             _townSlaveOwners = slaveOwners;
         }
 
-        if (_residents.Count == 0 && _animals.Count == 0 && _slaves.Count == 0)
+        // Only publish world-map marker hiding from the primary world when multiple World instances exist.
+        if (ReferenceEquals(_hookWorld, world))
         {
-            if (MapHiddenCharacters.Count > 0) MapHiddenCharacters = [];
-        }
-        else
-        {
-            var hidden = new HashSet<CharacterId>();
-            var chars = world.Characters;
-            foreach (ulong id in _residents.Keys)
+            if (_residents.Count == 0 && _animals.Count == 0 && _slaves.Count == 0)
             {
-                if (world.LastingIds.Find(new LastingId(id)) is not { IsNone: false } c) continue;
-                // Keep enslaved, imprisoned, or kidnapped residents visible on the world map so the player can find and rescue them.
-                if (chars.TryResolveNext(c, out int rslot) && chars.Cold(rslot) is { } rcold
-                    && (rcold.SlaveState > 0 || rcold.IsImprisoned || !rcold.CarriedBy.IsNone))
-                    continue;
-                hidden.Add(c);
+                if (MapHiddenCharacters.Count > 0) MapHiddenCharacters = [];
             }
-            foreach (ulong id in _animals.Keys)
-                if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) hidden.Add(c);
-            foreach (ulong id in _slaves.Keys)
-                if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) hidden.Add(c);
-            MapHiddenCharacters = hidden;
+            else
+            {
+                var hidden = new HashSet<CharacterId>();
+                var chars = world.Characters;
+                foreach (ulong id in _residents.Keys)
+                {
+                    if (world.LastingIds.Find(new LastingId(id)) is not { IsNone: false } c) continue;
+                    // Keep enslaved, imprisoned, or kidnapped residents visible on the world map so the player can find and rescue them.
+                    if (chars.TryResolveNext(c, out int rslot) && chars.Cold(rslot) is { } rcold
+                        && (rcold.SlaveState > 0 || rcold.IsImprisoned || !rcold.CarriedBy.IsNone))
+                        continue;
+                    hidden.Add(c);
+                }
+                foreach (ulong id in _animals.Keys)
+                    if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) hidden.Add(c);
+                foreach (ulong id in _slaves.Keys)
+                    if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) hidden.Add(c);
+                MapHiddenCharacters = hidden;
+            }
         }
+
+        if (!rebuildBoxes) return;
+
+        _lastStoresSquadCount = (world.Squads.All as IReadOnlyCollection<Meitou.Simulation.Factions.Squad>)?.Count ?? -1;
+        _lastStoresSlaveCount = _slaves.Count;
+        _lastStoresBoxTick = world.Tick;
 
         var squads = SquadTowns(world);
         var slaves = SlaveTowns(world);

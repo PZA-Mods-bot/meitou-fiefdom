@@ -71,7 +71,17 @@ sealed class FiefdomUi : IUiExtension
     /// The open window and its tab (by tab id, so it holds when the window hooks reorder the tabs), and the eviction asked about; null when closed.
     /// Set and read on the interface's thread.
     /// </summary>
-    static Window? s_window;
+    static Window? s_openWindow;
+    static Window? s_window
+    {
+        get => s_openWindow;
+        set
+        {
+            if (value is not null && s_openWindow is null) FiefdomSystem.RequestViewRefresh();
+            s_openWindow = value;
+        }
+    }
+    internal static bool IsWindowOpen => s_openWindow is not null;
     static string s_tabId = FiefdomWindow.OverviewTab;
     static Confirm? s_confirm;
 

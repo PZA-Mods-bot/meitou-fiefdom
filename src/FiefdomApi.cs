@@ -235,6 +235,18 @@ public sealed record ResidentSummary(
 }
 
 /// <summary>
+/// Read-only snapshot of a staffed or configured Fiefdom shop counter exposed to external economy and trade mods (such as TradeJobs).
+/// </summary>
+public sealed record ShopSummary(
+    string CounterSiteId,
+    string TownKey,
+    int TownNumber,
+    int SquadId,
+    Goods Sells,
+    bool BuySurplus,
+    bool HasOpenShop);
+
+/// <summary>
 /// Listener interface for external code mods observing Fiefdom town events. Every call is guarded so a throwing listener is logged
 /// and never interrupts Fiefdom.
 /// </summary>
@@ -511,6 +523,16 @@ public static partial class FiefdomApi
     {
         ArgumentNullException.ThrowIfNull(world);
         return SystemOf(world) is { } sys ? sys.GetTownResidentSummaries(world, townKey) : [];
+    }
+
+    /// <summary>
+    /// Returns read-only summaries of all Fiefdom shop counters in <paramref name="townKey"/> (or across all live Fiefdom towns when
+    /// <paramref name="townKey"/> is null or empty). Call on the simulation thread.
+    /// </summary>
+    public static IReadOnlyList<ShopSummary> GetTownShops(World world, string? townKey = null)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        return SystemOf(world) is { } sys ? sys.GetShopSummaries(world, townKey) : [];
     }
 
 
