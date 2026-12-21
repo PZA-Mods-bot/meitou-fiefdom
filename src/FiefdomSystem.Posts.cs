@@ -273,7 +273,7 @@ public sealed partial class FiefdomSystem
                 int leaveDays = UnpaidLeaveDays(id, world, holder.Town);
                 if (pay.Unpaid >= leaveDays && CanLeaveOrEvict(world, id))
                 {
-                    TownOf(holder.Town).Tell(world.GameHours, $"{name} left the town: unpaid {pay.Unpaid} day{(pay.Unpaid == 1 ? "" : "s")} running");
+                    TownOf(holder.Town).Tell(world.GameHours, pay.Unpaid == 1, $"{name} left the town: unpaid 1 day running", $"{name} left the town: unpaid {pay.Unpaid} days running");
                     Log($"{name}: unpaid {pay.Unpaid} day(s), leaving");
                     HandInCurrentJobUniform(world, id);
                     _holders.Remove(id);
@@ -487,8 +487,9 @@ public sealed partial class FiefdomSystem
             WorkSexRule.WomenOnly => "women only",
             _ => "anyone",
         };
-        string suffix = steppedOff > 0 ? $" ({steppedOff} worker{(steppedOff == 1 ? "" : "s")} stepped off)" : "";
-        state.Tell(world.GameHours, $"{actor}{label} now takes {ruleWords}{suffix}");
+        if (steppedOff == 0) state.Tell(world.GameHours, $"{actor}{label} now takes {ruleWords}");
+        else state.Tell(world.GameHours, steppedOff == 1, $"{actor}{label} now takes {ruleWords} (1 worker stepped off)",
+            $"{actor}{label} now takes {ruleWords} ({steppedOff} workers stepped off)");
         Log($"{town.Name}: line {line} sex rule set to {rule}; {steppedOff} holder(s) stepped off");
         _dirty = true;
     }
@@ -911,7 +912,7 @@ public sealed partial class FiefdomSystem
                     if (!placed && refused) wageRefusals++;
                 }
                 if (wageRefusals > 0)
-                    TownOf(key).Tell(world.GameHours, $"{wageRefusals} idle resident{(wageRefusals == 1 ? "" : "s")} refused work over low wages");
+                    TownOf(key).Tell(world.GameHours, wageRefusals == 1, $"1 idle resident refused work over low wages", $"{wageRefusals} idle residents refused work over low wages");
                 return true;
         }
         return true;

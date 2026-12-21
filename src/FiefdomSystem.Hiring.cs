@@ -228,7 +228,7 @@ public sealed partial class FiefdomSystem
             _hireTalkBySeat.Remove(sId);
         TownOf(resident.Town).Tell(world.GameHours, $"{ActorPrefix(world, cmd)}{resident.Name} was hired into {target.Name} for {FiefdomView.FormatNum(fee)} cats");
         Log($"{resident.Town}: {resident.Name} hired into player squad {target.Name} ({target.Id}) for {fee} cats");
-        world.Bark(cmd.Resident, "Glad to be aboard!");
+        world.Bark(cmd.Resident, FiefdomText.T("Glad to be aboard!"));
         RebuildTitles(world);
         _dirty = true;
         View = Build(world);

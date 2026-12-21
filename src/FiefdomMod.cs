@@ -18,6 +18,8 @@ public sealed class FiefdomMod : IMod
     public void Initialize(ModContext context)
     {
         FiefdomSystem.Context = context;
+        context.AddTranslations("fiefdom");
+        FiefdomText.Load(context, "fiefdom");
         FiefdomSystem.RollPurpose = context.RngPurpose;
         FiefdomSettings.Group = context.AddSettings(FiefdomSettings.Current);
         Placement.Register(context);
@@ -229,7 +231,7 @@ public sealed class FiefdomMod : IMod
             if (field.Length == 0)
             {
                 var e = town.Economy;
-                return $"{town.Name}: worker={e.EffectiveWorkerWage}c ({e.WorkerWageStatus}); guard={e.EffectiveGuardWage}c ({e.GuardWageStatus}); inn={e.EffectiveInnPrice}c/ceil={e.FairInnCeiling}c ({e.InnPriceStatus}); pull={town.Pull} [{string.Join("; ", town.PullReasons)}]; budgetWages={town.Budget.TotalWagesPerDay}c";
+                return $"{town.Name}: worker={e.EffectiveWorkerWage}c ({FiefdomText.Plain(e.WorkerWageStatus)}); guard={e.EffectiveGuardWage}c ({FiefdomText.Plain(e.GuardWageStatus)}); inn={e.EffectiveInnPrice}c/ceil={e.FairInnCeiling}c ({FiefdomText.Plain(e.InnPriceStatus)}); pull={town.Pull} [{string.Join("; ", town.PullReasons)}]; budgetWages={town.Budget.TotalWagesPerDay}c";
             }
             var parts = field.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 2) return "Use: worker|guard|inn <cats|default>.";
@@ -729,7 +731,7 @@ public sealed class FiefdomMod : IMod
             string prisoners = string.Join("; ", town.Prisoners.Select((p, i) =>
                 $"{i} {p.Name} ({p.Faction}{(p.Enemy ? ", enemy" : "")}) {p.Sentence}{(p.ByPlayer ? " by player" : p.ByPolicy ? " by policy" : p.Sentence != Sentence.None ? " by steward" : "")}"));
             parts.Add($"{town.Name} steward {town.Steward} [{doing}]; prisoners: {(prisoners.Length > 0 ? prisoners : "none")}; news: "
-                + string.Join(" / ", town.News.TakeLast(3)));
+                + string.Join(" / ", town.News.TakeLast(3).Select(FiefdomText.ShowNews)));
         }
         string text = parts.Count > 0 ? string.Join(" | ", parts) : "No Fiefdom town.";
         FiefdomSystem.Log(text);

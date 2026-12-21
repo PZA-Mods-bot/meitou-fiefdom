@@ -23,14 +23,14 @@ public sealed record Applicants(int Size, int FreeBeds, int Room, IReadOnlyList<
     /// robotic races need a home and room under the cap, not a bed.
     /// </summary>
     public string? HardRefusal => !HasHome ? "no home for residents"
-        : BedsNeeded > FreeBeds ? (FreeBeds == 0 ? "no free bed" : $"only {FreeBeds} free bed{(FreeBeds == 1 ? "" : "s")} for {BedsNeeded}")
+        : BedsNeeded > FreeBeds ? (FreeBeds == 0 ? "no free bed" : FreeBeds == 1 ? FiefdomText.Sub($"only 1 free bed for {BedsNeeded}") : FiefdomText.Sub($"only {FreeBeds} free beds for {BedsNeeded}"))
         : Size > Room ? "the town is at its cap" : null;
 
     /// <summary>
     /// The player's rules they break (a race kept out, weather that would hurt them), or null when they break none.
     /// </summary>
-    public string? RuleBroken => BlockedRaces.Count > 0 ? $"{string.Join(", ", BlockedRaces)} kept out"
-        : Harmed.Count > 0 ? $"the {string.Join(" and ", Harmed)} here would hurt them" : null;
+    public string? RuleBroken => BlockedRaces.Count > 0 ? FiefdomText.Sub($"{string.Join(", ", BlockedRaces)} kept out")
+        : Harmed.Count > 0 ? FiefdomText.Sub($"the {string.Join(", ", Harmed)} here would hurt them") : null;
 }
 
 /// <summary>
@@ -149,8 +149,8 @@ public static class Steward
     {
         if (!verdict.Admit || broken is null) return null;
         if (verdict.RuleViolation is { Length: > 0 } template)
-            return template.Replace("{steward}", stewardName, StringComparison.Ordinal).Replace("{broken}", broken, StringComparison.Ordinal);
-        return $"Steward {stewardName} bent the town's rules and let them settle ({verdict.Reason}).";
+            return template.Replace("{steward}", stewardName, StringComparison.Ordinal).Replace("{broken}", FiefdomText.Plain(broken), StringComparison.Ordinal);
+        return FiefdomText.Sub($"Steward {stewardName} bent the town's rules and let them settle ({verdict.Reason}).");
     }
 
     /// <summary>
@@ -165,7 +165,7 @@ public static class Steward
         switch (personality)
         {
             case Kind when broken is not null && poor && a.Harmed.Count == 0:
-                return new Verdict(true, $"made an exception out of pity ({broken})", "You look like you need a roof. Come in.")
+                return new Verdict(true, FiefdomText.Sub($"made an exception out of pity ({broken})"), "You look like you need a roof. Come in.")
                 {
                     RuleViolation = "Steward {steward} made an exception to let them settle after seeing their dire need ({broken}).",
                 };
@@ -176,14 +176,14 @@ public static class Steward
             case Fearful when broken is null && a.Armed:
                 return new Verdict(false, "they came armed", "I don't like the look of those weapons.");
             case Traitorous when broken is not null && a.Purse >= BribePerHead * a.Size:
-                return new Verdict(true, $"took a bribe to look the other way ({broken})", "Nobody needs to know about this.", BribePerHead * a.Size)
+                return new Verdict(true, FiefdomText.Sub($"took a bribe to look the other way ({broken})"), "Nobody needs to know about this.", BribePerHead * a.Size)
                 {
                     RuleViolation = "Steward {steward} pocketed a bribe and looked the other way ({broken}).",
                 };
             case Dumb when Rng.Int(roll, MistakeOdds) == 0:
                 return broken is null
                     ? new Verdict(false, "turned away by mistake", "Er... no. No room. I think.")
-                    : new Verdict(true, $"was not paying attention ({broken})", "Sure, come in, looks fine to me.")
+                    : new Verdict(true, FiefdomText.Sub($"was not paying attention ({broken})"), "Sure, come in, looks fine to me.")
                     {
                         RuleViolation = "Steward {steward} was not paying attention to settler prospects and let them in ({broken}).",
                     };
@@ -191,11 +191,11 @@ public static class Steward
                 if (broken is null)
                     return new Verdict(false, "turned away on a whim", "Heads you stay, tails you leave. Tails! Get out!");
                 return Rng.Int(roll >> 8, 2) == 0
-                    ? new Verdict(true, $"flipped a coin and let them in ({broken})", "Heads you stay! Welcome to town!")
+                    ? new Verdict(true, FiefdomText.Sub($"flipped a coin and let them in ({broken})"), "Heads you stay! Welcome to town!")
                     {
                         RuleViolation = "Steward {steward} flipped a coin and permitted them to settle ({broken}).",
                     }
-                    : new Verdict(true, $"scoffed at the town rules and let them in ({broken})", "Rules? What rules? Come on in!")
+                    : new Verdict(true, FiefdomText.Sub($"scoffed at the town rules and let them in ({broken})"), "Rules? What rules? Come on in!")
                     {
                         RuleViolation = "Steward {steward} scoffed when reminded of the town's rules and let them settle ({broken}).",
                     };

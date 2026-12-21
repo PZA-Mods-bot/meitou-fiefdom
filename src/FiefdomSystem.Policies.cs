@@ -177,7 +177,7 @@ public sealed partial class FiefdomSystem
                     int days = set.Value is 0 or 15 or 30 ? set.Value : -1;
                     if (days < 0 || state.FreeAfterDays == days) return true;
                     state.FreeAfterDays = days;
-                    state.Tell(world.GameHours, days == 0 ? $"{actor}slaves are never freed" : $"{actor}slaves go free after {days} days of service");
+                    state.Tell(world.GameHours, days == 0, $"{actor}slaves are never freed", $"{actor}slaves go free after {days} days of service");
                     break;
                 }
             case PolicyKind.Loot:
@@ -413,7 +413,7 @@ public sealed partial class FiefdomSystem
 
             _sentences[lid] = new SentenceMark(want, ByPlayer: false);
             _policySentences.Add(lid);
-            state.Tell(world.GameHours, want == Sentence.Execute ? $"{cold.Name} is sentenced to death" : $"{cold.Name} is sentenced to slavery");
+            state.Tell(world.GameHours, want == Sentence.Execute, $"{cold.Name} is sentenced to death", $"{cold.Name} is sentenced to slavery");
             EmitTownEvent(world, FiefdomTownEventKind.PrisonerSentenced, state.Key, town.Name, targetLastingId: lid, detail: SentenceWord(want));
             Log($"{town.Name}: policy sentenced {cold.Name}: {want}{(runaway ? " (runaway)" : "")}");
             _dirty = true;
@@ -457,9 +457,7 @@ public sealed partial class FiefdomSystem
             string name = cold.Name;
             ApplyFreeSlave(world, new FreeTownSlave(town.Number, c) { Tick = world.Tick });
             bool stays = KeepFreedSlave(world, town, state, c);
-            state.Tell(world.GameHours, stays
-                ? $"{name} served {state.FreeAfterDays} days, was set free and stayed on as a resident"
-                : $"{name} served {state.FreeAfterDays} days and was set free");
+            state.Tell(world.GameHours, stays, $"{name} served {state.FreeAfterDays} days, was set free and stayed on as a resident", $"{name} served {state.FreeAfterDays} days and was set free");
             Log($"{town.Name}: slave {name} freed after {state.FreeAfterDays} days of service{(stays ? ", stayed as a resident" : ", left")}");
             _enslavedAt.Remove(id);
             _dirty = true;

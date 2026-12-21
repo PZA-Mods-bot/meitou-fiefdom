@@ -634,8 +634,8 @@ public sealed partial class FiefdomSystem
                 int personality = PersonalityOf(world, slot, cold);
                 bool here = StewardHere(world, town, state) is not null;
                 stewardId = c;
-                steward = $"{cold.Name} ({Steward.NameOf(personality)})";
-                note = here ? $"{Steward.Describe(personality)} {Steward.DescribePrisoners(personality)}"
+                steward = FiefdomText.T($"{cold.Name} ({Steward.NameOf(personality)})");
+                note = here ? FiefdomText.T($"{Steward.Describe(personality)} {Steward.DescribePrisoners(personality)}")
                     : "Away from town, down or unpaid: groups wait for your answer and prisoners for a sentence until they are back.";
             }
             else
@@ -656,7 +656,7 @@ public sealed partial class FiefdomSystem
             if (!cc.IsNone && world.Characters.TryResolveNext(cc, out int cslot) && world.Characters.Cold(cslot) is { } ccold)
             {
                 captainId = cc;
-                captain = CaptainHere(world, town, state) is not null ? ccold.Name : $"{ccold.Name} (away or down)";
+                captain = CaptainHere(world, town, state) is not null ? ccold.Name : FiefdomText.T($"{ccold.Name} (away or down)");
             }
             else captain = "away";
         }
@@ -847,7 +847,7 @@ public sealed partial class FiefdomSystem
             string status = !rec.Caged ? "awaiting decision"
                 : rec.Indefinite ? "caged indefinitely"
                 : double.IsNaN(rec.ReleaseAt) ? "caged"
-                : $"caged ({Math.Max(0, (int)Math.Ceiling(rec.ReleaseAt - world.GameHours))}h left)";
+                : FiefdomText.T($"caged ({Math.Max(0, (int)Math.Ceiling(rec.ReleaseAt - world.GameHours))}h left)");
             list.Add(new CrimeLine(rec.Serial, rec.CulpritName, CrimeRecord.KindLabel(rec.Kind), rec.Witness, rec.Amount, rec.Caged, rec.Indefinite, status));
         }
         return list;
@@ -960,14 +960,14 @@ public sealed partial class FiefdomSystem
                     var distinctNames = posts.Select(p => EngineHooks.SiteDisplayName(p.Site)).Distinct(StringComparer.Ordinal).ToList();
                     if (distinctNames.Count == 1)
                     {
-                        name = $"{NameOf(posts[0])} x{posts.Count}";
+                        name = FiefdomText.T($"{NameOf(posts[0])} x{posts.Count}");
                     }
                     else
                     {
                         var customNames = posts.Select(p => EngineHooks.CustomSiteName(p.Site)).Where(c => !string.IsNullOrEmpty(c)).Distinct(StringComparer.Ordinal).ToList();
                         string baseLabel = posts[0].CustomKind is not null && custom is not null ? $"{first.Name} ({custom.DisplayName})"
                             : posts[0].Offer != 0 ? $"{first.Name} ({CaptionOf(posts[0].Offer)})" : first.Name;
-                        name = customNames.Count > 0 ? $"{baseLabel} x{posts.Count} ({string.Join(", ", customNames)})" : $"{baseLabel} x{posts.Count}";
+                        name = customNames.Count > 0 ? FiefdomText.T($"{baseLabel} x{posts.Count} ({string.Join(", ", customNames)})") : FiefdomText.T($"{baseLabel} x{posts.Count}");
                     }
                 }
                 string titleKey = custom is not null ? CustomTitleKey(custom.Id) : RecordTitleKey(first.Record, posts[0].Offer);
@@ -1191,7 +1191,7 @@ public sealed partial class FiefdomSystem
                     var ac = world.LastingIds.Find(new LastingId(aid));
                     if (ac.IsNone) continue;
                     string tag = role == AnimalRole.Pack && world.Characters.TryResolveNext(ac, out int s) && world.Characters.Cold(s) is { } acold
-                        ? (HasBackpack(acold) ? $"{a.Name} (backpack)" : $"{a.Name} (needs backpack)")
+                        ? (HasBackpack(acold) ? FiefdomText.T($"{a.Name} (backpack)") : FiefdomText.T($"{a.Name} (needs backpack)"))
                         : a.Name;
                     var cv = role is AnimalRole.Pack or AnimalRole.CaravanGuard ? CaravanOfAnimal(aid) : null;
                     list.Add(new HolderLine(ac, tag, Shift.Always, false, false)
@@ -1399,7 +1399,7 @@ public sealed partial class FiefdomSystem
         return [.. races.Select(id =>
         {
             string seen = state.Seen.TryGetValue(id, out double at)
-                ? world.GameHours - at < 1 ? "here now" : world.GameHours - at < 24 ? "seen today" : $"seen {Math.Floor((world.GameHours - at) / 24)} days ago"
+                ? world.GameHours - at < 1 ? "here now" : world.GameHours - at < 24 ? "seen today" : FiefdomText.T($"seen {Math.Floor((world.GameHours - at) / 24)} days ago")
                 : own.Contains(id) ? "in your faction" : "not seen lately";
             var mask = state.AttackMaskOf(id);
             return new PolicyLine(id, SettlerData.RaceName(id), mask != SexMask.None, seen, Fate: state.RaceFates.GetValueOrDefault(id),
@@ -1418,9 +1418,9 @@ public sealed partial class FiefdomSystem
         return factions.Select(id =>
         {
             string seen = state.SeenFactions.TryGetValue(id, out double at)
-                ? world.GameHours - at < 1 ? "here now" : world.GameHours - at < 24 ? "seen today" : $"seen {Math.Floor((world.GameHours - at) / 24)} days ago"
+                ? world.GameHours - at < 1 ? "here now" : world.GameHours - at < 24 ? "seen today" : FiefdomText.T($"seen {Math.Floor((world.GameHours - at) / 24)} days ago")
                 : "not seen lately";
-            string name = FactionName(id) is { } known ? known : $"{id} (not in this game)";
+            string name = FactionName(id) is { } known ? known : FiefdomText.T($"{id} (not in this game)");
             return new PolicyLine(id, name, state.AttackFactions.Contains(id), seen, Faction: true, Fate: state.FactionFates.GetValueOrDefault(id));
         }).OrderBy(p => p.Name, StringComparer.Ordinal);
     }
@@ -1435,7 +1435,7 @@ public sealed partial class FiefdomSystem
         string raceName = SettlerData.RaceName(raceId);
         if (!SettlerData.HasTwoSexes(raceId)) return (raceName, false, false);
         bool female = CharacterIsFemale(cold);
-        return ($"{raceName}, {(female ? "woman" : "man")}", true, female);
+        return (FiefdomText.T($"{raceName}, {(female ? "woman" : "man")}"), true, female);
     }
 
     /// <summary>
@@ -1453,14 +1453,14 @@ public sealed partial class FiefdomSystem
                 TownRole.Post => $"{NameOfPost(world, _holders[id])}, {Names.Of(_holders[id].Shift)}",
                 TownRole.Porter => "porter, day and night",
                 TownRole.Jailor => "jailor, day and night",
-                TownRole.Trader => _traderTrips.TryGetValue(id, out var tr) ? $"caravan trader ({tr.Stage.ToString().ToLowerInvariant()} {tr.DestinationName})" : "caravan trader",
+                TownRole.Trader => _traderTrips.TryGetValue(id, out var tr) ? FiefdomText.T($"caravan trader ({tr.Stage.ToString().ToLowerInvariant()} {tr.DestinationName})") : "caravan trader",
                 TownRole.CaravanGuard => "caravan guard",
                 TownRole.BeastHandler => "beast handler, day and night",
-                TownRole.PatrolLeader => PatrolLedBy(id) is { } led ? $"patrol leader, Road patrol {led.Number} ({PatrolStageText(led, RoadEnd(led)?.Name ?? "")})" : "patrol leader",
-                TownRole.RoadGuard => PatrolOfGuard(id) is { } walks ? $"road guard, Road patrol {walks.Number}" : "road guard, in no patrol",
+                TownRole.PatrolLeader => PatrolLedBy(id) is { } led ? FiefdomText.T($"patrol leader, Road patrol {led.Number} ({PatrolStageText(led, RoadEnd(led)?.Name ?? "")})") : "patrol leader",
+                TownRole.RoadGuard => PatrolOfGuard(id) is { } walks ? FiefdomText.T($"road guard, Road patrol {walks.Number}") : "road guard, in no patrol",
                 TownRole.Steward => StewardDutyText(id),
-                TownRole.Guard => $"town guard ({NameOfSite(world, r.Home)})",
-                TownRole.GateGuard => $"gate guard, {NameOfSite(world, _gateGuards[id].Gate)}",
+                TownRole.Guard => FiefdomText.T($"town guard ({NameOfSite(world, r.Home)})"),
+                TownRole.GateGuard => FiefdomText.T($"gate guard, {NameOfSite(world, _gateGuards[id].Gate)}"),
                 TownRole.CustomJob => CustomJobOf(id)?.Name ?? "custom job",
                 TownRole.None => "",
             };
@@ -1514,15 +1514,15 @@ public sealed partial class FiefdomSystem
     {
         string name = _data.Db.Find(g.Template)?.Name ?? "travellers";
         if (g.Visiting)
-            return new GroupLine(g.Serial, g.Stage == GroupStage.Travelling ? $"Visitors ({name}) are on their way." : $"Visitors ({name}) are in town.", false, null);
-        if (g.Stage == GroupStage.Travelling) return new GroupLine(g.Serial, $"A group ({name}) is on its way.", false, null);
+            return new GroupLine(g.Serial, g.Stage == GroupStage.Travelling ? FiefdomText.T($"Visitors ({name}) are on their way.") : FiefdomText.T($"Visitors ({name}) are in town."), false, null);
+        if (g.Stage == GroupStage.Travelling) return new GroupLine(g.Serial, FiefdomText.T($"A group ({name}) is on its way."), false, null);
 
         if (PlatoonOf(world, g) is not { State: PlatoonState.Loaded } p || world.Squads.Find(p.SquadId) is not { } squad)
-            return new GroupLine(g.Serial, g.Accepted ? $"A group ({name}) you took in will move in when you are near."
-                : $"A group ({name}) waits outside town for your answer.", !g.Accepted, null);
+            return new GroupLine(g.Serial, g.Accepted ? FiefdomText.T($"A group ({name}) you took in will move in when you are near.")
+                : FiefdomText.T($"A group ({name}) waits outside town for your answer."), !g.Accepted, null);
 
         var members = Applying(world, p, squad);
-        if (members.Count == 0) return new GroupLine(g.Serial, $"A group ({name}) has no one left to settle.", false, null);
+        if (members.Count == 0) return new GroupLine(g.Serial, FiefdomText.T($"A group ({name}) has no one left to settle."), false, null);
 
         var (allowed, blocked) = PartitionByRace(world, state, members);
         bool partial = allowed.Count > 0 && blocked.Count > 0;
@@ -1545,8 +1545,8 @@ public sealed partial class FiefdomSystem
             string rname = p.Key[..bar], sx = p.Key[(bar + 1)..];
             string label = sx switch
             {
-                "m" => p.Value == 1 ? $"{rname} man" : $"{rname} men",
-                "f" => p.Value == 1 ? $"{rname} woman" : $"{rname} women",
+                "m" => p.Value == 1 ? FiefdomText.T($"{rname} man") : FiefdomText.T($"{rname} men"),
+                "f" => p.Value == 1 ? FiefdomText.T($"{rname} woman") : FiefdomText.T($"{rname} women"),
                 _ => rname,
             };
             return judged.Count > 1 ? $"{p.Value} {label}" : label;
@@ -1554,11 +1554,11 @@ public sealed partial class FiefdomSystem
         string whoDesc = string.Join(", ", makeup);
         // Their money is their own: on moving in it goes to their home's purse, never from the player.
         string text = partial
-            ? $"{allowed.Count} of {members.Count} people ({whoDesc}) match your settler rules and ask to live here ({blocked.Count} kept out by your rules will move on)"
-            : $"{members.Count} {(members.Count == 1 ? "person" : "people")} ({whoDesc}) {(members.Count == 1 ? "asks" : "ask")} to live here";
-        if (a.RuleBroken is { } broken) text += $" ({broken})";
-        text += squad.Money > 0 ? $". They bring {FiefdomView.FormatNum(squad.Money)} cats of their own into their home's purse" : ". They bring no money";
-        text += a.Armed ? " and carry weapons." : " and come unarmed.";
+            ? FiefdomText.T($"{allowed.Count} of {members.Count} people ({whoDesc}) match your settler rules and ask to live here ({blocked.Count} kept out by your rules will move on)")
+            : members.Count == 1 ? FiefdomText.T($"1 person ({whoDesc}) asks to live here") : FiefdomText.T($"{members.Count} people ({whoDesc}) ask to live here");
+        if (a.RuleBroken is { } broken) text += " (" + FiefdomText.T(broken) + ")";
+        text += squad.Money > 0 ? FiefdomText.T($". They bring {FiefdomView.FormatNum(squad.Money)} cats of their own into their home's purse") : FiefdomText.T(". They bring no money");
+        text += FiefdomText.T(a.Armed ? " and carry weapons." : " and come unarmed.");
         return new GroupLine(g.Serial, text, !g.Accepted, a.HardRefusal);
     }
 
@@ -1578,13 +1578,13 @@ public sealed partial class FiefdomSystem
                 ? "No free bed: build beds in a residents' home (robotic races need no bed)."
                 : "Not enough free beds for any matching group: build more beds in a residents' home.";
         }
-        if (pull < NoArrivalsBelow) return $"The pull is below {NoArrivalsBelow}: nobody wants to come.";
+        if (pull < NoArrivalsBelow) return FiefdomText.T($"The pull is below {NoArrivalsBelow}: nobody wants to come.");
         if (residents == 0) return "New town: settlers are looking your way and should head over soon.";
 
         double avg = ExpectedSettlerHours(pull, state.Pace, residents);
         return avg < 48
-            ? $"Settlers roll periodically (about every {Math.Max(1, (int)Math.Round(avg)).ToString(CultureInfo.InvariantCulture)} hours on average)."
-            : $"Settlers roll periodically (about every {Math.Round(avg / 24, 1).ToString(CultureInfo.InvariantCulture)} days on average).";
+            ? FiefdomText.T($"Settlers roll periodically (about every {Math.Max(1, (int)Math.Round(avg)).ToString(CultureInfo.InvariantCulture)} hours on average).")
+            : FiefdomText.T($"Settlers roll periodically (about every {Math.Round(avg / 24, 1).ToString(CultureInfo.InvariantCulture)} days on average).");
     }
 
     /// <summary>
@@ -1654,7 +1654,7 @@ public sealed partial class FiefdomSystem
             string status = cold.SlaveState >= 2 ? "escaped"
                 : cold.IsImprisoned ? "in cage"
                 : rec.WorkSite.Length > 0 && (world.Buildings.Find(rec.WorkSite) is not null || (Meitou.Simulation.Production.ProductionSystem.IsNatural(rec.WorkSite) && world.Machines.Find(rec.WorkSite) is not null))
-                    ? $"working at {NameOfSite(world, rec.WorkSite)} (unpaid)"
+                    ? FiefdomText.T($"working at {NameOfSite(world, rec.WorkSite)} (unpaid)")
                 : "returning to cage";
             list.Add(new SlaveLine(c, cold.Name, status));
         }

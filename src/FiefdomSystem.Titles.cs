@@ -83,8 +83,9 @@ public readonly record struct JobTitle(
         if (replace.Length > 0)
             return replace.Replace(NameToken, name, StringComparison.OrdinalIgnoreCase);
 
-        string before = (Before ?? "").Trim();
-        string after = (After ?? "").Trim();
+        // A title is shown in the player's language when the catalogue has it (the default job titles); a title the player typed stays as typed.
+        string before = FiefdomText.T((Before ?? "").Trim());
+        string after = FiefdomText.T((After ?? "").Trim());
         if (before.Length == 0 && after.Length == 0) return name;
 
         string result = ApplyPrefix(name, before);

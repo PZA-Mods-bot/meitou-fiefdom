@@ -496,12 +496,12 @@ public sealed partial class FiefdomSystem
         }
 
         _mustered[state.Key] = new Muster { Guards = mustered, Rally = rally, LastSeen = world.Tick };
-        world.Bark(captain.Id, gate is not null ? "To arms! Muster at the gates!" : "To arms! Defend the town!");
+        world.Bark(captain.Id, FiefdomText.T(gate is not null ? "To arms! Muster at the gates!" : "To arms! Defend the town!"));
         if (!_lastMusterNews.TryGetValue(state.Key, out double lastNews) || world.GameHours - lastNews >= 1.0)
         {
             _lastMusterNews[state.Key] = world.GameHours;
             string where = gate is not null ? $"the {gate.Name}" : "the perimeter";
-            state.Tell(world.GameHours, $"Guard Captain {captain.Name} mustered {mustered.Count} guard{(mustered.Count == 1 ? "" : "s")} to {where}");
+            state.Tell(world.GameHours, mustered.Count == 1, $"Guard Captain {captain.Name} mustered 1 guard to {where}", $"Guard Captain {captain.Name} mustered {mustered.Count} guards to {where}");
             EmitTownEvent(world, FiefdomTownEventKind.RaidMuster, state.Key, town.Name, actorLastingId: state.Captain, detail: where);
             _dirty = true;
         }
@@ -732,7 +732,7 @@ public sealed partial class FiefdomSystem
                     TownRole.None => Greetings,
                 }, id, day);
             if (FiefdomApi.DecisionHooks.Length > 0) line = DecideGreeting(world, id, state.Key, line);
-            if (line.Length > 0) world.Bark(c, line);
+            if (line.Length > 0) world.Bark(c, FiefdomText.T(line));
             Log($"{r.Name} greeted your people: \"{line}\"");
             _greeted[id] = day;
             _lastGreeting[state.Key] = world.Tick;

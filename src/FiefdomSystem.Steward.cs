@@ -496,7 +496,7 @@ public sealed partial class FiefdomSystem
         if (FiefdomApi.DecisionHooks.Length > 0)
             ruling = DecidePrisonerSentence(world, state.Key, stewardLid, lid, enemy, theirs is null ? 0 : purse, ruling);
         if (ruling.Sentence == Sentence.Enslave && !state.EnslavePrisoners) ruling = ruling with { Sentence = Sentence.Keep };
-        world.Bark(table.IdOf(slot), ruling.Says);
+        world.Bark(table.IdOf(slot), FiefdomText.T(ruling.Says));
         if (ruling.Bribe > 0 && theirs is not null && world.Squads.Find(cold.SquadId) is { OwnPurse: true } own)
         {
             theirs.Money -= ruling.Bribe;
@@ -510,7 +510,7 @@ public sealed partial class FiefdomSystem
                 sentenced = world.Fixtures.Release(world, cid, town.Owner, jailer: true);
                 if (sentenced)
                 {
-                    state.Tell(world.GameHours, ruling.Bribe > 0 ? $"steward {cold.Name} let {pc.Name} go" : $"steward {cold.Name} let {pc.Name} go free");
+                    state.Tell(world.GameHours, ruling.Bribe > 0, $"steward {cold.Name} let {pc.Name} go", $"steward {cold.Name} let {pc.Name} go free");
                     EmitTownEvent(world, FiefdomTownEventKind.PrisonerReleased, state.Key, town.Name, targetLastingId: lid);
                 }
                 break;
@@ -554,7 +554,7 @@ public sealed partial class FiefdomSystem
             if (assignedLabel is null) return;
         }
         var c = world.LastingIds.Find(new LastingId(idle));
-        if (!c.IsNone) world.Bark(world.Characters.IdOf(slot), "There's work for you. Get to it.");
+        if (!c.IsNone) world.Bark(world.Characters.IdOf(slot), FiefdomText.T("There's work for you. Get to it."));
         Log($"{town.Name}: the steward put {_residents[idle].Name} to work on {assignedLabel}");
     }
 
@@ -646,7 +646,7 @@ public sealed partial class FiefdomSystem
             }
             if (shouldLeave)
             {
-                state.Tell(world.GameHours, $"steward {r.Name} left the town: unpaid {pay.Unpaid} day{(pay.Unpaid == 1 ? "" : "s")} running");
+                state.Tell(world.GameHours, pay.Unpaid == 1, $"steward {r.Name} left the town: unpaid 1 day running", $"steward {r.Name} left the town: unpaid {pay.Unpaid} days running");
                 UnsetSteward(world, id, "is no longer steward");
                 _pay.Remove(id);
                 Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);

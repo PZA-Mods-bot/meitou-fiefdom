@@ -468,9 +468,7 @@ public sealed partial class FiefdomSystem
                 {
                     if (townObj is not null && Release(world, townObj, id, tell: false))
                     {
-                        state.Tell(world.GameHours, zeroRefusal
-                            ? $"{r.Name} quit the guards (refuses to serve for 0 cats)"
-                            : $"{r.Name} resigned from guard duty over low pay");
+                        state.Tell(world.GameHours, zeroRefusal, $"{r.Name} quit the guards (refuses to serve for 0 cats)", $"{r.Name} resigned from guard duty over low pay");
                         Log($"{townName}: {r.Name} quit {role} due to low guard wages (ratio {ratio:0.00})");
                         _dirty = true;
                     }
@@ -495,9 +493,7 @@ public sealed partial class FiefdomSystem
                 {
                     ClearOtherRoles(world, id);
                     _pay.Remove(id);
-                    state.Tell(world.GameHours, zeroRefusal
-                        ? $"{r.Name} quit their post (refuses to work for 0 cats)"
-                        : $"{r.Name} quit their post over low wages");
+                    state.Tell(world.GameHours, zeroRefusal, $"{r.Name} quit their post (refuses to work for 0 cats)", $"{r.Name} quit their post over low wages");
                     Log($"{townName}: {r.Name} quit {role} due to low {(guardRole ? "guard" : "worker")} wages (ratio {ratio:0.00})");
                     _dirty = true;
                 }
@@ -597,14 +593,14 @@ public sealed partial class FiefdomSystem
         (string wStatus, EconomyTone wTone) = WorkerWageIsZeroRefusal(state)
             ? ("Unpaid (-15 pull, free workers refuse paid jobs)", EconomyTone.Bad)
             : wRatio < 0.50
-                ? ($"Rock-bottom ({wPull} pull, quitting risk, {wPatience}d patience)", EconomyTone.Bad)
+                ? (FiefdomText.Sub($"Rock-bottom ({wPull} pull, quitting risk, {wPatience}d patience)"), EconomyTone.Bad)
             : wRatio < 0.70
-                ? ($"Stingy ({wPull} pull, quitting risk, {wPatience}d patience)", EconomyTone.Warning)
+                ? (FiefdomText.Sub($"Stingy ({wPull} pull, quitting risk, {wPatience}d patience)"), EconomyTone.Warning)
             : wRatio < 0.85
-                ? ($"Low ({wPull} pull, {wPatience}d patience)", EconomyTone.Warning)
+                ? (FiefdomText.Sub($"Low ({wPull} pull, {wPatience}d patience)"), EconomyTone.Warning)
             : wRatio <= 1.15
-                ? ($"Fair (going rate {gWorker}c/shift, {wPatience}d patience)", EconomyTone.Fair)
-                : ($"Generous (+{wPull} pull, skilled workers, {wPatience}d patience)", EconomyTone.Positive);
+                ? (FiefdomText.Sub($"Fair (going rate {gWorker}c/shift, {wPatience}d patience)"), EconomyTone.Fair)
+                : (FiefdomText.Sub($"Generous (+{wPull} pull, skilled workers, {wPatience}d patience)"), EconomyTone.Positive);
 
         int gGuard = Math.Clamp(FiefdomSettings.Current.GuardWagePerDay, MinGuardWage, MaxGuardWage);
         int eGuard = GuardDailyWageOf(state);
@@ -615,28 +611,28 @@ public sealed partial class FiefdomSystem
         (string gStatus, EconomyTone gTone) = GuardWageIsZeroRefusal(state)
             ? ("Unpaid (-10 pull, free guards refuse duty)", EconomyTone.Bad)
             : gRatio < 0.50
-                ? ($"Rock-bottom ({gPull} pull, resign risk, {gPatience}d patience)", EconomyTone.Bad)
+                ? (FiefdomText.Sub($"Rock-bottom ({gPull} pull, resign risk, {gPatience}d patience)"), EconomyTone.Bad)
             : gRatio < 0.80
-                ? ($"Stingy ({gPull} pull, resign risk, {gPatience}d patience)", EconomyTone.Warning)
+                ? (FiefdomText.Sub($"Stingy ({gPull} pull, resign risk, {gPatience}d patience)"), EconomyTone.Warning)
             : gRatio < 0.85
-                ? ($"Low ({gPull} pull, {gPatience}d patience)", EconomyTone.Warning)
+                ? (FiefdomText.Sub($"Low ({gPull} pull, {gPatience}d patience)"), EconomyTone.Warning)
             : gRatio <= 1.15
-                ? ($"Fair (going rate {gGuard}c/day, {gPatience}d patience)", EconomyTone.Fair)
-                : ($"Generous (+{gPull} pull, tougher recruits, {gPatience}d patience)", EconomyTone.Positive);
+                ? (FiefdomText.Sub($"Fair (going rate {gGuard}c/day, {gPatience}d patience)"), EconomyTone.Fair)
+                : (FiefdomText.Sub($"Generous (+{gPull} pull, tougher recruits, {gPatience}d patience)"), EconomyTone.Positive);
 
         int gInn = Math.Clamp(FiefdomSettings.Current.InnNightPrice, MinInnPrice, MaxInnPrice);
         int eInn = InnNightPriceOf(state);
         int fairInn = FairInnPriceOf(world, town);
         double innRatio = fairInn > 0 ? (double)eInn / fairInn : 0.0;
         (string innStatus, EconomyTone innTone) = eInn <= 0
-            ? ($"Free (max draw, +8 inn pull; ceiling ~{fairInn}c)", EconomyTone.Positive)
+            ? (FiefdomText.Sub($"Free (max draw, +8 inn pull; ceiling ~{fairInn}c)"), EconomyTone.Positive)
             : innRatio <= 0.70
-                ? ($"Cheap (+draw, +7 inn pull; ceiling ~{fairInn}c)", EconomyTone.Positive)
+                ? (FiefdomText.Sub($"Cheap (+draw, +7 inn pull; ceiling ~{fairInn}c)"), EconomyTone.Positive)
             : innRatio <= 1.10
-                ? ($"Fair (town ceiling ~{fairInn}c)", EconomyTone.Fair)
+                ? (FiefdomText.Sub($"Fair (town ceiling ~{fairInn}c)"), EconomyTone.Fair)
             : innRatio <= 1.55
-                ? ($"Steep (frugal guests balk; ceiling ~{fairInn}c)", EconomyTone.Warning)
-                : ($"Gouging (most guests balk, -draw; ceiling ~{fairInn}c)", EconomyTone.Bad);
+                ? (FiefdomText.Sub($"Steep (frugal guests balk; ceiling ~{fairInn}c)"), EconomyTone.Warning)
+                : (FiefdomText.Sub($"Gouging (most guests balk, -draw; ceiling ~{fairInn}c)"), EconomyTone.Bad);
 
         return new TownEconomyView(
             state.WorkerWageOverride, eWorker, gWorker, wStatus, wTone,

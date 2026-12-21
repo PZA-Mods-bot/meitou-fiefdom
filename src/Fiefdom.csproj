@@ -36,6 +36,8 @@
 
   <ItemGroup>
     <None Include="meitou.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The translation catalogues (written from ..\locale\strings.txt by mod-builder\translations\po.py) ship beside the DLL. -->
+    <None Include="..\locale\*\LC_MESSAGES\*.po" Link="locale\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

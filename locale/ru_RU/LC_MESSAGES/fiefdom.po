@@ -1,0 +1,3875 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru_RU\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Town stock"
+msgstr "Городской запас"
+
+msgid "Keep for me"
+msgstr "Оставить мне"
+
+msgid "day shift"
+msgstr "дневная смена"
+
+msgid "night shift"
+msgstr "ночная смена"
+
+msgid "day and night"
+msgstr "день и ночь"
+
+msgid "First Aid (medic)"
+msgstr "Первая помощь (медик)"
+
+msgid "Robotics (repair)"
+msgstr "Роботехника (ремонт)"
+
+msgid "Rescue allies"
+msgstr "Спасать союзников"
+
+msgid "Engineer (build & repair)"
+msgstr "Инженер (стройка и ремонт)"
+
+msgid "Deliver meals"
+msgstr "Разносить еду"
+
+msgid "Tidy loose items"
+msgstr "Убирать разбросанные вещи"
+
+msgid "Jailor (cage & feed)"
+msgstr "Тюремщик (клетки и кормёжка)"
+
+msgid "Corpse disposal"
+msgstr "Уборка трупов"
+
+msgid "Town patrol"
+msgstr "Патруль города"
+
+msgid "Guard Captain (muster)"
+msgstr "Капитан стражи (сбор)"
+
+msgid "Beast handler"
+msgstr "Зверовод"
+
+msgid "Steward duties"
+msgstr "Обязанности управляющего"
+
+msgid "Haul to storage (all)"
+msgstr "Носить на склад (всё)"
+
+msgid "Fill workstations (all)"
+msgstr "Заполнять станки (все)"
+
+msgid "Research (all benches)"
+msgstr "Исследования (все столы)"
+
+msgid "Mine resources (best yield)"
+msgstr "Добыча ресурсов (лучшая отдача)"
+
+msgid "Farm crops (all farms)"
+msgstr "Работа на полях (все фермы)"
+
+msgid "Rest (sit on chair)"
+msgstr "Отдых (сидеть на стуле)"
+
+msgid "Butcher (loot animals)"
+msgstr "Мясник (разделка животных)"
+
+msgid "Custom job"
+msgstr "Своя работа"
+
+msgid "recalled"
+msgstr "отозван"
+
+msgid "Keeping a shop counter"
+msgstr "Работает за прилавком"
+
+msgid "Hauling town supplies"
+msgstr "Носит городские припасы"
+
+msgid "Fetching a first aid kit"
+msgstr "Идёт за аптечкой"
+
+msgid "Sitting in town"
+msgstr "Сидит в городе"
+
+msgid "Trading by caravan"
+msgstr "Торгует с караваном"
+
+msgid "Leading a road patrol"
+msgstr "Ведёт дорожный патруль"
+
+msgid "Stewarding the town"
+msgstr "Управляет городом"
+
+msgid "Guarding the gate"
+msgstr "Охраняет ворота"
+
+msgid "Tending prisoners"
+msgstr "Присматривает за заключёнными"
+
+msgid "Returning to cage"
+msgstr "Возвращается в клетку"
+
+msgid "Working at post"
+msgstr "Работает на посту"
+
+msgid "Tending beasts"
+msgstr "Ухаживает за зверями"
+
+msgid "Carrying out an execution"
+msgstr "Приводит приговор в исполнение"
+
+msgid "Resting"
+msgstr "Отдыхает"
+
+msgid "Resting in town"
+msgstr "Отдыхает в городе"
+
+msgid "Clearing excess items"
+msgstr "Убирает лишние вещи"
+
+msgid "Butchering animals"
+msgstr "Разделывает животных"
+
+msgid "Residents' outside income (cats a day)"
+msgstr "Доход жителей на стороне (катов в день)"
+
+msgid "What each resident earns a day from odd jobs outside the town. Keep it below a day's food, or nobody takes a job."
+msgstr "Сколько каждый житель зарабатывает в день подработками за пределами города. Держите это ниже стоимости дневной еды, иначе никто не пойдёт на работу."
+
+msgid "Wage per shift worked (cats)"
+msgstr "Плата за отработанную смену (каты)"
+
+msgid "Paid from your money at each day change, for each day or night shift a worker spent on their post (merchants take no wage). Unpaid workers stop; three days unpaid and they leave."
+msgstr "Выплачивается из ваших денег при каждой смене дня за каждую дневную или ночную смену, отработанную на посту (торговцы платы не берут). Неоплаченные работники бросают работу; через три дня без оплаты они уходят."
+
+msgid "Guard's wage (cats a day)"
+msgstr "Жалованье стражника (катов в день)"
+
+msgid "Paid from your money at each day change to every guard. Three days unpaid and a guard leaves."
+msgstr "Выплачивается из ваших денег каждому стражнику при каждой смене дня. Через три дня без оплаты стражник уходит."
+
+msgid "Road patrol wage (cats a day)"
+msgstr "Жалованье дорожного патруля (катов в день)"
+
+msgid "Paid from your money at each day change to every Patrol leader and Road guard. Three days unpaid and they leave."
+msgstr "Выплачивается из ваших денег при каждой смене дня каждому командиру патруля и дорожному стражнику. Через три дня без оплаты они уходят."
+
+msgid "Settlers: average hours between groups"
+msgstr "Поселенцы: среднее число часов между группами"
+
+msgid "Average game hours between settler groups at full pull (100) and Normal pace. Settlers roll periodically instead of on a fixed timer, and new towns with few residents attract settlers much faster. Default 24 (1 game day)."
+msgstr "Среднее число игровых часов между группами поселенцев при полной притягательности (100) и обычном темпе. Поселенцы приходят через случайные промежутки, а не по точному таймеру, и новые города с малым числом жителей привлекают их гораздо быстрее. По умолчанию 24 (1 игровой день)."
+
+msgid "Visitors: hours between groups"
+msgstr "Гости: часов между группами"
+
+msgid "While a town is open to the public, a group from the region comes to shop and sit about for a few hours about this often. 0: no visitors."
+msgstr "Пока город открыт для всех, группа из окрестностей примерно с такой частотой приходит за покупками и посидеть пару часов. 0: без гостей."
+
+msgid "Caravans: hours between visits"
+msgstr "Караваны: часов между визитами"
+
+msgid "While a town is open to the public and has a staffed merchant shop, a trader caravan from the region comes about this often to buy the merchants' spare goods and sell them new ones. Caravans that pass through on their own trade too. 0: Fiefdom brings none."
+msgstr "Пока город открыт для всех и в нём есть лавка с торговцем, караван из окрестностей примерно с такой частотой приходит купить у торговцев лишний товар и продать им новый. Караваны, проходящие мимо сами по себе, тоже торгуют. 0: Fiefdom их не приводит."
+
+msgid "Days starving before a resident leaves"
+msgstr "Дней голода до ухода жителя"
+
+msgid "A resident who stays starving this long leaves the town rather than starve in the street."
+msgstr "Житель, который голодает так долго, уходит из города, чтобы не умереть с голоду на улице."
+
+msgid "Food kept back for meals (per resident)"
+msgstr "Еда, оставляемая на обеды (на жителя)"
+
+msgid "Merchants never take the town's last food for their counters: this many food items per resident stay in town stock."
+msgstr "Торговцы никогда не забирают на прилавки последнюю еду города: столько единиц еды на жителя остаётся в городском запасе."
+
+msgid "Your cut of merchant sales (%)"
+msgstr "Ваша доля от продаж торговцев (%)"
+
+msgid "Of every sale a town merchant makes to a visitor, this share goes to your money and the merchant keeps the rest in their shop purse."
+msgstr "С каждой продажи городского торговца гостю эта доля идёт вам, а остальное торговец оставляет в кошельке своей лавки."
+
+msgid "Merchant wholesale rate for town surplus (%)"
+msgstr "Оптовая цена торговца за городские излишки (%)"
+
+msgid "When Buy town surplus is switched on for a shop, the merchant pays you this percent of base value from their purse for excess town-stock goods."
+msgstr "Когда для лавки включено «Скупать городские излишки», торговец платит вам из своего кошелька такой процент от базовой цены за лишние товары из городского запаса."
+
+msgid "Hours between outside stock deliveries"
+msgstr "Часов между поставками товара извне"
+
+msgid "How often each active merchant shop trickles in a small batch of outside goods matching its category."
+msgstr "Как часто в каждую работающую лавку понемногу поступает партия товаров извне по её профилю."
+
+msgid "Inn bed price per night (cats)"
+msgstr "Цена койки на постоялом дворе за ночь (каты)"
+
+msgid "What each visiting traveller pays you for a bed for the night in a public building marked Lives here: Guests. 0: free beds."
+msgstr "Сколько каждый путник платит вам за ночлег в общественном здании с отметкой «Живут здесь: Гости». 0: бесплатно."
+
+msgid "Hiring fee for townspeople (base cats)"
+msgstr "Плата за наём горожан (базовая, каты)"
+
+msgid "Base fee in cats to hire a townsperson directly into your squad through dialogue. Skilled townspeople ask for more above this base. 0: free."
+msgstr "Базовая плата в катах за наём горожанина прямо в ваш отряд через разговор. Умелые горожане просят больше этой суммы. 0: бесплатно."
+
+msgid "Beast handler training cap (0 to turn off)"
+msgstr "Предел обучения у зверовода (0: выкл.)"
+
+msgid "Maximum skill level a town Beast handler can coach town animals up to (combat and physical skills). 0 disables beast training."
+msgstr "Наибольший уровень навыка, до которого городской зверовод может натаскать городских животных (боевые и физические навыки). 0 отключает обучение зверей."
+
+msgid "Settler combat stat cap (0 to turn off)"
+msgstr "Предел боевых навыков поселенцев (0: выкл.)"
+
+msgid "Trims newly arriving wandering settlers' combat stats down to this cap (with a small random spread below it) so elite patrols do not overshadow your squad. 0 turns the cap off."
+msgstr "Снижает боевые навыки новых странствующих поселенцев до этого предела (с небольшим случайным разбросом ниже), чтобы элитные патрули не затмевали ваш отряд. 0 отключает предел."
+
+msgid "Hide town residents on the world map"
+msgstr "Скрыть жителей города на карте мира"
+
+msgid "Hides Fiefdom residents, guards, merchants, town animals, and town slaves on the world map (selected characters still show). Requires MeitouClient 0.24.4 or newer."
+msgstr "Скрывает на карте мира жителей Fiefdom, стражу, торговцев, городских животных и городских рабов (выбранные персонажи всё равно видны). Нужен MeitouClient 0.24.4 или новее."
+
+msgid "You cannot settle your last controllable squad member."
+msgstr "Нельзя поселить последнего управляемого члена отряда."
+
+msgid "{1}'s Animal cap is 0: raise it on the Settlers tab to settle animals."
+msgstr "{1}: предел животных равен 0. Поднимите его на вкладке «Поселенцы», чтобы поселить животных."
+
+msgid "{1} is at its animal cap ({2})."
+msgstr "{1}: достигнут предел животных ({2})."
+
+msgid "{1} could not move into {2}'s animals."
+msgstr "{1}: не удалось переселить к животным города {2}."
+
+msgid "{1}{2} settled in {3}"
+msgstr "{1}{2} поселяется в городе {3}"
+
+msgid "Your faction is at its maximum size."
+msgstr "Ваша фракция достигла предельного размера."
+
+msgid "All of your controllable squads are full."
+msgstr "Все ваши управляемые отряды заполнены."
+
+msgid "{1}{2} rejoined {3}"
+msgstr "{1}{2} возвращается в {3}"
+
+msgid "{1} left the town"
+msgstr "{1} покидает город"
+
+msgid "{1} is now a beast handler"
+msgstr "{1} теперь зверовод"
+
+msgid "{1} is no longer a beast handler"
+msgstr "{1} больше не зверовод"
+
+msgid "{1} left the town: unpaid 1 day running"
+msgstr "{1} покидает город: день без оплаты"
+
+msgid "{1} left the town: unpaid {2} days running"
+msgstr "{1} покидает город: дней подряд без оплаты: {2}"
+
+msgid "{1} went unpaid and stopped working"
+msgstr "{1} не получает платы и бросает работу"
+
+msgid "Good beast!"
+msgstr "Хороший зверь!"
+
+msgid "{1} locked {2} in a cage"
+msgstr "{1} запирает {2} в клетке"
+
+msgid "outside the gate"
+msgstr "за ворота"
+
+msgid "out of town"
+msgstr "за город"
+
+msgid "{1} carried {2} {3} (no free cage)"
+msgstr "{1} относит {2} {3} (нет свободной клетки)"
+
+msgid "{1} leads Caravan {2}; it waits until you send it out (Work tab, Caravan traders)"
+msgstr "{1} ведёт караван {2}; он ждёт, пока вы его не отправите (вкладка «Работа», «Караванщики»)"
+
+msgid "{1} cannot change caravans while a caravan they would leave or join is loading or on the road."
+msgstr "{1}: нельзя сменить караван, пока караван, который нужно покинуть или к которому нужно присоединиться, грузится или в пути."
+
+msgid "{1} is kept out of the caravans"
+msgstr "{1} не участвует в караванах"
+
+msgid "{1} now guards Caravan {2}"
+msgstr "{1} теперь охраняет караван {2}"
+
+msgid "{1} cannot change caravans while a caravan it would leave or join is loading or on the road."
+msgstr "{1}: нельзя сменить караван, пока караван, который нужно покинуть или к которому нужно присоединиться, грузится или в пути."
+
+msgid "{1} now goes with Caravan {2}"
+msgstr "{1} теперь идёт с караваном {2}"
+
+msgid "caravan guards and animals rearranged evenly over the caravans at home"
+msgstr "охрана и животные караванов поровну распределены по караванам, стоящим дома"
+
+msgid "Caravan {1} held: it stays home after its current trip"
+msgstr "Караван {1} задержан: после текущего похода он остаётся дома"
+
+msgid "Caravan {1} sent out with no guards; it now trades on its own"
+msgstr "Караван {1} отправлен без охраны; теперь он торгует сам"
+
+msgid "Caravan {1} sent out with 1 guard; it now trades on its own"
+msgstr "Караван {1} отправлен с одним стражником; теперь он торгует сам"
+
+msgid "Caravan {1} sent out with {2} guards; it now trades on its own"
+msgstr "Караван {1} отправлен с охраной (стражников: {2}); теперь он торгует сам"
+
+msgid "Caravans now wait for you to send them out: Work tab, Caravan traders"
+msgstr "Теперь караваны ждут, пока вы их не отправите: вкладка «Работа», «Караванщики»"
+
+msgid "a caravan ({1}) bought {2} goods from your merchants for {3} cats (your cut: {4}) and sold them {5} goods for {6} cats"
+msgstr "караван ({1}) купил у ваших торговцев товаров: {2} за {3} катов (ваша доля: {4}) и продал им товаров: {5} за {6} катов"
+
+msgid "a caravan ({1}) bought {2} goods from your merchants for {3} cats (your cut: {4})"
+msgstr "караван ({1}) купил у ваших торговцев товаров: {2} за {3} катов (ваша доля: {4})"
+
+msgid "a caravan ({1}) sold them {2} goods for {3} cats"
+msgstr "караван ({1}) продал вашим торговцам товаров: {2} за {3} катов"
+
+msgid "{1} marked as a work post"
+msgstr "{1}: отмечено как рабочее место"
+
+msgid "{1} is no longer a work post"
+msgstr "{1}: больше не рабочее место"
+
+msgid "town law policy: {1}"
+msgstr "городской закон: {1}"
+
+msgid "{1} suspects {2} of stealing from town stock, though nothing is missing"
+msgstr "{1} подозревает {2} в краже из городского запаса, хотя ничего не пропало"
+
+msgid "stealing from town stock"
+msgstr "кража из городского запаса"
+
+msgid "goods are going missing from town stock"
+msgstr "из городского запаса пропадают товары"
+
+msgid "the day's takings are coming up short"
+msgstr "дневной выручки не хватает"
+
+msgid "a prisoner slipped their cage without the lock being broken"
+msgstr "заключённый выбрался из клетки, не взломав замок"
+
+msgid "word is someone took coin to bend the town's rules"
+msgstr "ходят слухи, что кто-то взял деньги за нарушение городских правил"
+
+msgid "{1} was caught {2} by {3}"
+msgstr "{1} попадается ({2}), заметил(а) {3}"
+
+msgid "{1} informed on {2} to lighten their own sentence"
+msgstr "{1} доносит на {2}, чтобы смягчить свой приговор"
+
+msgid "Steward {1} dropped the charge against {2}"
+msgstr "Управляющий {1} снимает обвинение с {2}"
+
+msgid "dismissed"
+msgstr "снято"
+
+msgid "charge against {1} was dismissed ({2})"
+msgstr "обвинение с {1} снято ({2})"
+
+msgid "{1} was fined {2}c ({3}; {4})"
+msgstr "{1} оштрафован(а) на {2} к ({3}; {4})"
+
+msgid "fined {1}c"
+msgstr "штраф {1} к"
+
+msgid "{1} was stripped of their post ({2})"
+msgstr "{1} лишается должности ({2})"
+
+msgid "stripped of post"
+msgstr "лишён должности"
+
+msgid "{1} is on loan and cannot be exiled"
+msgstr "{1} одолжен(а) другой стороной, изгнать нельзя"
+
+msgid "no free cage for {1}: awaiting your decision"
+msgstr "нет свободной клетки для {1}: ждём вашего решения"
+
+msgid "could not cage {1} right now: awaiting your decision"
+msgstr "сейчас не удалось посадить {1} в клетку: ждём вашего решения"
+
+msgid "{1} was caged for {2}h ({3})"
+msgstr "{1} посажен(а) в клетку на {2} ч ({3})"
+
+msgid "caged {1}h"
+msgstr "клетка на {1} ч"
+
+msgid "{1} was released from the cage ({2})"
+msgstr "{1} выпущен(а) из клетки ({2})"
+
+msgid "released"
+msgstr "отпущен"
+
+msgid "{1} will be kept caged indefinitely ({2})"
+msgstr "{1} останется в клетке бессрочно ({2})"
+
+msgid "caged indefinitely"
+msgstr "бессрочно в клетке"
+
+msgid "{1} is on loan and cannot be expelled or enslaved"
+msgstr "{1} одолжен(а) другой стороной, изгнать или поработить нельзя"
+
+msgid "no free cage to enslave {1}"
+msgstr "нет свободной клетки, чтобы поработить {1}"
+
+msgid "could not cage {1} right now to enslave"
+msgstr "сейчас не удалось посадить {1} в клетку для порабощения"
+
+msgid "could not expel {1} from the faction before enslaving"
+msgstr "не удалось исключить {1} из фракции перед порабощением"
+
+msgid "{1} was expelled and enslaved ({2})"
+msgstr "{1} исключён(а) и порабощён(а) ({2})"
+
+msgid "enslaved"
+msgstr "порабощён"
+
+msgid "became a Fiefdom town"
+msgstr "стал городом Fiefdom"
+
+msgid "stopped being a Fiefdom town"
+msgstr "больше не город Fiefdom"
+
+msgid "Created custom job: {1}"
+msgstr "Создана своя работа: {1}"
+
+msgid "Deleted custom job: {1}"
+msgstr "Удалена своя работа: {1}"
+
+msgid "{1} left {2}"
+msgstr "{1} уходит с работы: {2}"
+
+msgid "{1} started as {2}"
+msgstr "{1} начинает работу: {2}"
+
+msgid "{1} left town after going unpaid ({2})"
+msgstr "{1} покидает город, не получив платы ({2})"
+
+msgid "{1}: removed {2} dismantled building duty"
+msgstr "{1}: снято обязанностей у разобранных зданий: {2}"
+
+msgid "{1}worker wage set to {2}"
+msgstr "{1}плата работникам: {2}"
+
+msgid "{1}guard wage set to {2}"
+msgstr "{1}жалованье стражи: {2}"
+
+msgid "{1}inn bed price set to {2}"
+msgstr "{1}цена койки на постоялом дворе: {2}"
+
+msgid "+8 free guest inn"
+msgstr "+8 бесплатный постоялый двор"
+
+msgid "+7 affordable guest inn"
+msgstr "+7 недорогой постоялый двор"
+
+msgid "+5 open guest inn"
+msgstr "+5 открытый постоялый двор"
+
+msgid "+2 pricey guest inn"
+msgstr "+2 дорогой постоялый двор"
+
+msgid "-2 overpriced guest inn"
+msgstr "-2 слишком дорогой постоялый двор"
+
+msgid "-15 unpaid work posts"
+msgstr "-15 неоплачиваемые рабочие места"
+
+msgid "-12 rock-bottom worker wages"
+msgstr "-12 нищенская плата работникам"
+
+msgid "-6 low worker wages"
+msgstr "-6 низкая плата работникам"
+
+msgid "+6 good worker wages"
+msgstr "+6 хорошая плата работникам"
+
+msgid "+10 generous worker wages"
+msgstr "+10 щедрая плата работникам"
+
+msgid "+15 top worker wages"
+msgstr "+15 высшая плата работникам"
+
+msgid "-10 unpaid guards"
+msgstr "-10 стража без жалованья"
+
+msgid "-8 rock-bottom guard wages"
+msgstr "-8 нищенское жалованье страже"
+
+msgid "-4 low guard wages"
+msgstr "-4 низкое жалованье страже"
+
+msgid "+4 good guard wages"
+msgstr "+4 хорошее жалованье страже"
+
+msgid "+7 generous guard wages"
+msgstr "+7 щедрое жалованье страже"
+
+msgid "+10 top guard wages"
+msgstr "+10 высшее жалованье страже"
+
+msgid "Free residents refuse guard duty at 0 cats; raise guard wages above 0."
+msgstr "Свободные жители не идут в стражу за 0 катов; поднимите жалованье стражи выше 0."
+
+msgid "Free residents refuse paid work at 0 cats; raise worker wages above 0."
+msgstr "Свободные жители не работают за 0 катов; поднимите плату работникам выше 0."
+
+msgid "guard pay is too low"
+msgstr "жалованье стражи слишком низкое"
+
+msgid "worker pay is too low"
+msgstr "плата работникам слишком низкая"
+
+msgid "low guard pay"
+msgstr "низкое жалованье стражи"
+
+msgid "low wages"
+msgstr "низкая плата"
+
+msgid "{1} quit the guards (refuses to serve for 0 cats)"
+msgstr "{1} уходит из стражи (не служит за 0 катов)"
+
+msgid "{1} resigned from guard duty over low pay"
+msgstr "{1} уходит из стражи из-за низкого жалованья"
+
+msgid "{1} quit their post (refuses to work for 0 cats)"
+msgstr "{1} бросает свой пост (не работает за 0 катов)"
+
+msgid "{1} quit their post over low wages"
+msgstr "{1} бросает свой пост из-за низкой платы"
+
+msgid "A lent squad still lives in the {1}: recall it before changing who lives here."
+msgstr "В здании «{1}» всё ещё живёт одолженный отряд: отзовите его, прежде чем менять жильцов."
+
+msgid "{1} town member(s) still live in the {2}: wait for them to move out first."
+msgstr "В здании «{2}» всё ещё живут члены города ({1}): сначала дождитесь, пока они съедут."
+
+msgid "{1} resident(s){2} still live in the {3}, and {4}: mark another Residents home with beds or evict them first."
+msgstr "В здании «{3}» всё ещё живут жители ({1}){2}, а {4}: сначала отметьте другой дом для жителей с кроватями или выселите их."
+
+msgid "{1} guard(s) still live in the {2} and no other guardhouse or Residents home has room: add beds elsewhere or take them off guard duty first."
+msgstr "В здании «{2}» всё ещё живут стражники ({1}), а в других караульнях и домах для жителей нет места: сначала поставьте кровати в другом месте или снимите их со стражи."
+
+msgid "Could not move everyone out of the {1} (destination squad full): mark another home or guardhouse first."
+msgstr "Не удалось переселить всех из здания «{1}» (отряд по новому адресу заполнен): сначала отметьте другой дом или караульню."
+
+msgid "Moved {1} town member(s) out of {2} to other homes; {3} is now set to {4}."
+msgstr "Членов города переселено из здания «{2}» в другие дома: {1}; «{3}» теперь: {4}."
+
+msgid "No home or guardhouse bed available for {1}."
+msgstr "Для {1} нет кровати ни в доме, ни в караульне."
+
+msgid "{1} joined {2}"
+msgstr "{1} вступает: {2}"
+
+msgid "{1} was unassigned from the guards"
+msgstr "{1} снят(а) со стражи"
+
+msgid "{1} has no home to go back to: mark a building for residents first."
+msgstr "{1}: некуда вернуться: сначала отметьте здание для жителей."
+
+msgid "{1} has no free bed in a home to go back to: build a bed in a building residents live in."
+msgstr "{1}: нет свободной кровати в доме, куда можно вернуться: поставьте кровать в здании, где живут жители."
+
+msgid "{1} left the guards and lives in the {2}"
+msgstr "{1} уходит из стражи и живёт в здании «{2}»"
+
+msgid "{1} was paid and the guards are content"
+msgstr "{1}: жалованье выплачено, стража довольна"
+
+msgid "{1} left the guards and the town: unpaid 1 day running"
+msgstr "{1} уходит из стражи и из города: день без оплаты"
+
+msgid "{1} left the guards and the town: unpaid {2} days running"
+msgstr "{1} уходит из стражи и из города: дней подряд без оплаты: {2}"
+
+msgid "guard {1} went unpaid (1 day)"
+msgstr "стражник {1} не получил жалованья (1 день)"
+
+msgid "guard {1} went unpaid ({2} days)"
+msgstr "стражник {1} не получил жалованья (дней: {2})"
+
+msgid "the town has no guard captain"
+msgstr "у города нет капитана стражи"
+
+msgid "{1} became guard captain"
+msgstr "{1} становится капитаном стражи"
+
+msgid "{1} left the gate guards: the gate is gone"
+msgstr "{1} уходит из охраны ворот: ворот больше нет"
+
+msgid "You need {1} cats to hire {2}."
+msgstr "Чтобы нанять {2}, нужно {1} катов."
+
+msgid "{1} could not join {2}."
+msgstr "{1}: не удалось присоединиться к {2}."
+
+msgid "{1}{2} was hired into {3} for {4} cats"
+msgstr "{1}{2} нанят(а) в {3} за {4} катов"
+
+msgid "Glad to be aboard!"
+msgstr "Рад(а) быть с вами!"
+
+msgid "town policy: slavery allowed; jailors enslave prisoners sentenced to it and put slaves to work by day"
+msgstr "закон города: рабство разрешено; тюремщики порабощают приговорённых к этому заключённых и днём отправляют рабов на работу"
+
+msgid "town policy: no slavery; jailors enslave no one and send no slaves out to work"
+msgstr "закон города: без рабства; тюремщики никого не порабощают и не отправляют рабов на работу"
+
+msgid "{1} is now a town jailor"
+msgstr "{1} теперь тюремщик города"
+
+msgid "{1} was freed from slavery"
+msgstr "{1} освобождён(а) от рабства"
+
+msgid "{1} is no longer a jailor"
+msgstr "{1} больше не тюремщик"
+
+msgid "{1} tried to flee the town"
+msgstr "{1} пытается сбежать из города"
+
+msgid "{1} saw no jailor on watch and made a break for it"
+msgstr "{1} не видит тюремщика на посту и пускается в бега"
+
+msgid "{1} enslaved {2}"
+msgstr "{1} порабощает {2}"
+
+msgid "{1} let {2} out to work"
+msgstr "{1} выпускает {2} на работу"
+
+msgid "now attack"
+msgstr "теперь атакуют"
+
+msgid "no longer attack"
+msgstr "больше не атакуют"
+
+msgid "guards {1} {2} on sight"
+msgstr "стражники {1} при встрече: {2}"
+
+msgid "guards {1} anyone of {2} on sight"
+msgstr "стражники {1} при встрече всех из фракции {2}"
+
+msgid "To arms! Muster at the gates!"
+msgstr "К оружию! Все к воротам!"
+
+msgid "To arms! Defend the town!"
+msgstr "К оружию! Защищайте город!"
+
+msgid "Guard Captain {1} mustered 1 guard to {2}"
+msgstr "Капитан стражи {1} собирает одного стражника у {2}"
+
+msgid "Guard Captain {1} mustered {2} guards to {3}"
+msgstr "Капитан стражи {1} собирает стражников у {3}: {2}"
+
+msgid "the guards went after runaway slave {1}"
+msgstr "стража бросается за беглым рабом {1}"
+
+msgid "the guards went after {1} ({2}) on sight"
+msgstr "стража бросается на {1} ({2}) при встрече"
+
+msgid "My wages are late."
+msgstr "Мне задерживают плату."
+
+msgid "I could do with a meal."
+msgstr "Я бы не отказался поесть."
+
+msgid "guards"
+msgstr "стража"
+
+msgid "residents"
+msgstr "жители"
+
+msgid "{1} ({2}) joined the town on loan as {3}"
+msgstr "{1} ({2}) одолжен(а) городу: {3}"
+
+msgid "allowed"
+msgstr "разрешено"
+
+msgid "restricted to leaders"
+msgstr "только для лидеров"
+
+msgid "{1}member town management {2}"
+msgstr "{1}управление городом для участников: {2}"
+
+msgid "enabled"
+msgstr "включено"
+
+msgid "disabled"
+msgstr "выключено"
+
+msgid "{1}auto-caging hostiles {2}"
+msgstr "{1}автоматическое заключение врагов в клетки: {2}"
+
+msgid "now join fights"
+msgstr "теперь вступают в бой"
+
+msgid "now stay out of fights"
+msgstr "теперь не вступают в бой"
+
+msgid "{1}non-guards {2}"
+msgstr "{1}не-стражники {2}"
+
+msgid "{1} leads Road patrol {2}; pick its road on the Work tab (Patrol leaders)"
+msgstr "{1} ведёт дорожный патруль {2}; выберите его дорогу на вкладке «Работа» («Командиры патрулей»)"
+
+msgid "{1} leads Road patrol {2}"
+msgstr "{1} ведёт дорожный патруль {2}"
+
+msgid "Road patrol {1} lost its leader on the road and heads home"
+msgstr "Дорожный патруль {1} потерял командира в пути и возвращается домой"
+
+msgid "{1} is no longer a patrol leader"
+msgstr "{1} больше не командир патруля"
+
+msgid "{1} is no longer a road guard"
+msgstr "{1} больше не дорожный стражник"
+
+msgid "{1} is now a patrol leader"
+msgstr "{1} теперь командир патруля"
+
+msgid "{1} is now a road guard"
+msgstr "{1} теперь дорожный стражник"
+
+msgid "Road patrol {1} has no road now and stays home"
+msgstr "У дорожного патруля {1} больше нет дороги, он остаётся дома"
+
+msgid "Road patrol {1} now patrols the road to {2}"
+msgstr "Дорожный патруль {1} теперь охраняет дорогу в {2}"
+
+msgid "{1} cannot change patrols while a patrol they would leave or join is out on the road."
+msgstr "{1}: нельзя сменить патруль, пока патруль, который нужно покинуть или к которому нужно присоединиться, в пути."
+
+msgid "{1} is kept out of the road patrols"
+msgstr "{1} не участвует в дорожных патрулях"
+
+msgid "{1} now walks with Road patrol {2}"
+msgstr "{1} теперь ходит с дорожным патрулём {2}"
+
+msgid "road guards rearranged evenly over the road patrols at home"
+msgstr "дорожные стражники поровну распределены по патрулям, стоящим дома"
+
+msgid "road patrols now come home to defend the town in a raid"
+msgstr "при набеге дорожные патрули теперь возвращаются защищать город"
+
+msgid "road patrols now stay on their roads in a raid"
+msgstr "при набеге дорожные патрули теперь остаются на своих дорогах"
+
+msgid "Road patrol {1} set out along the road to {2}"
+msgstr "Дорожный патруль {1} выходит на дорогу в {2}"
+
+msgid "Road patrol {1} lost its leader to captors and heads home"
+msgstr "Дорожный патруль {1} потерял командира, его захватили, и патруль возвращается домой"
+
+msgid "Road patrol {1} is home with its leader hurt and rests"
+msgstr "Дорожный патруль {1} дома, командир ранен, патруль отдыхает"
+
+msgid "Road patrol {1} turns home: half of it is down"
+msgstr "Дорожный патруль {1} поворачивает домой: половина повержена"
+
+msgid "Road patrol {1} runs home to defend the town"
+msgstr "Дорожный патруль {1} бежит домой защищать город"
+
+msgid "Road patrol {1} turns home: its road is gone"
+msgstr "Дорожный патруль {1} поворачивает домой: его дороги больше нет"
+
+msgid "Road patrol {1} turns home: {2} is hostile"
+msgstr "Дорожный патруль {1} поворачивает домой: {2} враждебен"
+
+msgid "Road patrol {1} stays with its downed on the road"
+msgstr "Дорожный патруль {1} остаётся на дороге со своими павшими"
+
+msgid "Road patrol {1} turns home early after a member went down"
+msgstr "Дорожный патруль {1} раньше времени поворачивает домой: один из бойцов повержен"
+
+msgid "Road patrol {1} rests in {2} until its next shift"
+msgstr "Дорожный патруль {1} отдыхает в {2} до следующей смены"
+
+msgid "Road patrol {1} could not reach {2} in time and turns home"
+msgstr "Дорожный патруль {1} не успел дойти до {2} и поворачивает домой"
+
+msgid "Road patrol {1} could not find its way home and stops; its people walk home on their own"
+msgstr "Дорожный патруль {1} не нашёл дороги домой и распускается; бойцы идут домой сами"
+
+msgid "Road patrol {1} goes back to its road: the town is quiet"
+msgstr "Дорожный патруль {1} возвращается на свою дорогу: в городе спокойно"
+
+msgid "Road patrol {1} is home and rests ({2})"
+msgstr "Дорожный патруль {1} дома и отдыхает ({2})"
+
+msgid "Road patrol {1} set out short on {2} (stock more in town stock)"
+msgstr "Дорожный патруль {1} вышел, не хватает: {2} (пополните городской запас)"
+
+msgid "its town"
+msgstr "свой город"
+
+msgid "Road patrol {1} could not find the road to {2} and turns home"
+msgstr "Дорожный патруль {1} не нашёл дорогу в {2} и поворачивает домой"
+
+msgid "{1} carried {2} safely back to town"
+msgstr "{1} благополучно приносит {2} в город"
+
+msgid "{1}{2} brought down in town are now {3}"
+msgstr "{1}{2}, поверженные в городе, теперь: {3}"
+
+msgid "{1}with no steward, prisoners are {2}"
+msgstr "{1}без управляющего заключённых: {2}"
+
+msgid "{1}runaway slaves are {2}"
+msgstr "{1}беглых рабов: {2}"
+
+msgid "{1}slaves are never freed"
+msgstr "{1}рабов никогда не освобождают"
+
+msgid "{1}slaves go free after {2} days of service"
+msgstr "{1}рабы выходят на свободу после службы (дней: {2})"
+
+msgid "{1}porters {2}"
+msgstr "{1}носильщики: {2}"
+
+msgid "runaway {1} was let go"
+msgstr "беглеца {1} отпускают"
+
+msgid "{1} was let go (no steward to judge them)"
+msgstr "{1} отпущен(а) (некому судить)"
+
+msgid "{1} is sentenced to death"
+msgstr "{1} приговорён(а) к смерти"
+
+msgid "{1} is sentenced to slavery"
+msgstr "{1} приговорён(а) к рабству"
+
+msgid "{1} served {2} days, was set free and stayed on as a resident"
+msgstr "{1} отслужил(а) дней: {2}, получил(а) свободу и остаётся жителем"
+
+msgid "{1} served {2} days and was set free"
+msgstr "{1} отслужил(а) дней: {2} и получает свободу"
+
+msgid "{1}executed {2}"
+msgstr "{1}казнён(а) {2}"
+
+msgid "{1} was paid and is back at work"
+msgstr "{1}: плата получена, снова за работой"
+
+msgid "{1}{2} now takes {3}"
+msgstr "{1}{2}: теперь принимает {3}"
+
+msgid "{1}{2} now takes {3} (1 worker stepped off)"
+msgstr "{1}{2}: теперь принимает {3} (один работник ушёл)"
+
+msgid "{1}{2} now takes {3} ({4} workers stepped off)"
+msgstr "{1}{2}: теперь принимает {3} (ушли работники: {4})"
+
+msgid "{1} took the post: {2} ({3})"
+msgstr "{1} занимает пост: {2} ({3})"
+
+msgid "{1} took the post at the {2} ({3})"
+msgstr "{1} занимает пост: {2} ({3})"
+
+msgid "{1} left the post at the {2}"
+msgstr "{1} оставляет пост: {2}"
+
+msgid "day hours"
+msgstr "дневные часы"
+
+msgid "night hours"
+msgstr "ночные часы"
+
+msgid "two shifts, day and night"
+msgstr "две смены, день и ночь"
+
+msgid "Road patrols now keep {1}"
+msgstr "Дорожные патрули теперь работают: {1}"
+
+msgid "{1} left the gate guards: the new hours have no place for them"
+msgstr "{1} уходит из охраны ворот: в новом расписании нет места"
+
+msgid "{1} has no post now: the new hours have no place for them"
+msgstr "{1} теперь без поста: в новом расписании нет места"
+
+msgid "two shifts"
+msgstr "две смены"
+
+msgid "The {1} work now keeps {2}"
+msgstr "Работа «{1}» теперь идёт: {2}"
+
+msgid "{1} has no post now: the work takes fewer people"
+msgstr "{1} теперь без поста: на работе нужно меньше людей"
+
+msgid "The {1} work takes as many as it has places for again"
+msgstr "Работа «{1}» снова принимает столько людей, сколько есть мест"
+
+msgid "The {1} work is closed: nobody is sent to it"
+msgstr "Работа «{1}» закрыта: туда никого не отправляют"
+
+msgid "1 idle resident refused work over low wages"
+msgstr "Один свободный житель отказался от работы из-за низкой платы"
+
+msgid "{1} idle residents refused work over low wages"
+msgstr "Свободные жители отказались от работы из-за низкой платы: {1}"
+
+msgid "{1} has no post now: the {2} is gone"
+msgstr "{1} теперь без поста: «{2}» больше нет"
+
+msgid "{1} was enslaved by outsiders!"
+msgstr "{1} порабощён(а) чужаками!"
+
+msgid "{1} ({2}) was enslaved!"
+msgstr "{1} ({2}) порабощён(а)!"
+
+msgid "{1} was captured by outsiders!"
+msgstr "{1} захвачен(а) чужаками!"
+
+msgid "{1} ({2}) was captured!"
+msgstr "{1} ({2}) захвачен(а)!"
+
+msgid "{1} is missing from town!"
+msgstr "{1} пропал(а) из города!"
+
+msgid "{1} returned to town"
+msgstr "{1} возвращается в город"
+
+msgid "{1} left the town hungry"
+msgstr "{1} покидает город голодным"
+
+msgid "{1} leads {2} while its {3} is down"
+msgstr "{1} ведёт {2}, пока {3} повержен"
+
+msgid "{1} leads {2} home"
+msgstr "{1} ведёт {2} домой"
+
+msgid "{1}'s home is gone; they now live in the {2}"
+msgstr "Дома {1} больше нет; теперь живёт в здании «{2}»"
+
+msgid "{1} came back with {2} but has no home to go to: build a bed in a building residents live in"
+msgstr "{1} вернулся(-лась) с {2}, но идти некуда: поставьте кровать в здании, где живут жители"
+
+msgid "{1} is now a town porter"
+msgstr "{1} теперь носильщик города"
+
+msgid "{1} is no longer a porter"
+msgstr "{1} больше не носильщик"
+
+msgid "{1} was paid and works as a porter again"
+msgstr "{1}: плата получена, снова работает носильщиком"
+
+msgid "{1} went unpaid and stopped porter work"
+msgstr "{1} не получает платы и бросает работу носильщика"
+
+msgid "opened to settlers"
+msgstr "открыт для поселенцев"
+
+msgid "closed to settlers"
+msgstr "закрыт для поселенцев"
+
+msgid "{1} cannot be steward: the steward must be one of the town's own people"
+msgstr "{1} не может быть управляющим: управляющий должен быть из жителей города"
+
+msgid "{1} cannot be steward while a guard: take them off guard duty first"
+msgstr "{1} не может быть управляющим, пока служит в страже: сначала снимите со стражи"
+
+msgid "{1} is now steward ({2})"
+msgstr "{1} теперь управляющий ({2})"
+
+msgid "{1} is on loan from another mod and cannot be evicted."
+msgstr "{1} одолжен(а) другим модом, выселить нельзя."
+
+msgid "{1} left the town: {2}"
+msgstr "{1} покидает город: {2}"
+
+msgid "{1}{2} was evicted"
+msgstr "{1}{2} выселен(а)"
+
+msgid "{1} is at its population cap."
+msgstr "{1}: достигнут предел населения."
+
+msgid "No home in {1}: mark a building for residents first."
+msgstr "В {1} нет дома: сначала отметьте здание для жителей."
+
+msgid "No free bed in {1}: build a bed in a residents' home first."
+msgstr "В {1} нет свободной кровати: сначала поставьте кровать в доме для жителей."
+
+msgid "{1} could not move into the {2}."
+msgstr "{1}: не удалось поселиться в здании «{2}»."
+
+msgid "{1} could not rejoin {2}."
+msgstr "{1}: не удалось вернуться в {2}."
+
+msgid "a group on its way never arrived"
+msgstr "группа в пути так и не пришла"
+
+msgid "Settlers at {1} ask to stay. Answer them in the Town window."
+msgstr "Поселенцы в {1} просят разрешения остаться. Ответьте им в окне города."
+
+msgid "could not move in: {1}"
+msgstr "не смогли поселиться: {1}"
+
+msgid "taken in by you ({1} kept out by your rules moved on)"
+msgstr "приняты вами (не пропущенные вашими правилами ушли дальше: {1})"
+
+msgid "taken in by you"
+msgstr "приняты вами"
+
+msgid "{1}, said {2}"
+msgstr "{1}, сказал(а) {2}"
+
+msgid "{1}, said {2} ({3} kept out by your rules turned away)"
+msgstr "{1}, сказал(а) {2} (не пропущенные вашими правилами развернулись: {3})"
+
+msgid "turned away by {1}: {2}"
+msgstr "отказ от {1}: {2}"
+
+msgid "{1} turned settlers away from {2}: {3}."
+msgstr "{1} отказывает поселенцам в {2}: {3}."
+
+msgid "{1} settlers"
+msgstr "поселенцы ({1})"
+
+msgid "a group was accepted but no one could move in"
+msgstr "группу приняли, но никто не смог поселиться"
+
+msgid "{1} {2} ({3}) moved in."
+msgstr "{1} {2} ({3}): поселились."
+
+msgid "{1} {2} ({3}) moved into {4}."
+msgstr "{1} {2} ({3}): поселились в {4}."
+
+msgid "{1} ({2}) moved in: {3}"
+msgstr "{1} ({2}): поселились: {3}"
+
+msgid "{1} ({2}) moved into {3}: {4}. The Town window's news has the details."
+msgstr "{1} ({2}): поселились в {3}: {4}. Подробности в новостях окна города."
+
+msgid "visitors ({1}) {2}"
+msgstr "гости ({1}): {2}"
+
+msgid "a group ({1}) {2}"
+msgstr "группа ({1}): {2}"
+
+msgid "-20 none of your people in town to guard it"
+msgstr "-20 в городе нет ваших людей для охраны"
+
+msgid "+15 guarded ({1} of your people in town)"
+msgstr "+15 под охраной (ваших людей в городе: {1})"
+
+msgid "+5 thinly guarded ({1} of your people for {2} residents)"
+msgstr "+5 слабая охрана (ваших людей: {1}, жителей: {2})"
+
+msgid "+10 goods for sale"
+msgstr "+10 товары на продажу"
+
+msgid "+10 food for sale"
+msgstr "+10 еда на продажу"
+
+msgid "+{1} active merchant (1 shop)"
+msgid_plural "+{1} active merchants ({2} shops)"
+msgstr[0] "+{1} работающие торговцы (лавок: {2})"
+msgstr[1] "+{1} работающие торговцы (лавок: {2})"
+msgstr[2] "+{1} работающие торговцы (лавок: {2})"
+
+msgid "-{1} {2} resident killed in the last three days"
+msgid_plural "-{1} {2} residents killed in the last three days"
+msgstr[0] "-{1} убито жителей за последние три дня: {2}"
+msgstr[1] "-{1} убито жителей за последние три дня: {2}"
+msgstr[2] "-{1} убито жителей за последние три дня: {2}"
+
+msgid "-{1} {2} resident left unhappy in the last three days"
+msgid_plural "-{1} {2} residents left unhappy in the last three days"
+msgstr[0] "-{1} недовольных жителей ушло за последние три дня: {2}"
+msgstr[1] "-{1} недовольных жителей ушло за последние три дня: {2}"
+msgstr[2] "-{1} недовольных жителей ушло за последние три дня: {2}"
+
+msgid "{1}{2} from other mods"
+msgstr "{1}{2} от других модов"
+
+msgid "{1} is gone"
+msgstr "{1} больше нет"
+
+msgid "{1} is no longer one of the town's"
+msgstr "{1} больше не принадлежит городу"
+
+msgid "{1} died"
+msgstr "{1} погибает"
+
+msgid "steward {1} died"
+msgstr "управляющий {1} погибает"
+
+msgid "steward {1} let {2} go"
+msgstr "управляющий {1} отпускает {2}"
+
+msgid "steward {1} let {2} go free"
+msgstr "управляющий {1} отпускает {2} на свободу"
+
+msgid "steward {1} sentenced {2} to slavery"
+msgstr "управляющий {1} приговаривает {2} к рабству"
+
+msgid "steward {1} sentenced {2} to death"
+msgstr "управляющий {1} приговаривает {2} к смерти"
+
+msgid "There's work for you. Get to it."
+msgstr "Для тебя есть работа. Приступай."
+
+msgid "{1}'s sentence is left to the steward"
+msgstr "приговор {1} оставлен на усмотрение управляющего"
+
+msgid "{1} was let go"
+msgstr "{1} отпущен(а)"
+
+msgid "steward {1} was paid and is back at work"
+msgstr "управляющий {1}: плата получена, снова за работой"
+
+msgid "steward {1} left the town: unpaid 1 day running"
+msgstr "управляющий {1} покидает город: день без оплаты"
+
+msgid "steward {1} left the town: unpaid {2} days running"
+msgstr "управляющий {1} покидает город: дней подряд без оплаты: {2}"
+
+msgid "is no longer steward"
+msgstr "больше не управляющий"
+
+msgid "steward {1} went unpaid and stopped working"
+msgstr "управляющий {1} не получает платы и бросает работу"
+
+msgid "{1} bought {2} from {3} for {4} cats"
+msgstr "{1} покупает у {3}: {2} за {4} катов"
+
+msgid "merchants paid you {1} cats ({2}% of their visitor sales)"
+msgstr "торговцы заплатили вам {1} катов ({2}% от продаж гостям)"
+
+msgid "town traders now trade with {1}"
+msgstr "торговцы города теперь торгуют с {1}"
+
+msgid "{1} is now a town trader"
+msgstr "{1} теперь торговец города"
+
+msgid "{1} is now a caravan guard"
+msgstr "{1} теперь охраняет караваны"
+
+msgid "{1} is no longer a caravan guard"
+msgstr "{1} больше не охраняет караваны"
+
+msgid "{1} is no longer a town trader"
+msgstr "{1} больше не торговец города"
+
+msgid "A trader"
+msgstr "Торговец"
+
+msgid "{1} was lost on the road to {2}"
+msgstr "{1} пропал(а) по дороге в {2}"
+
+msgid "{1} was killed on the road to {2}"
+msgstr "{1} убит(а) по дороге в {2}"
+
+msgid "{1} set out for {2} with {3} trade goods"
+msgstr "{1} отправляется в {2} с товаром (штук: {3})"
+
+msgid "{1} turned back from {2}: no trade goods left to sell"
+msgstr "{1} поворачивает назад от {2}: товара на продажу не осталось"
+
+msgid "{1} could not reach {2} in time and turned back"
+msgstr "{1} не успевает дойти до {2} и поворачивает назад"
+
+msgid "{1} could not find a road to {2} and turned back"
+msgstr "{1} не находит дороги в {2} и поворачивает назад"
+
+msgid "{1} turned back from {2}: faction is hostile"
+msgstr "{1} поворачивает назад от {2}: фракция враждебна"
+
+msgid "{1} could not finish trading in {2} and turned back"
+msgstr "{1} не может закончить торговлю в {2} и поворачивает назад"
+
+msgid "{1} left {2}: faction is hostile"
+msgstr "{1} покидает {2}: фракция враждебна"
+
+msgid "{1} left {2}: shops stayed closed"
+msgstr "{1} покидает {2}: лавки так и не открылись"
+
+msgid "{1} is waiting at the bar in {2} for shops to open"
+msgstr "{1} ждёт в баре в {2}, пока откроются лавки"
+
+msgid "{1} is waiting in {2} for shops to open"
+msgstr "{1} ждёт в {2}, пока откроются лавки"
+
+msgid "{1} returned home from {2}"
+msgstr "{1} возвращается домой из {2}"
+
+msgid "{1} ended the return trip from {2}"
+msgstr "{1} завершает обратный путь из {2}"
+
+msgid "{1} arrived in {2} with nothing left to sell"
+msgstr "{1} прибывает в {2}, но продавать уже нечего"
+
+msgid "{1} sold {2} goods at {3} for {4} cats"
+msgstr "{1} продаёт в {3} товаров: {2} за {4} катов"
+
+msgid "Select one of your characters wearing the outfit you want to use as a uniform."
+msgstr "Выберите своего персонажа в той одежде, которую хотите сделать формой."
+
+msgid "cleared the {1} uniform"
+msgstr "форма «{1}» сброшена"
+
+msgid "{1} wears no clothing or armour for the slave uniform (slaves are not issued weapons)."
+msgstr "На {1} нет одежды или брони для формы рабов (оружие рабам не выдают)."
+
+msgid "{1} wears no armour or weapon to make a uniform of."
+msgstr "На {1} нет брони или оружия, из которых можно сделать форму."
+
+msgid "the {1} uniform is now what {2} wears: {3}"
+msgstr "форма «{1}» теперь как у {2}: {3}"
+
+msgid "the guards no longer wear a uniform"
+msgstr "стража больше не носит форму"
+
+msgid "the guard uniform is now what {1} wears: {2}"
+msgstr "форма стражи теперь как у {1}: {2}"
+
+msgid "{1}: {2}. Put them in town stock or a guardhouse armory, or sell them in a town shop"
+msgstr "{1}: {2}. Положите их в городской запас или в оружейную караульни либо продавайте в лавке города"
+
+msgid "none"
+msgstr "нет"
+
+msgid "Right-click one of the town's people and choose Make town steward."
+msgstr "Щёлкните правой кнопкой по одному из жителей города и выберите «Назначить управляющим»."
+
+msgid "Away from town, down or unpaid: groups wait for your answer and prisoners for a sentence until they are back."
+msgstr "Вне города, повержен или без оплаты: группы ждут вашего ответа, а заключённые приговора, пока он не вернётся."
+
+msgid "away"
+msgstr "отсутствует"
+
+msgid "Your steward is out of the world: groups wait for your answer."
+msgstr "Ваш управляющий вне мира: группы ждут вашего ответа."
+
+msgid "{1} (away or down)"
+msgstr "{1} (отсутствует или повержен)"
+
+msgid "unknown"
+msgstr "неизвестно"
+
+msgid "Blank (no duties)"
+msgstr "Пусто (без обязанностей)"
+
+msgid "Prison Warden (Captain + Jailor + Patrol)"
+msgstr "Начальник тюрьмы (капитан + тюремщик + патруль)"
+
+msgid "Copy: Town Porter"
+msgstr "Копия: носильщик города"
+
+msgid "Copy: Town Jailor"
+msgstr "Копия: тюремщик города"
+
+msgid "Copy: Town Guard"
+msgstr "Копия: стражник города"
+
+msgid "Copy: Guard Captain"
+msgstr "Копия: капитан стражи"
+
+msgid "Copy: Field Medic (Aid + Robotics + Rescue)"
+msgstr "Копия: полевой медик (помощь + роботехника + спасение)"
+
+msgid "Copy: Town Engineer"
+msgstr "Копия: инженер города"
+
+msgid "Copy: Town Farmer (All farms + Haul)"
+msgstr "Копия: фермер города (все фермы + перенос)"
+
+msgid "Copy: Town Butcher (Butcher + Tidy + Haul)"
+msgstr "Копия: мясник города (разделка + уборка + перенос)"
+
+msgid "Copy: Beast Handler"
+msgstr "Копия: зверовод"
+
+msgid "Copy: Town Steward"
+msgstr "Копия: управляющий города"
+
+msgid "Copy: Gate Guard ({1})"
+msgstr "Копия: охрана ворот ({1})"
+
+msgid "Copy: {1}"
+msgstr "Копия: {1}"
+
+msgid "(other town)"
+msgstr "(другой город)"
+
+msgid "Copy custom: {1}{2}"
+msgstr "Копия своей: {1}{2}"
+
+msgid "Outdoors"
+msgstr "Снаружи"
+
+msgid "awaiting decision"
+msgstr "ждёт решения"
+
+msgid "caged"
+msgstr "в клетке"
+
+msgid "caged ({1}h left)"
+msgstr "в клетке (осталось {1} ч)"
+
+msgid "someone"
+msgstr "кто-то"
+
+msgid "outside"
+msgstr "снаружи"
+
+msgid "Porters"
+msgstr "Носильщики"
+
+msgid "around town"
+msgstr "по городу"
+
+msgid "Jailors"
+msgstr "Тюремщики"
+
+msgid "cages & prisoners"
+msgstr "клетки и заключённые"
+
+msgid "Caravan traders"
+msgstr "Караванщики"
+
+msgid "caravan runs"
+msgstr "походы караванов"
+
+msgid "Caravan guards"
+msgstr "Охрана караванов"
+
+msgid "escorting traders"
+msgstr "сопровождение торговцев"
+
+msgid "Patrol leaders"
+msgstr "Командиры патрулей"
+
+msgid "road patrols"
+msgstr "дорожные патрули"
+
+msgid "Road guards"
+msgstr "Дорожные стражники"
+
+msgid "walking the roads"
+msgstr "обход дорог"
+
+msgid "Beast handlers"
+msgstr "Звероводы"
+
+msgid "town animals"
+msgstr "животные города"
+
+msgid "{1} (backpack)"
+msgstr "{1} (рюкзак)"
+
+msgid "{1} (needs backpack)"
+msgstr "{1} (нужен рюкзак)"
+
+msgid "Caravan pack animals"
+msgstr "Вьючные животные караванов"
+
+msgid "carrying surplus"
+msgstr "везут излишки"
+
+msgid "Guard animals"
+msgstr "Сторожевые животные"
+
+msgid "patrolling with guards"
+msgstr "патрулируют со стражей"
+
+msgid "Caravan guard animals"
+msgstr "Животные охраны караванов"
+
+msgid "escorting caravans"
+msgstr "сопровождают караваны"
+
+msgid "Town guards"
+msgstr "Стража города"
+
+msgid "patrolling the town"
+msgstr "патрулируют город"
+
+msgid "Gate guards"
+msgstr "Охрана ворот"
+
+msgid "no duties yet"
+msgstr "пока без обязанностей"
+
+msgid "nothing"
+msgstr "ничего"
+
+msgid "Food"
+msgstr "Еда"
+
+msgid "Medicine"
+msgstr "Медицина"
+
+msgid "Drugs"
+msgstr "Наркотики"
+
+msgid "Weapons"
+msgstr "Оружие"
+
+msgid "Armor"
+msgstr "Броня"
+
+msgid "Bags"
+msgstr "Сумки"
+
+msgid "Robotics"
+msgstr "Роботехника"
+
+msgid "General"
+msgstr "Разное"
+
+msgid "here now"
+msgstr "сейчас здесь"
+
+msgid "seen today"
+msgstr "видели сегодня"
+
+msgid "seen {1} days ago"
+msgstr "видели дней назад: {1}"
+
+msgid "in your faction"
+msgstr "в вашей фракции"
+
+msgid "not seen lately"
+msgstr "давно не видели"
+
+msgid "{1} (not in this game)"
+msgstr "{1} (нет в этой игре)"
+
+msgid "woman"
+msgstr "женщина"
+
+msgid "man"
+msgstr "мужчина"
+
+msgid "porter, day and night"
+msgstr "носильщик, день и ночь"
+
+msgid "jailor, day and night"
+msgstr "тюремщик, день и ночь"
+
+msgid "caravan trader ({1} {2})"
+msgstr "караванщик ({1} {2})"
+
+msgid "caravan trader"
+msgstr "караванщик"
+
+msgid "caravan guard"
+msgstr "охрана каравана"
+
+msgid "beast handler, day and night"
+msgstr "зверовод, день и ночь"
+
+msgid "patrol leader, Road patrol {1} ({2})"
+msgstr "командир патруля, дорожный патруль {1} ({2})"
+
+msgid "patrol leader"
+msgstr "командир патруля"
+
+msgid "road guard, Road patrol {1}"
+msgstr "дорожный стражник, дорожный патруль {1}"
+
+msgid "road guard, in no patrol"
+msgstr "дорожный стражник, без патруля"
+
+msgid "town guard ({1})"
+msgstr "стражник города ({1})"
+
+msgid "gate guard, {1}"
+msgstr "охрана ворот, {1}"
+
+msgid "custom job"
+msgstr "своя работа"
+
+msgid "travellers"
+msgstr "путники"
+
+msgid "Visitors ({1}) are on their way."
+msgstr "Гости ({1}) в пути."
+
+msgid "Visitors ({1}) are in town."
+msgstr "Гости ({1}) в городе."
+
+msgid "A group ({1}) is on its way."
+msgstr "Группа ({1}) в пути."
+
+msgid "A group ({1}) you took in will move in when you are near."
+msgstr "Принятая вами группа ({1}) поселится, когда вы будете рядом."
+
+msgid "A group ({1}) waits outside town for your answer."
+msgstr "Группа ({1}) ждёт за городом вашего ответа."
+
+msgid "A group ({1}) has no one left to settle."
+msgstr "В группе ({1}) не осталось никого, кто мог бы поселиться."
+
+msgid "{1} man"
+msgstr "{1} мужчина"
+
+msgid "{1} men"
+msgstr "мужчин: {1}"
+
+msgid "{1} woman"
+msgstr "{1} женщина"
+
+msgid "{1} women"
+msgstr "женщин: {1}"
+
+msgid "{1} of {2} people ({3}) match your settler rules and ask to live here ({4} kept out by your rules will move on)"
+msgstr "{1} из {2} ({3}) подходят под ваши правила для поселенцев и просят разрешения жить здесь (не пропущенные вашими правилами уйдут дальше: {4})"
+
+msgid "1 person ({1}) asks to live here"
+msgstr "Один человек ({1}) просит разрешения жить здесь"
+
+msgid "{1} people ({2}) ask to live here"
+msgstr "Люди ({2}, всего {1}) просят разрешения жить здесь"
+
+msgid ". They bring {1} cats of their own into their home's purse"
+msgstr ". Они приносят в кошелёк своего дома собственные {1} катов"
+
+msgid ". They bring no money"
+msgstr ". Денег у них нет"
+
+msgid "and carry weapons."
+msgstr "и они при оружии."
+
+msgid "and come unarmed."
+msgstr "и они без оружия."
+
+msgid "Closed: no settlers come."
+msgstr "Закрыто: поселенцы не приходят."
+
+msgid "A group is coming: no other comes until it has settled or gone."
+msgstr "Идёт группа: другие не придут, пока она не поселится или не уйдёт."
+
+msgid "No home yet: let residents live in a building (its own panel)."
+msgstr "Домов пока нет: разрешите жителям жить в здании (на его панели)."
+
+msgid "The town is at its cap."
+msgstr "Город достиг предела."
+
+msgid "No matching group anywhere: check the Races tab, weather setting, or faction relations."
+msgstr "Подходящих групп нигде нет: проверьте вкладку рас, настройку погоды или отношения фракций."
+
+msgid "No free bed: build beds in a residents' home (robotic races need no bed)."
+msgstr "Нет свободных кроватей: поставьте кровати в доме для жителей (роботам кровать не нужна)."
+
+msgid "Not enough free beds for any matching group: build more beds in a residents' home."
+msgstr "Ни для одной подходящей группы не хватает свободных кроватей: поставьте больше кроватей в доме для жителей."
+
+msgid "The pull is below {1}: nobody wants to come."
+msgstr "Притягательность ниже {1}: никто не хочет приходить."
+
+msgid "New town: settlers are looking your way and should head over soon."
+msgstr "Новый город: поселенцы присматриваются к нему и скоро должны прийти."
+
+msgid "Settlers roll periodically (about every {1} hours on average)."
+msgstr "Поселенцы приходят время от времени (в среднем примерно раз в {1} ч)."
+
+msgid "Settlers roll periodically (about every {1} days on average)."
+msgstr "Поселенцы приходят время от времени (в среднем примерно раз в {1} дн.)."
+
+msgid "escaped"
+msgstr "сбежал"
+
+msgid "in cage"
+msgstr "в клетке"
+
+msgid "working at {1} (unpaid)"
+msgstr "работает: {1} (без оплаты)"
+
+msgid "returning to cage"
+msgstr "возвращается в клетку"
+
+msgid "Animal"
+msgstr "Животное"
+
+msgid "guard animal"
+msgstr "сторожевое животное"
+
+msgid "caravan pack animal"
+msgstr "вьючное животное каравана"
+
+msgid "caravan guard animal"
+msgstr "животное охраны каравана"
+
+msgid "assigned"
+msgstr "назначено"
+
+msgid "roaming"
+msgstr "бродит"
+
+msgid "visitors ({1}) found nothing they could buy"
+msgstr "гости ({1}) не нашли ничего, что могли бы купить"
+
+msgid "visitors ({1}) bought 1 item for {2} cats (your cut: {3} cats)"
+msgstr "гости ({1}) купили одну вещь за {2} катов (ваша доля: {3} катов)"
+
+msgid "visitors ({1}) bought {2} items for {3} cats (your cut: {4} cats)"
+msgstr "гости ({1}) купили вещей: {2} за {3} катов (ваша доля: {4} катов)"
+
+msgid "visitors ({1}) bought 1 item for {2} cats"
+msgstr "гости ({1}) купили одну вещь за {2} катов"
+
+msgid "visitors ({1}) bought {2} items for {3} cats"
+msgstr "гости ({1}) купили вещей: {2} за {3} катов"
+
+msgid "visitors ({1}) passed on the {2} ({3} cats/bed was too steep)"
+msgstr "гости ({1}) не стали ночевать в {2} ({3} катов за койку слишком дорого)"
+
+msgid "visitors ({1}) could not afford the {2} ({3} cats/bed)"
+msgstr "гостям ({1}) не по карману {2} ({3} катов за койку)"
+
+msgid "visitors ({1}) stayed the night at the {2} (1 bed, {3})"
+msgstr "гости ({1}) переночевали в {2} (одна койка, {3})"
+
+msgid "visitors ({1}) stayed the night at the {2} ({3} beds, {4})"
+msgstr "гости ({1}) переночевали в {2} (коек: {3}, {4})"
+
+msgid "a caravan ({1}) came to trade"
+msgstr "караван ({1}) пришёл торговать"
+
+msgid "visitors ({1}) came to town"
+msgstr "гости ({1}) пришли в город"
+
+msgid "Day {1}: {2}"
+msgstr "День {1}: {2}"
+
+msgid "Overview"
+msgstr "Обзор"
+
+msgid "Work"
+msgstr "Работа"
+
+msgid "Residents"
+msgstr "Жители"
+
+msgid "Settlers"
+msgstr "Поселенцы"
+
+msgid "Policies"
+msgstr "Законы"
+
+msgid "All"
+msgstr "Все"
+
+msgid "Production"
+msgstr "Производство"
+
+msgid "Shops"
+msgstr "Лавки"
+
+msgid "Defense"
+msgstr "Оборона"
+
+msgid "Town Roles"
+msgstr "Должности"
+
+msgid "Animals"
+msgstr "Животные"
+
+msgid "Custom"
+msgstr "Свои"
+
+msgid "Sort: By Type"
+msgstr "Сорт.: по типу"
+
+msgid "Sort: A to Z"
+msgstr "Сорт.: А-Я"
+
+msgid "Sort: By Building"
+msgstr "Сорт.: по зданию"
+
+msgid "Turn this outpost into a Fiefdom town. Nothing changes until you let residents live in a building and open it to settlers."
+msgstr "Сделать этот форпост городом Fiefdom. Ничего не изменится, пока вы не разрешите жителям жить в здании и не откроете город для поселенцев."
+
+msgid "Fiefdom"
+msgstr "Fiefdom"
+
+msgid "Make a town"
+msgstr "Сделать городом"
+
+msgid "Open the Fiefdom window: overview, work posts, residents, settlers and policies."
+msgstr "Открыть окно Fiefdom: обзор, рабочие места, жители, поселенцы и законы."
+
+msgid "Town window"
+msgstr "Окно города"
+
+msgid "Work post: Yes"
+msgstr "Рабочее место: да"
+
+msgid "Work post: No"
+msgstr "Рабочее место: нет"
+
+msgid "This cosmetic furniture is a Fiefdom work post (staff it on the Work tab). Press to unmark it."
+msgstr "Эта декоративная мебель является рабочим местом Fiefdom (назначьте работника на вкладке «Работа»). Нажмите, чтобы снять отметку."
+
+msgid "Mark this cosmetic furniture as a Fiefdom work post so a resident can be assigned to staff it."
+msgstr "Отметить эту декоративную мебель как рабочее место Fiefdom, чтобы назначить туда жителя."
+
+msgid "Settlers live here, one per bed (robots need no bed). Press to switch to Guards (residents automatically move to other homes with room)."
+msgstr "Здесь живут поселенцы, по одному на кровать (роботам кровать не нужна). Нажмите, чтобы переключить на стражу (жители сами переедут в другие дома, где есть место)."
+
+msgid "The town's guards live here, one per bed. Press to make it a guest inn (guards automatically move to another guardhouse or home with room)."
+msgstr "Здесь живёт стража города, по одному на кровать. Нажмите, чтобы сделать постоялый двор (стражники сами переедут в другую караульню или дом, где есть место)."
+
+msgid "Visiting travellers rent beds here for the night when the building is open to the public. Press to house nobody."
+msgstr "Когда здание открыто для всех, путники снимают здесь койки на ночь. Нажмите, чтобы никого не селить."
+
+msgid "Nobody the town places lives here. Press to let settlers move in, one per bed."
+msgstr "Город никого здесь не селит. Нажмите, чтобы впустить поселенцев, по одному на кровать."
+
+msgid "Guards"
+msgstr "Стража"
+
+msgid "Guests"
+msgstr "Гости"
+
+msgid "Nobody"
+msgstr "Никто"
+
+msgid "Lives here: {1}"
+msgstr "Живут здесь: {1}"
+
+msgid "Boxes inside: All town stock"
+msgstr "Ящики внутри: всё в городской запас"
+
+msgid "Boxes inside: As marked"
+msgstr "Ящики внутри: по отметкам"
+
+msgid "Every storage box inside is town stock, whatever its own mark. Press to go by each box's own mark."
+msgstr "Все ящики внутри идут в городской запас, как бы они ни были отмечены. Нажмите, чтобы учитывать отметку каждого ящика."
+
+msgid "Each storage box inside keeps its own mark. Press to make every box inside town stock."
+msgstr "Каждый ящик внутри сохраняет свою отметку. Нажмите, чтобы все ящики внутри шли в городской запас."
+
+msgid "{1}, {2} cats"
+msgstr "{1}, {2} катов"
+
+msgid "no merchant"
+msgstr "нет торговца"
+
+msgid "Shop: {1} ({2})"
+msgstr "Лавка: {1} ({2})"
+
+msgid "Open this shop counter's settings: choose what it sells, whether it buys town surplus, and assign its merchant."
+msgstr "Открыть настройки этого прилавка: что он продаёт, скупает ли городские излишки, и кто за ним торгует."
+
+msgid "Bed: Forbidden"
+msgstr "Кровать: запрещена"
+
+msgid "Bed: Allowed"
+msgstr "Кровать: разрешена"
+
+msgid "Forbidden for Fiefdom use: excluded from town bed counts and blocked for townsfolk, guards, visitors, and town healing (your own squad can still use it). Any assignment pauses until allowed again. Press to allow."
+msgstr "Запрещена для Fiefdom: не учитывается среди кроватей города и закрыта для горожан, стражи, гостей и городского лечения (ваш отряд по-прежнему может ею пользоваться). Назначения приостановлены, пока её снова не разрешат. Нажмите, чтобы разрешить."
+
+msgid "Townsfolk, guards, visitors, and town healing may use this bed. Press to forbid Fiefdom use (your own squad can still use it)."
+msgstr "Этой кроватью могут пользоваться горожане, стража, гости и городское лечение. Нажмите, чтобы запретить её для Fiefdom (ваш отряд по-прежнему может ею пользоваться)."
+
+msgid "(paused)"
+msgstr "(приостановлено)"
+
+msgid "Bed owner: Anyone"
+msgstr "Хозяин кровати: любой"
+
+msgid "Bed owner: {1}{2}"
+msgstr "Хозяин кровати: {1}{2}"
+
+msgid "Bed owner: {1} +{2}{3}"
+msgstr "Хозяин кровати: {1} +{2}{3}"
+
+msgid "Choose which town residents may use this bed (opens Residents -> Homes). Robots and animals cannot be assigned to regular beds."
+msgstr "Выбрать, кто из жителей может пользоваться этой кроватью (открывает «Жители» -> «Дома»). Роботов и животных нельзя назначить на обычные кровати."
+
+msgid "Storage: Town stock (building)"
+msgstr "Хранилище: городской запас (здание)"
+
+msgid "Every box in this building is town stock: change it on the building's own panel."
+msgstr "Все ящики в этом здании идут в городской запас: изменить можно на панели самого здания."
+
+msgid "Town stock: townspeople eat from it, fetch their machines' goods from it and put what they make in it; merchants stock their counters from it. Press to keep it for yourself."
+msgstr "Городской запас: горожане едят из него, берут оттуда сырьё для станков и кладут туда то, что сделали; торговцы пополняют из него прилавки. Нажмите, чтобы оставить себе."
+
+msgid "Kept for you: townspeople and guards never take from it or put anything in it. Press to make it town stock."
+msgstr "Оставлено вам: горожане и стража ничего оттуда не берут и ничего туда не кладут. Нажмите, чтобы сделать городским запасом."
+
+msgid "Storage: {1}"
+msgstr "Хранилище: {1}"
+
+msgid "Manage inventory"
+msgstr "Управлять инвентарём"
+
+msgid "Free slave"
+msgstr "Освободить раба"
+
+msgid "Rejoin squad"
+msgstr "Вернуть в отряд"
+
+msgid "Evict from town"
+msgstr "Выселить из города"
+
+msgid "Talk / Hire into squad"
+msgstr "Поговорить / нанять в отряд"
+
+msgid "Settle in town"
+msgstr "Поселить в городе"
+
+msgid "Stop being steward"
+msgstr "Снять с управляющего"
+
+msgid "Make town steward"
+msgstr "Назначить управляющим"
+
+msgid "Stop being guard captain"
+msgstr "Снять с капитана стражи"
+
+msgid "Make guard captain"
+msgstr "Назначить капитаном стражи"
+
+msgid "Set as guard uniform"
+msgstr "Сделать формой стражи"
+
+msgid "Clear guard uniform"
+msgstr "Сбросить форму стражи"
+
+msgid "Evict {1}?"
+msgstr "Выселить {1}?"
+
+msgid "They leave {1} and your faction for good, as a dismissed character does."
+msgstr "Персонаж навсегда покинет {1} и вашу фракцию, как при увольнении."
+
+msgid "Evict"
+msgstr "Выселить"
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Skills: {1}"
+msgstr "Навыки: {1}"
+
+msgid "Faction money: {1} cats"
+msgstr "Деньги фракции: {1} катов"
+
+msgid "1. Leader permission needed to hire"
+msgstr "1. Для найма нужно разрешение лидера"
+
+msgid "1. Here is {1} cats. Welcome to the squad."
+msgstr "1. Вот {1} катов. Добро пожаловать в отряд."
+
+msgid "1. Need {1} cats to hire"
+msgstr "1. Для найма нужно {1} катов"
+
+msgid "1. Welcome to the squad."
+msgstr "1. Добро пожаловать в отряд."
+
+msgid "2. Maybe another time."
+msgstr "2. Может, в другой раз."
+
+msgid "{1} guard"
+msgid_plural "{1} guards"
+msgstr[0] "{1} стражник"
+msgstr[1] "{1} стражника"
+msgstr[2] "{1} стражников"
+
+msgid "{1} pack animal"
+msgid_plural "{1} pack animals"
+msgstr[0] "{1} вьючное животное"
+msgstr[1] "{1} вьючных животных"
+msgstr[2] "{1} вьючных животных"
+
+msgid "{1} guard animal"
+msgid_plural "{1} guard animals"
+msgstr[0] "{1} сторожевое животное"
+msgstr[1] "{1} сторожевых животных"
+msgstr[2] "{1} сторожевых животных"
+
+msgid "Town decides"
+msgstr "Решает город"
+
+msgid "Enslave"
+msgstr "Поработить"
+
+msgid "Execute"
+msgstr "Казнить"
+
+msgid "Hold"
+msgstr "Держать"
+
+msgid "by you"
+msgstr "вами"
+
+msgid "by town policy"
+msgstr "по закону города"
+
+msgid "by the steward"
+msgstr "управляющим"
+
+msgid "held indefinitely ({1})"
+msgstr "бессрочно под стражей ({1})"
+
+msgid "to be executed ({1})"
+msgstr "будет казнён ({1})"
+
+msgid "to be enslaved ({1}); slavery is off in Policies"
+msgstr "будет порабощён ({1}); рабство выключено в «Законах»"
+
+msgid "to be enslaved ({1})"
+msgstr "будет порабощён ({1})"
+
+msgid "no sentence: held until you or a steward give one"
+msgstr "без приговора: под стражей, пока вы или управляющий его не вынесете"
+
+msgid "awaiting the steward's sentence"
+msgstr "ждёт приговора управляющего"
+
+msgid "Beds"
+msgstr "Кровати"
+
+msgid "{1} free"
+msgstr "свободно: {1}"
+
+msgid "Idle"
+msgstr "Без дела"
+
+msgid "Net"
+msgstr "Итого"
+
+msgid "Open"
+msgstr "Открыто"
+
+msgid "Closed"
+msgstr "Закрыто"
+
+msgid "(Read-only)"
+msgstr "(только чтение)"
+
+msgid "Fiefdom: {1}"
+msgstr "Fiefdom: {1}"
+
+msgid "Enslaved / missing:"
+msgstr "Порабощены / пропали:"
+
+msgid "Missing residents:"
+msgstr "Пропавшие жители:"
+
+msgid "{1} townsperson cannot work right now. Job slots stay reserved until you unassign or evict them."
+msgid_plural "{1} townspeople cannot work right now. Job slots stay reserved until you unassign or evict them."
+msgstr[0] "Горожан, которые сейчас не могут работать: {1}. Их места остаются за ними, пока вы их не снимете или не выселите."
+msgstr[1] "Горожан, которые сейчас не могут работать: {1}. Их места остаются за ними, пока вы их не снимете или не выселите."
+msgstr[2] "Горожан, которые сейчас не могут работать: {1}. Их места остаются за ними, пока вы их не снимете или не выселите."
+
+msgid "At the gate:"
+msgstr "У ворот:"
+
+msgid "On their way:"
+msgstr "В пути:"
+
+msgid "Cannot accept: {1}."
+msgstr "Нельзя принять: {1}."
+
+msgid "TOWN SUMMARY"
+msgstr "СВОДКА ПО ГОРОДУ"
+
+msgid "Buildings"
+msgstr "Здания"
+
+msgid "{1} ({2} homes, {3} storehouses)"
+msgstr "{1} (домов: {2}, складов: {3})"
+
+msgid "Work posts"
+msgstr "Рабочие места"
+
+msgid "{1} of {2} places filled"
+msgstr "занято {1} из {2}"
+
+msgid "Storage boxes"
+msgstr "Ящики"
+
+msgid "{1} town stock, {2} kept for you"
+msgstr "в городском запасе: {1}, оставлено вам: {2}"
+
+msgid "Visitor draw"
+msgstr "Приток гостей"
+
+msgid "TOWN NEWS"
+msgstr "НОВОСТИ ГОРОДА"
+
+msgid "Nothing yet."
+msgstr "Пока ничего."
+
+msgid "{1}{2} cats/day"
+msgstr "{1}{2} катов/день"
+
+msgid "DAILY BUDGET (ESTIMATE)"
+msgstr "ДНЕВНОЙ БЮДЖЕТ (ОЦЕНКА)"
+
+msgid "Worker wages"
+msgstr "Плата работникам"
+
+msgid "-{1} cats"
+msgstr "-{1} катов"
+
+msgid "Guard wages"
+msgstr "Жалованье стражи"
+
+msgid "Town role wages"
+msgstr "Плата за должности"
+
+msgid "Total projected wages"
+msgstr "Всего выплат (прогноз)"
+
+msgid "-{1} cats/day"
+msgstr "-{1} катов/день"
+
+msgid "Merchant cuts (yesterday)"
+msgstr "Доля от торговцев (вчера)"
+
+msgid "+{1} cats"
+msgstr "+{1} катов"
+
+msgid "Direct sales & inn (yesterday)"
+msgstr "Прямые продажи и постоялый двор (вчера)"
+
+msgid "Caravan profit (yesterday)"
+msgstr "Прибыль караванов (вчера)"
+
+msgid "Yesterday's total takings"
+msgstr "Вся выручка за вчера"
+
+msgid "Today's takings so far"
+msgstr "Выручка за сегодня"
+
+msgid "{1} unpaid"
+msgstr "не выплачено: {1}"
+
+msgid "Last day change"
+msgstr "Последняя смена дня"
+
+msgid "{1} cats paid{2}"
+msgstr "выплачено {1} катов{2}"
+
+msgid "TOWN ECONOMY"
+msgstr "ЭКОНОМИКА ГОРОДА"
+
+msgid "Custom rates"
+msgstr "Свои ставки"
+
+msgid "Global defaults"
+msgstr "Общие по умолчанию"
+
+msgid "Worker wage"
+msgstr "Плата работнику"
+
+msgid "{1}c/shift"
+msgstr "{1} к/смена"
+
+msgid "Per-town shift wage for workstations, town roles, and non-guard custom jobs. Higher pay attracts skilled workers and raises pull; stingy pay risks quitting."
+msgstr "Плата за смену в этом городе для станков, должностей и своих работ, кроме стражи. Высокая плата привлекает умелых работников и поднимает притягательность; скупая плата грозит уходом."
+
+msgid "Guard wage"
+msgstr "Жалованье стражи"
+
+msgid "{1}c/day"
+msgstr "{1} к/день"
+
+msgid "Per-town daily wage for town guards, gate guards, guard custom jobs, and road patrols. Higher pay attracts tougher recruits and raises pull; low pay causes resignations."
+msgstr "Дневное жалованье в этом городе для стражи города, охраны ворот, своих работ стражи и дорожных патрулей. Высокое жалованье привлекает крепких новобранцев и поднимает притягательность; низкое ведёт к уходам."
+
+msgid "Inn bed price"
+msgstr "Цена койки"
+
+msgid "Free"
+msgstr "Бесплатно"
+
+msgid "{1}c/night"
+msgstr "{1} к/ночь"
+
+msgid "Nightly bed price for visiting guests. Fair ceiling rises as your town opens stocked shops; overpriced rooms turn frugal visitors away and hurt draw."
+msgstr "Цена койки на ночь для гостей. Разумный потолок растёт, когда в городе открываются лавки с товаром; слишком дорогие койки отпугивают бережливых гостей и вредят привлечению."
+
+msgid "Map pins: Hidden"
+msgstr "Метки: скрыты"
+
+msgid "Map pins: Shown"
+msgstr "Метки: видны"
+
+msgid "Hide or show unselected Fiefdom town residents, animals, and town slaves on your world map (syncs with Settings -> Mods -> Fiefdom)."
+msgstr "Скрыть или показать на карте мира невыбранных жителей, животных и рабов городов Fiefdom (связано с «Настройки» -> «Моды» -> Fiefdom)."
+
+msgid "Select a building or box to set its rules."
+msgstr "Выберите здание или ящик, чтобы задать правила."
+
+msgid "Stop being a town"
+msgstr "Распустить город"
+
+msgid "Default"
+msgstr "Стандарт"
+
+msgid "WORK POSTS"
+msgstr "РАБОЧИЕ МЕСТА"
+
+msgid "No work posts yet."
+msgstr "Рабочих мест пока нет."
+
+msgid "Build benches, farms, wells, mines, turrets or shop counters, or set a building's Lives here to Guards."
+msgstr "Постройте верстаки, фермы, колодцы, шахты, турели или прилавки либо поставьте зданию «Живут здесь: Стража»."
+
+msgid "Assigned"
+msgstr "Назначены"
+
+msgid "+ Custom job"
+msgstr "+ Своя работа"
+
+msgid "+ New custom job"
+msgstr "+ Своя работа"
+
+msgid "Put {1} idle to work"
+msgstr "Занять свободных ({1})"
+
+msgid "WORKSTATION & LOCATION"
+msgstr "МЕСТО И РАСПОЛОЖЕНИЕ"
+
+msgid "SHIFT"
+msgstr "СМЕНА"
+
+msgid "STAFF"
+msgstr "ПЕРСОНАЛ"
+
+msgid "No workstations match the current filter."
+msgstr "Под текущий фильтр не подходит ни одно рабочее место."
+
+msgid "men"
+msgstr "мужчины"
+
+msgid "women"
+msgstr "женщины"
+
+msgid "· {1} ENSLAVED"
+msgstr "· ПОРАБОЩЕНО: {1}"
+
+msgid "· {1} MISSING"
+msgstr "· ПРОПАЛО: {1}"
+
+msgid "{1} (job slot reserved; open to Take off)"
+msgstr "{1} (место за ним; откройте, чтобы снять)"
+
+msgid "As patrol"
+msgstr "Как патруль"
+
+msgid "All day"
+msgstr "Весь день"
+
+msgid "Select a workstation on the left."
+msgstr "Выберите рабочее место слева."
+
+msgid "New Custom Job"
+msgstr "Новая работа"
+
+msgid "Name your job and optionally copy an existing job as a baseline."
+msgstr "Назовите работу и при желании возьмите за основу существующую."
+
+msgid "Baseline (optional):"
+msgstr "Основа (необязательно):"
+
+msgid "Limit: None"
+msgstr "Предел: нет"
+
+msgid "Limit: {1}"
+msgstr "Предел: {1}"
+
+msgid "Guard: Duty"
+msgstr "Стража: по обязанности"
+
+msgid "Guard: Yes"
+msgstr "Стража: да"
+
+msgid "Guard: No"
+msgstr "Стража: нет"
+
+msgid "Steward: Yes"
+msgstr "Управляющий: да"
+
+msgid "Steward: No"
+msgstr "Управляющий: нет"
+
+msgid "Wage: {1} cats/day (automatic from role and shift)"
+msgstr "Плата: {1} катов/день (зависит от должности и смены)"
+
+msgid "Duties (priority order):"
+msgstr "Обязанности (по приоритету):"
+
+msgid "No duties yet. Press + Add duty."
+msgstr "Обязанностей пока нет. Нажмите «+ Добавить обязанность»."
+
+msgid "Town-wide duties:"
+msgstr "Обязанности по всему городу:"
+
+msgid "[added]"
+msgstr "[добавлено]"
+
+msgid "Town buildings & posts:"
+msgstr "Здания и посты города:"
+
+msgid "{1} assigned"
+msgstr "назначено: {1}"
+
+msgid "Flanks the inside of the gate facing out; sleeps in barracks first, else resident beds."
+msgstr "Стоит у ворот изнутри, лицом наружу; спит сначала в казарме, иначе на кроватях жителей."
+
+msgid "Patrols buildings on shift; sleeps in barracks first, else resident beds."
+msgstr "Во время смены обходит здания; спит сначала в казарме, иначе на кроватях жителей."
+
+msgid "Captain: {1}"
+msgstr "Капитан: {1}"
+
+msgid "Captain title"
+msgstr "Звание капитана"
+
+msgid "Purse: {1}c  |  Stock: {2}  |  {3}"
+msgstr "Кошелёк: {1} к  |  Запас: {2}  |  {3}"
+
+msgid "|  Stock:"
+msgstr "|  Запас:"
+
+msgid "Buy town surplus ({1}% wholesale)"
+msgstr "Скупать городские излишки (опт {1}%)"
+
+msgid "Nearest friendly town"
+msgstr "Ближайший дружественный город"
+
+msgid "Surplus goods to export:"
+msgstr "Излишки на вывоз:"
+
+msgid "Each trader leads a caravan of their own. A caravan waits at home until you press Send out; Hold keeps it home once its current run is over."
+msgstr "Каждый торговец ведёт свой караван. Караван ждёт дома, пока вы не нажмёте «Отправить»; «Держать» оставит его дома после текущего похода."
+
+msgid "{1}, then held"
+msgstr "{1}, затем задержан"
+
+msgid "at home"
+msgstr "дома"
+
+msgid "held at home"
+msgstr "задержан дома"
+
+msgid "no trader"
+msgstr "нет торговца"
+
+msgid "Caravan {1}: {2}, {3} · {4}"
+msgstr "Караван {1}: {2}, {3} · {4}"
+
+msgid "Come home to defend the town in a raid"
+msgstr "При набеге возвращаться защищать город"
+
+msgid "Each leader takes a Road patrol along the road to the town you pick (click a leader's road to change it) and fights what it meets ({1}c/day). A short road is walked back and forth all shift; a long one once a shift, resting at the far end."
+msgstr "Каждый командир ведёт дорожный патруль по дороге в выбранный вами город (щёлкните по дороге командира, чтобы сменить её) и сражается со всеми встречными ({1} к/день). Короткую дорогу патруль ходит туда и обратно всю смену, длинную проходит раз за смену, отдыхая в конце пути."
+
+msgid "no leader"
+msgstr "нет командира"
+
+msgid "1 road guard"
+msgstr "1 дорожный стражник"
+
+msgid "{1} road guards"
+msgstr "дорожных стражников: {1}"
+
+msgid "road to {1}{2}"
+msgstr "дорога в {1}{2}"
+
+msgid "no road"
+msgstr "нет дороги"
+
+msgid "Road patrol {1}: {2}, {3}, {4} · {5}"
+msgstr "Дорожный патруль {1}: {2}, {3}, {4} · {5}"
+
+msgid "Cages hostiles and feeds prisoners ({1}c/day)."
+msgstr "Сажает врагов в клетки и кормит заключённых ({1} к/день)."
+
+msgid "Each walks with their own caravan and rescues its downed ({1}c/day). Click a guard's caravan to move them (* = set by hand)."
+msgstr "Каждый идёт со своим караваном и спасает его павших ({1} к/день). Щёлкните по каравану стражника, чтобы перевести его (* = задано вручную)."
+
+msgid "Feeds and trains town animals up to skill {1} ({2}c/day)."
+msgstr "Кормит и обучает животных города до навыка {1} ({2} к/день)."
+
+msgid "Delivers food, tidies loose items (including near gates), fills workstations, and hauls to storage ({1}c/day)."
+msgstr "Разносит еду, убирает разбросанные вещи (и у ворот), заполняет станки и носит на склад ({1} к/день)."
+
+msgid "Each walks the road with their own Road patrol, keeping its hours, and carries its downed home ({1}c/day). Click a guard's patrol to move them (* = set by hand)."
+msgstr "Каждый ходит по дороге со своим дорожным патрулём, соблюдая его часы, и уносит домой павших ({1} к/день). Щёлкните по патрулю стражника, чтобы перевести его (* = задано вручную)."
+
+msgid "Town animals assigned to this building's job."
+msgstr "Животные города, назначенные на работу этого здания."
+
+msgid "No caravans yet: assign a caravan trader."
+msgstr "Караванов пока нет: назначьте караванщика."
+
+msgid "No road patrols yet: assign a patrol leader."
+msgstr "Дорожных патрулей пока нет: назначьте командира патруля."
+
+msgid "ASSIGNED"
+msgstr "НАЗНАЧЕНЫ"
+
+msgid "Nobody assigned yet."
+msgstr "Пока никто не назначен."
+
+msgid "(Caravan {1})"
+msgstr "(Караван {1})"
+
+msgid "(Road patrol {1})"
+msgstr "(Дорожный патруль {1})"
+
+msgid "[ENSLAVED]"
+msgstr "[ПОРАБОЩЁН]"
+
+msgid "[CAPTURED]"
+msgstr "[ЗАХВАЧЕН]"
+
+msgid "[MISSING]"
+msgstr "[ПРОПАЛ]"
+
+msgid "(unpaid)"
+msgstr "(без оплаты)"
+
+msgid "(eating)"
+msgstr "(ест)"
+
+msgid "{1} - slot reserved until taken off or evicted"
+msgstr "{1}: место за ним, пока его не снимут или не выселят"
+
+msgid "Send out"
+msgstr "Отправить"
+
+msgid "No road"
+msgstr "Нет дороги"
+
+msgid "No patrol"
+msgstr "Нет патруля"
+
+msgid "Patrol {1}"
+msgstr "Патруль {1}"
+
+msgid "No caravan"
+msgstr "Нет каравана"
+
+msgid "Caravan {1}"
+msgstr "Караван {1}"
+
+msgid "Close picker"
+msgstr "Закрыть выбор"
+
+msgid "+ Assign town animal ({1} free)"
+msgstr "+ Назначить животное города (свободно: {1})"
+
+msgid "+ Assign by name ({1} eligible)"
+msgstr "+ Назначить по имени (подходят: {1})"
+
+msgid "+ Assign by name ({1} idle)"
+msgstr "+ Назначить по имени (свободны: {1})"
+
+msgid "No free town animals."
+msgstr "Свободных животных в городе нет."
+
+msgid "Every resident already has a post."
+msgstr "У каждого жителя уже есть пост."
+
+msgid "No idle residents match this job's rule."
+msgstr "Ни один свободный житель не подходит под правило этой работы."
+
+msgid "[pack]"
+msgstr "[вьюк]"
+
+msgid "Every bed is taken: build more beds here for more guards."
+msgstr "Все кровати заняты: поставьте здесь больше кроватей, чтобы было больше стражи."
+
+msgid "Uniform"
+msgstr "Форма"
+
+msgid "Job title"
+msgstr "Звание по работе"
+
+msgid "Places a shift: all {1}"
+msgstr "Мест на смену: все {1}"
+
+msgid "Places a shift:"
+msgstr "Мест на смену:"
+
+msgid "closed"
+msgstr "закрыто"
+
+msgid "(of {1})"
+msgstr "(из {1})"
+
+msgid "of {1}"
+msgstr "из {1}"
+
+msgid "How many are sent to this work on each shift. Lower it to keep people off it; 0 closes it."
+msgstr "Сколько человек отправлять на эту работу в каждую смену. Уменьшите, чтобы снять людей; 0 закрывает её."
+
+msgid "Who can work this job (automatic and manual staffing). Single-sex races match Anyone."
+msgstr "Кто может выполнять эту работу (при автоматическом и ручном назначении). Однополые расы подходят под «Любой»."
+
+msgid "Anyone"
+msgstr "Все"
+
+msgid "Men only"
+msgstr "Мужчины"
+
+msgid "Women only"
+msgstr "Женщины"
+
+msgid "{1}: none"
+msgstr "{1}: нет"
+
+msgid "Places"
+msgstr "Места"
+
+msgid "Places {1}/7"
+msgstr "Места {1}/7"
+
+msgid "Choose which non-dialogue places show this job title"
+msgstr "Выбрать, где вне разговоров показывать это звание"
+
+msgid "Clear"
+msgstr "Сброс"
+
+msgid "Clear this job title and reset dialogue and place options"
+msgstr "Сбросить это звание и настройки разговоров и мест"
+
+msgid "Shown as: {1} (hidden outside dialogue)"
+msgstr "Отображается: {1} (скрыто вне разговоров)"
+
+msgid "Shown as: {1}"
+msgstr "Отображается: {1}"
+
+msgid "Dialogue: {1} (no title)"
+msgstr "В разговоре: {1} (без звания)"
+
+msgid "Dialogue: {1}"
+msgstr "В разговоре: {1}"
+
+msgid "Ignored while Replace is filled"
+msgstr "Не учитывается, пока заполнена «Замена»"
+
+msgid "Fully re-titles the character (overrides Prefix and Suffix). Write {$n} where their regular name goes, or omit {$n} to replace their name completely."
+msgstr "Полностью меняет имя персонажа (вместо приставки и окончания). Напишите {$n} там, где должно стоять обычное имя, или уберите {$n}, чтобы заменить имя целиком."
+
+msgid "How this job title appears in dialogue, speech bubbles, and spoken names"
+msgstr "Как это звание выглядит в разговорах, репликах и при обращении по имени"
+
+msgid "Full"
+msgstr "Полностью"
+
+msgid "Show the full job title in dialogue"
+msgstr "Показывать в разговорах звание полностью"
+
+msgid "Prefix only"
+msgstr "Только префикс"
+
+msgid "Show only the prefix (first part) in dialogue, dropping any suffix"
+msgstr "Показывать в разговорах только приставку (первую часть), без окончания"
+
+msgid "Name only"
+msgstr "Только имя"
+
+msgid "Exclude this job title from dialogue, showing only their regular name"
+msgstr "Не показывать звание в разговорах, только обычное имя"
+
+msgid "Show in all non-dialogue places"
+msgstr "Показывать во всех местах вне разговоров"
+
+msgid "None"
+msgstr "Нигде"
+
+msgid "Hide in all non-dialogue places"
+msgstr "Скрыть во всех местах вне разговоров"
+
+msgid "People ({1})"
+msgstr "Люди ({1})"
+
+msgid "Homes ({1})"
+msgstr "Дома ({1})"
+
+msgid "Animals ({1}/{2})"
+msgstr "Животные ({1}/{2})"
+
+msgid "Slaves ({1})"
+msgstr "Рабы ({1})"
+
+msgid "Prisoners ({1})"
+msgstr "Заключённые ({1})"
+
+msgid "Law ({1})"
+msgstr "Закон ({1})"
+
+msgid "Missing ({1})"
+msgstr "Пропавшие ({1})"
+
+msgid "Missing"
+msgstr "Пропавшие"
+
+msgid "Working"
+msgstr "За работой"
+
+msgid "Job slots stay reserved until you click Unassign or Evict."
+msgstr "Места остаются за ними, пока вы не нажмёте «Снять» или «Выселить»."
+
+msgid "captured"
+msgstr "захвачен"
+
+msgid "missing"
+msgstr "пропал"
+
+msgid "working"
+msgstr "работает"
+
+msgid "idle"
+msgstr "без дела"
+
+msgid "{1} (reserved)"
+msgstr "{1} (за ним)"
+
+msgid "No post"
+msgstr "Нет поста"
+
+msgid "ENSLAVED"
+msgstr "ПОРАБОЩЁН"
+
+msgid "CAPTURED"
+msgstr "ЗАХВАЧЕН"
+
+msgid "MISSING"
+msgstr "ПРОПАЛ"
+
+msgid "Enslaved by outsiders. Wages paused; job slot stays reserved until unassigned or evicted."
+msgstr "Порабощён чужаками. Плата приостановлена; место остаётся за ним, пока его не снимут или не выселят."
+
+msgid "Captured by outsiders. Wages paused; job slot stays reserved until unassigned or evicted."
+msgstr "Захвачен чужаками. Плата приостановлена; место остаётся за ним, пока его не снимут или не выселят."
+
+msgid "Hauled off-screen / missing from town. Wages paused; job slot stays reserved until unassigned or evicted."
+msgstr "Унесён куда-то / пропал из города. Плата приостановлена; место остаётся за ним, пока его не снимут или не выселят."
+
+msgid "Remove from town and dismiss from your faction"
+msgstr "Убрать из города и уволить из фракции"
+
+msgid "Unassign"
+msgstr "Снять"
+
+msgid "Free their reserved job slot without evicting them from town"
+msgstr "Освободить его место, не выселяя из города"
+
+msgid "Title"
+msgstr "Звание"
+
+msgid "Open Unintrusive Character Titles for this resident"
+msgstr "Открыть Unintrusive Character Titles для этого жителя"
+
+msgid "No residents yet."
+msgstr "Жителей пока нет."
+
+msgid "No residents match the current filter."
+msgstr "Под текущий фильтр не подходит ни один житель."
+
+msgid "No homes yet: select a building with beds and let residents live there."
+msgstr "Домов пока нет: выберите здание с кроватями и разрешите жителям жить в нём."
+
+msgid "{1} / {2} beds ("
+msgstr "кроватей: {1} / {2} ("
+
+msgid "Town Beds"
+msgstr "Кровати города"
+
+msgid "Forbid beds to keep townsfolk out (assignments pause until allowed). Robots and animals cannot be assigned to regular beds."
+msgstr "Запретите кровати, чтобы горожане ими не пользовались (назначения приостанавливаются до разрешения). Роботов и животных нельзя назначить на обычные кровати."
+
+msgid "No built beds in this town yet."
+msgstr "В этом городе пока нет построенных кроватей."
+
+msgid "Forbidden (repair bed)"
+msgstr "Запрещена (кровать для ремонта)"
+
+msgid "Repair bed (forbid only)"
+msgstr "Кровать для ремонта (только запрет)"
+
+msgid "Forbidden"
+msgstr "Запрещена"
+
+msgid "Forbidden (paused: {1})"
+msgstr "Запрещена (приостановлено: {1})"
+
+msgid "Allow"
+msgstr "Разрешить"
+
+msgid "Forbid"
+msgstr "Запретить"
+
+msgid "Close"
+msgstr "Закрыть"
+
+msgid "Assign"
+msgstr "Назначить"
+
+msgid "Assign residents to this bed (robots and animals cannot use regular beds):"
+msgstr "Назначить жителей на эту кровать (роботы и животные не пользуются обычными кроватями):"
+
+msgid "No eligible organic residents in this town."
+msgstr "В этом городе нет подходящих живых жителей."
+
+msgid "No town animals yet. Right-click your animal in town and choose Settle in town."
+msgstr "Животных в городе пока нет. Щёлкните правой кнопкой по своему животному в городе и выберите «Поселить в городе»."
+
+msgid "[machine]"
+msgstr "[станок]"
+
+msgid "[backpack]"
+msgstr "[рюкзак]"
+
+msgid "(enemy)"
+msgstr "(враг)"
+
+msgid "{1} · {2} (by {3}; {4})"
+msgstr "{1} · {2} ({3}; {4})"
+
+msgid "Release"
+msgstr "Отпустить"
+
+msgid "Fine"
+msgstr "Штраф"
+
+msgid "Keep"
+msgstr "Держать"
+
+msgid "Exile"
+msgstr "Изгнать"
+
+msgid "Slave"
+msgstr "Раб"
+
+msgid "Strip"
+msgstr "Сместить"
+
+msgid "Cage"
+msgstr "Клетка"
+
+msgid "Drop"
+msgstr "Снять"
+
+msgid "No enslaved workers in town."
+msgstr "В городе нет порабощённых работников."
+
+msgid "SETTLER RULES AND STEWARD"
+msgstr "ПРАВИЛА ДЛЯ ПОСЕЛЕНЦЕВ И УПРАВЛЯЮЩИЙ"
+
+msgid "Resident cap"
+msgstr "Предел жителей"
+
+msgid "Animal cap"
+msgstr "Предел животных"
+
+msgid "Arrival pace"
+msgstr "Темп прибытия"
+
+msgid "Weather ({1})"
+msgstr "Погода ({1})"
+
+msgid "Weather ({1}: none)"
+msgstr "Погода ({1}: нет)"
+
+msgid "Town pull"
+msgstr "Притягательность города"
+
+msgid "Steward: {1}"
+msgstr "Управляющий: {1}"
+
+msgid "Steward title"
+msgstr "Звание управляющего"
+
+msgid "None in region"
+msgstr "В регионе нет"
+
+msgid "{1} all, {2} partial, {3} out"
+msgstr "все: {1}, частично: {2}, нет: {3}"
+
+msgid "{1} welcome, {2} out"
+msgstr "впускать: {1}, нет: {2}"
+
+msgid "ALLOWED RACES (SETTLERS)"
+msgstr "РАЗРЕШЁННЫЕ РАСЫ (ПОСЕЛЕНЦЫ)"
+
+msgid "No settler groups come from this region."
+msgstr "Из этого региона поселенцы не приходят."
+
+msgid "All welcome"
+msgstr "Все желанны"
+
+msgid "All kept out"
+msgstr "Все не допускаются"
+
+msgid "Mixed"
+msgstr "Смешанно"
+
+msgid "{1}/{2} out"
+msgstr "не допускаются: {1}/{2}"
+
+msgid "{1}: out"
+msgstr "{1}: не допускается"
+
+msgid "{1}: men"
+msgstr "{1}: мужчины"
+
+msgid "{1}: women"
+msgstr "{1}: женщины"
+
+msgid "TOWN POLICIES"
+msgstr "ЗАКОНЫ ГОРОДА"
+
+msgid "Auto-cage hostiles"
+msgstr "Сажать врагов в клетки"
+
+msgid "Guards and jailors haul downed hostiles into free town cages (off leaves cages free for you or other mods)."
+msgstr "Стража и тюремщики относят поверженных врагов в свободные клетки города (если выключено, клетки остаются свободными для вас или других модов)."
+
+msgid "On"
+msgstr "Вкл."
+
+msgid "Off"
+msgstr "Выкл."
+
+msgid "Civilians join fights"
+msgstr "Мирные вступают в бой"
+
+msgid "When off, non-guard townspeople stay at work while guards and turret gunners handle fights."
+msgstr "Если выключено, горожане, кроме стражи, продолжают работать, а бои ведут стража и стрелки у турелей."
+
+msgid "Hide residents on world map"
+msgstr "Скрыть жителей на карте мира"
+
+msgid "Hides unselected town residents, animals, and town slaves on your world map (your screen only; syncs with Mod Settings)."
+msgstr "Скрывает на вашей карте мира невыбранных жителей, животных и рабов города (только на вашем экране; связано с настройками мода)."
+
+msgid "Hidden"
+msgstr "Скрыты"
+
+msgid "Shown"
+msgstr "Видны"
+
+msgid "Allow slavery"
+msgstr "Разрешить рабство"
+
+msgid "Jailors enslave prisoners sentenced to it (Residents -> Prisoners) and put slaves to work by day."
+msgstr "Тюремщики порабощают приговорённых к этому заключённых («Жители» -> «Заключённые») и днём отправляют рабов на работу."
+
+msgid "None (stripped to shackles)"
+msgstr "Нет (только кандалы)"
+
+msgid "Slave uniform"
+msgstr "Форма рабов"
+
+msgid "With no steward"
+msgstr "Без управляющего"
+
+msgid "Default sentence for unsentenced prisoners when the town has no steward."
+msgstr "Приговор по умолчанию для заключённых без приговора, когда у города нет управляющего."
+
+msgid "Let go"
+msgstr "Отпустить"
+
+msgid "Enslaved"
+msgstr "Порабощение"
+
+msgid "Executed"
+msgstr "Казнь"
+
+msgid "Held"
+msgstr "Держать"
+
+msgid "Runaway slaves"
+msgstr "Беглые рабы"
+
+msgid "What guards do once an escaping town slave is caught."
+msgstr "Что делает стража, поймав беглого раба города."
+
+msgid "Brought back"
+msgstr "Вернуть"
+
+msgid "Slaves go free"
+msgstr "Освобождение рабов"
+
+msgid "Automatically release town slaves after serving this many days."
+msgstr "Автоматически освобождать рабов города после стольких дней службы."
+
+msgid "15 days"
+msgstr "15 дней"
+
+msgid "30 days"
+msgstr "30 дней"
+
+msgid "Never"
+msgstr "Никогда"
+
+msgid "Loot the fallen"
+msgstr "Обирать павших"
+
+msgid "Porters strip downed hostiles in town into town stock."
+msgstr "Носильщики обирают поверженных в городе врагов в городской запас."
+
+msgid "Weapons, armor"
+msgstr "Оружие, броня"
+
+msgid "Everything"
+msgstr "Всё"
+
+msgid "Town law"
+msgstr "Закон города"
+
+msgid "When a resident is caught committing a crime:"
+msgstr "Когда житель пойман на преступлении:"
+
+msgid "Member management"
+msgstr "Управление участниками"
+
+msgid "Owner and Leaders always manage; switch on to let regular faction Members edit this town."
+msgstr "Владелец и лидеры управляют всегда; включите, чтобы и обычные участники фракции могли менять этот город."
+
+msgid "Members: On"
+msgstr "Участники: вкл."
+
+msgid "Leaders only"
+msgstr "Только лидеры"
+
+msgid "Locked"
+msgstr "Заблокировано"
+
+msgid "GUARD RESPONSE (RACES & FACTIONS)"
+msgstr "РЕАКЦИЯ СТРАЖИ (РАСЫ И ФРАКЦИИ)"
+
+msgid "Races ({1})"
+msgstr "Расы ({1})"
+
+msgid "Factions ({1})"
+msgstr "Фракции ({1})"
+
+msgid "Guards attack marked factions on sight inside town (costs relations). Once down they are caged, enslaved, or executed; your own sentence always wins."
+msgstr "Стража атакует отмеченные фракции при встрече в городе (портит отношения). Поверженных сажают в клетку, порабощают или казнят; ваш собственный приговор всегда важнее."
+
+msgid "Guards attack marked races or sexes on sight inside town (costs relations). Once down they are caged, enslaved, or executed; your own sentence always wins."
+msgstr "Стража атакует отмеченные расы или пол при встрече в городе (портит отношения). Поверженных сажают в клетку, порабощают или казнят; ваш собственный приговор всегда важнее."
+
+msgid "FACTION & LAST SEEN"
+msgstr "ФРАКЦИЯ И КОГДА ВИДЕЛИ"
+
+msgid "RACE & LAST SEEN"
+msgstr "РАСА И КОГДА ВИДЕЛИ"
+
+msgid "ONCE DOWN"
+msgstr "ПОСЛЕ БОЯ"
+
+msgid "GUARD RESPONSE"
+msgstr "РЕАКЦИЯ"
+
+msgid "Slavery is off: they are only caged until you allow it"
+msgstr "Рабство выключено: их только сажают в клетку, пока вы его не разрешите"
+
+msgid "Attack on sight"
+msgstr "Атаковать при встрече"
+
+msgid "Leave be"
+msgstr "Не трогать"
+
+msgid "Attack men"
+msgstr "Атаковать мужчин"
+
+msgid "Attack women"
+msgstr "Атаковать женщин"
+
+msgid "Attack all"
+msgstr "Атаковать всех"
+
+msgid "Nobody outside your faction has come near the town lately."
+msgstr "В последнее время никто извне вашей фракции не подходил к городу."
+
+msgid "No factions match your search."
+msgstr "Ни одна фракция не подходит под поиск."
+
+msgid "No races match your search."
+msgstr "Ни одна раса не подходит под поиск."
+
+msgid "Day only"
+msgstr "Только днём"
+
+msgid "Night only"
+msgstr "Только ночью"
+
+msgid "Two shifts"
+msgstr "Две смены"
+
+msgid "Other"
+msgstr "Другое"
+
+msgid "Settlers at {1}"
+msgstr "Поселенцы в {1}"
+
+msgid "Can't take them in: {1}."
+msgstr "Принять их нельзя: {1}."
+
+msgid "Accept"
+msgstr "Принять"
+
+msgid "Refuse"
+msgstr "Отказать"
+
+msgid "Movement"
+msgstr "Передвижение"
+
+msgid "Patrol {1}: {2}"
+msgstr "Патруль {1}: {2}"
+
+msgid "{1} - Road patrol {2} ({3})"
+msgstr "{1}: дорожный патруль {2} ({3})"
+
+msgid "Destination: {4}{5}"
+msgstr "Цель: {4}{5}"
+
+msgid "no home for residents"
+msgstr "нет дома для жителей"
+
+msgid "no free bed"
+msgstr "нет свободной кровати"
+
+msgid "only 1 free bed for {1}"
+msgstr "только одна свободная кровать на {1}"
+
+msgid "only {1} free beds for {2}"
+msgstr "свободных кроватей только {1} на {2}"
+
+msgid "the town is at its cap"
+msgstr "город достиг предела"
+
+msgid "{1} kept out"
+msgstr "не допускаются: {1}"
+
+msgid "the {1} here would hurt them"
+msgstr "здешние {1} причинили бы им вред"
+
+msgid "honourable"
+msgstr "благородный"
+
+msgid "traitorous"
+msgstr "вероломный"
+
+msgid "smart"
+msgstr "умный"
+
+msgid "dumb"
+msgstr "глупый"
+
+msgid "brave"
+msgstr "храбрый"
+
+msgid "fearful"
+msgstr "трусливый"
+
+msgid "kind"
+msgstr "добрый"
+
+msgid "cruel"
+msgstr "жестокий"
+
+msgid "normal"
+msgstr "обычный"
+
+msgid "maniacal"
+msgstr "безумный"
+
+msgid "plain"
+msgstr "простой"
+
+msgid "Keeps your rules, but takes in the poor and hungry even when your rules keep them out."
+msgstr "Соблюдает ваши правила, но принимает бедных и голодных, даже если правила их не пропускают."
+
+msgid "Keeps your rules, and turns away anyone who can't pay their way."
+msgstr "Соблюдает ваши правила и отказывает всем, кто не может себя содержать."
+
+msgid "Keeps your rules, and takes only people who bring a trade the town lacks."
+msgstr "Соблюдает ваши правила и принимает только тех, кто владеет нужным городу ремеслом."
+
+msgid "Keeps your rules, and turns away armed strangers."
+msgstr "Соблюдает ваши правила и отказывает вооружённым чужакам."
+
+msgid "Keeps your rules, unless a group pays them to look away."
+msgstr "Соблюдает ваши правила, если только группа не заплатит, чтобы он закрыл глаза."
+
+msgid "Tries to keep your rules, but gets it wrong now and then."
+msgstr "Старается соблюдать ваши правила, но время от времени ошибается."
+
+msgid "Keeps your rules exactly."
+msgstr "Строго соблюдает ваши правила."
+
+msgid "Steward {1} bent the town's rules and let them settle ({2})."
+msgstr "Управляющий {1} нарушил правила города и позволил им поселиться ({2})."
+
+msgid "We've no room for you."
+msgstr "Для вас места нет."
+
+msgid "made an exception out of pity ({1})"
+msgstr "сделал исключение из жалости ({1})"
+
+msgid "You look like you need a roof. Come in."
+msgstr "Вижу, вам нужна крыша над головой. Заходите."
+
+msgid "Steward {steward} made an exception to let them settle after seeing their dire need ({broken})."
+msgstr "Управляющий {steward}, видя их крайнюю нужду, сделал исключение и позволил им поселиться ({broken})."
+
+msgid "too poor to pay their way"
+msgstr "слишком бедны, чтобы себя содержать"
+
+msgid "No coin, no home. Move along."
+msgstr "Нет денег, нет дома. Проходите."
+
+msgid "they bring no trade the town lacks"
+msgstr "у них нет ремесла, которого не хватает городу"
+
+msgid "We've got enough of your sort."
+msgstr "Таких, как вы, у нас хватает."
+
+msgid "they came armed"
+msgstr "они пришли с оружием"
+
+msgid "I don't like the look of those weapons."
+msgstr "Не нравится мне ваше оружие."
+
+msgid "took a bribe to look the other way ({1})"
+msgstr "взял взятку, чтобы закрыть глаза ({1})"
+
+msgid "Nobody needs to know about this."
+msgstr "Никому не нужно об этом знать."
+
+msgid "Steward {steward} pocketed a bribe and looked the other way ({broken})."
+msgstr "Управляющий {steward} положил взятку в карман и закрыл глаза ({broken})."
+
+msgid "turned away by mistake"
+msgstr "отказано по ошибке"
+
+msgid "Er... no. No room. I think."
+msgstr "Э... нет. Мест нет. Кажется."
+
+msgid "was not paying attention ({1})"
+msgstr "был невнимателен ({1})"
+
+msgid "Sure, come in, looks fine to me."
+msgstr "Конечно, заходите, по-моему, всё в порядке."
+
+msgid "Steward {steward} was not paying attention to settler prospects and let them in ({broken})."
+msgstr "Управляющий {steward} не вникал в дела поселенцев и впустил их ({broken})."
+
+msgid "turned away on a whim"
+msgstr "отказано по прихоти"
+
+msgid "Heads you stay, tails you leave. Tails! Get out!"
+msgstr "Орёл остаётесь, решка уходите. Решка! Вон!"
+
+msgid "flipped a coin and let them in ({1})"
+msgstr "подбросил монетку и впустил их ({1})"
+
+msgid "Heads you stay! Welcome to town!"
+msgstr "Орёл, остаётесь! Добро пожаловать в город!"
+
+msgid "Steward {steward} flipped a coin and permitted them to settle ({broken})."
+msgstr "Управляющий {steward} подбросил монетку и позволил им поселиться ({broken})."
+
+msgid "scoffed at the town rules and let them in ({1})"
+msgstr "посмеялся над правилами города и впустил их ({1})"
+
+msgid "Rules? What rules? Come on in!"
+msgstr "Правила? Какие правила? Заходите!"
+
+msgid "Steward {steward} scoffed when reminded of the town's rules and let them settle ({broken})."
+msgstr "Управляющий {steward} посмеялся, когда ему напомнили о правилах города, и позволил им поселиться ({broken})."
+
+msgid "they meet your rules"
+msgstr "они подходят под ваши правила"
+
+msgid "Welcome. Find yourselves a bed."
+msgstr "Добро пожаловать. Найдите себе кровать."
+
+msgid "Sorry. Town rules."
+msgstr "Простите. Правила города."
+
+msgid "Never enslaves anyone; keeps enemies caged and lets the rest go."
+msgstr "Никого не порабощает; врагов держит в клетке, остальных отпускает."
+
+msgid "Enslaves every prisoner while slavery is on, and never lets anyone go."
+msgstr "Пока рабство разрешено, порабощает всех заключённых и никого не отпускает."
+
+msgid "Puts every prisoner to work while slavery is on; else keeps enemies and lets the rest go."
+msgstr "Пока рабство разрешено, отправляет всех заключённых на работу; иначе держит врагов, а остальных отпускает."
+
+msgid "Keeps every prisoner locked up."
+msgstr "Держит всех заключённых под замком."
+
+msgid "Lets prisoners go for a bribe from their people; otherwise as a plain steward."
+msgstr "Отпускает заключённых за взятку от их сородичей; в остальном как простой управляющий."
+
+msgid "Sentences prisoners, but gets it wrong now and then."
+msgstr "Выносит приговоры, но время от времени ошибается."
+
+msgid "Enslaves enemies while slavery is on, else keeps them caged; lets the rest go."
+msgstr "Пока рабство разрешено, порабощает врагов, иначе держит их в клетке; остальных отпускает."
+
+msgid "You'll stay put until you've learned better."
+msgstr "Посидишь тут, пока не поумнеешь."
+
+msgid "Go on. Don't make me regret this."
+msgstr "Иди. И не заставляй меня пожалеть."
+
+msgid "You'll work for your keep now."
+msgstr "Теперь будешь отрабатывать свой хлеб."
+
+msgid "Nobody leaves my cages. Not breathing, anyway."
+msgstr "Из моих клеток никто не выходит. По крайней мере живым."
+
+msgid "Nobody leaves my cages."
+msgstr "Из моих клеток никто не выходит."
+
+msgid "Idle hands are wasted hands."
+msgstr "Праздные руки зря пропадают."
+
+msgid "That door stays locked."
+msgstr "Эта дверь останется запертой."
+
+msgid "Your friends paid. You were never here."
+msgstr "Твои друзья заплатили. Тебя здесь не было."
+
+msgid "Off you go. Wait, should I...?"
+msgstr "Ступай. Хотя, может, мне стоило...?"
+
+msgid "I've decided. Off with you. Permanently."
+msgstr "Я решил. С тобой покончено. Навсегда."
+
+msgid "Stay in there. For now. I think."
+msgstr "Сиди там. Пока что. Наверное."
+
+msgid "You can go."
+msgstr "Можешь идти."
+
+msgid "You'll work off what you did."
+msgstr "Отработаешь то, что натворил."
+
+msgid "You stay in there."
+msgstr "Сиди там."
+
+msgid "{1} resident enslaved or missing!"
+msgid_plural "{1} residents enslaved or missing!"
+msgstr[0] "Порабощено или пропало жителей: {1}!"
+msgstr[1] "Порабощено или пропало жителей: {1}!"
+msgstr[2] "Порабощено или пропало жителей: {1}!"
+
+msgid "Unpaid (-15 pull, free workers refuse paid jobs)"
+msgstr "Без оплаты (-15 к притягательности, свободные работники отказываются от работы)"
+
+msgid "Rock-bottom ({1} pull, quitting risk, {2}d patience)"
+msgstr "Нищенская ({1} к притягательности, риск ухода, терпение {2} дн.)"
+
+msgid "Stingy ({1} pull, quitting risk, {2}d patience)"
+msgstr "Скупая ({1} к притягательности, риск ухода, терпение {2} дн.)"
+
+msgid "Low ({1} pull, {2}d patience)"
+msgstr "Низкая ({1} к притягательности, терпение {2} дн.)"
+
+msgid "Fair (going rate {1}c/shift, {2}d patience)"
+msgstr "Справедливая (обычно {1} к/смена, терпение {2} дн.)"
+
+msgid "Generous (+{1} pull, skilled workers, {2}d patience)"
+msgstr "Щедрая (+{1} к притягательности, умелые работники, терпение {2} дн.)"
+
+msgid "Unpaid (-10 pull, free guards refuse duty)"
+msgstr "Без оплаты (-10 к притягательности, свободные стражники отказываются служить)"
+
+msgid "Rock-bottom ({1} pull, resign risk, {2}d patience)"
+msgstr "Нищенское ({1} к притягательности, риск ухода, терпение {2} дн.)"
+
+msgid "Stingy ({1} pull, resign risk, {2}d patience)"
+msgstr "Скупое ({1} к притягательности, риск ухода, терпение {2} дн.)"
+
+msgid "Fair (going rate {1}c/day, {2}d patience)"
+msgstr "Справедливое (обычно {1} к/день, терпение {2} дн.)"
+
+msgid "Generous (+{1} pull, tougher recruits, {2}d patience)"
+msgstr "Щедрое (+{1} к притягательности, крепкие новобранцы, терпение {2} дн.)"
+
+msgid "Free (max draw, +8 inn pull; ceiling ~{1}c)"
+msgstr "Бесплатно (наибольшее привлечение, +8 от постоялого двора; потолок ~{1} к)"
+
+msgid "Cheap (+draw, +7 inn pull; ceiling ~{1}c)"
+msgstr "Дёшево (+привлечение, +7 от постоялого двора; потолок ~{1} к)"
+
+msgid "Fair (town ceiling ~{1}c)"
+msgstr "Справедливо (потолок города ~{1} к)"
+
+msgid "Steep (frugal guests balk; ceiling ~{1}c)"
+msgstr "Дорого (бережливые гости отказываются; потолок ~{1} к)"
+
+msgid "Gouging (most guests balk, -draw; ceiling ~{1}c)"
+msgstr "Грабёж (большинство гостей отказывается, -привлечение; потолок ~{1} к)"
+
+msgid "none yet (open a stocked public shop or inn to draw travelers)."
+msgstr "пока нет (откройте для всех лавку с товаром или постоялый двор, чтобы привлечь путников)."
+
+msgid "1 group at a time"
+msgstr "по одной группе"
+
+msgid "up to {1} groups at once"
+msgstr "до {1} групп сразу"
+
+msgid "1 stocked shop"
+msgstr "одна лавка с товаром"
+
+msgid "{1} stocked shops"
+msgstr "лавок с товаром: {1}"
+
+msgid "player counter"
+msgstr "ваш прилавок"
+
+msgid "free inn"
+msgstr "бесплатный постоялый двор"
+
+msgid "cheap inn"
+msgstr "дешёвый постоялый двор"
+
+msgid "open inn"
+msgstr "открытый постоялый двор"
+
+msgid "steep inn"
+msgstr "дорогой постоялый двор"
+
+msgid "overpriced inn"
+msgstr "слишком дорогой постоялый двор"
+
+msgid "about every {1} hours, {2} ({3}, {4}). Specialty shops add more draw."
+msgstr "примерно раз в {1} ч, {2} ({3}, {4}). Лавки особых товаров привлекают больше."
+
+msgid "about every {1} hours, {2} ({3}). Specialty shops add more draw."
+msgstr "примерно раз в {1} ч, {2} ({3}). Лавки особых товаров привлекают больше."
+
+msgid "is no longer steward: a steward must be one of the town's people with no other job. Appoint another"
+msgstr "больше не управляющий: управляющим может быть только житель города без другой работы. Назначьте другого"
+
+msgid "View missing"
+msgstr "Пропавшие"
+
+msgid "Search:"
+msgstr "Поиск:"
+
+msgid "Create a new custom town job"
+msgstr "Создать новую свою работу для города"
+
+msgid "Name:"
+msgstr "Название:"
+
+msgid "Create custom job"
+msgstr "Создать свою работу"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Hide picker"
+msgstr "Скрыть выбор"
+
+msgid "+ Add duty"
+msgstr "+ Добавить обязанность"
+
+msgid "Hide title"
+msgstr "Скрыть звание"
+
+msgid "Purse:"
+msgstr "Кошелёк:"
+
+msgid "Destination:"
+msgstr "Цель:"
+
+msgid "Arrange evenly"
+msgstr "Распределить поровну"
+
+msgid "Take off"
+msgstr "Снять"
+
+msgid "To night"
+msgstr "На ночь"
+
+msgid "To day"
+msgstr "На день"
+
+msgid "Allowed:"
+msgstr "Допускаются:"
+
+msgid "Use selected"
+msgstr "Как у выбранного"
+
+msgid "Prefix:"
+msgstr "Префикс:"
+
+msgid "Suffix:"
+msgstr "Суффикс:"
+
+msgid "Replace:"
+msgstr "Замена:"
+
+msgid "Dialogue:"
+msgstr "Речь:"
+
+msgid "NAME"
+msgstr "ИМЯ"
+
+msgid "ASSIGNED POST"
+msgstr "ПОСТ"
+
+msgid "STATUS"
+msgstr "СОСТОЯНИЕ"
+
+msgid "BUILDING"
+msgstr "ЗДАНИЕ"
+
+msgid "BEDS OCCUPIED"
+msgstr "ЗАНЯТО КРОВАТЕЙ"
+
+msgid "ANIMAL"
+msgstr "ЖИВОТНОЕ"
+
+msgid "ROLE"
+msgstr "РОЛЬ"
+
+msgid "PRISONER & SENTENCE"
+msgstr "ЗАКЛЮЧЁННЫЙ И ПРИГОВОР"
+
+msgid "SENTENCE"
+msgstr "ПРИГОВОР"
+
+msgid "CAUGHT RESIDENT & OFFENSE"
+msgstr "ПОЙМАННЫЙ ЖИТЕЛЬ И ПРОСТУПОК"
+
+msgid "JUDGMENT"
+msgstr "РЕШЕНИЕ"
+
+msgid "NAME & STATUS"
+msgstr "ИМЯ И СОСТОЯНИЕ"
+
+msgid "ACTION"
+msgstr "ДЕЙСТВИЕ"
+
+msgid "Allow harmed: Yes"
+msgstr "Уязвимых к погоде: да"
+
+msgid "Allow harmed: No"
+msgstr "Уязвимых к погоде: нет"
+
+msgid "Remove"
+msgstr "Убрать"
+
+msgid "Update from selected"
+msgstr "Обновить по выбранному"
+
+msgid "Use selected outfit"
+msgstr "Одежда выбранного"
+
+msgid "all towns"
+msgstr "все города"
+
+msgid "this custom job"
+msgstr "эта своя работа"
+
+msgid "acid rain"
+msgstr "кислотный дождь"
+
+msgid "fire"
+msgstr "огонь"
+
+msgid "gas"
+msgstr "газ"
+
+msgid "Slow"
+msgstr "Медленно"
+
+msgid "Normal"
+msgstr "Обычно"
+
+msgid "Fast"
+msgstr "Быстро"
+
+msgid "50 to start"
+msgstr "50 для начала"
+
+msgid "pilfering town stock"
+msgstr "кража из городского запаса"
+
+msgid "skimming town takings"
+msgstr "утаивание городской выручки"
+
+msgid "aiding a prisoner escape"
+msgstr "помощь в побеге заключённого"
+
+msgid "Notify"
+msgstr "Сообщать"
+
+msgid "Steward"
+msgstr "Управляющий"
+
+msgid "not a handler"
+msgstr "не зверовод"
+
+msgid "round over"
+msgstr "обход окончен"
+
+msgid "nothing to tend"
+msgstr "не за кем ухаживать"
+
+msgid "no animal to butcher"
+msgstr "нет животного на забой"
+
+msgid "no hauler could reach them"
+msgstr "никто из носильщиков не может до них добраться"
+
+msgid "could not be carried away"
+msgstr "унести не удалось"
+
+msgid "fought the town lately"
+msgstr "недавно сражались с городом"
+
+msgid "in town"
+msgstr "в городе"
+
+msgid "just arrived beside the town"
+msgstr "только что подошли к городу"
+
+msgid "pack animal"
+msgstr "вьючное животное"
+
+msgid "no job"
+msgstr "нет работы"
+
+msgid "post gone"
+msgstr "поста больше нет"
+
+msgid "your squad"
+msgstr "ваш отряд"
+
+msgid "sentence served"
+msgstr "срок отбыт"
+
+msgid "town law"
+msgstr "закон города"
+
+msgid "town turned off"
+msgstr "город отключён"
+
+msgid "missing building"
+msgstr "нет здания"
+
+msgid "nothing to unload"
+msgstr "нечего разгружать"
+
+msgid "box gone"
+msgstr "ящика больше нет"
+
+msgid "not available"
+msgstr "недоступно"
+
+msgid "needs to eat"
+msgstr "нужно поесть"
+
+msgid "clearing items"
+msgstr "убирает вещи"
+
+msgid "needs work room"
+msgstr "нужно место для работы"
+
+msgid "no town"
+msgstr "нет города"
+
+msgid "seat gone"
+msgstr "места больше нет"
+
+msgid "no free chair"
+msgstr "нет свободного стула"
+
+msgid "Fair (going rate)"
+msgstr "Честно (обычная цена)"
+
+msgid "Fair (ceiling ~100c)"
+msgstr "Честно (потолок ~100 к)"
+
+msgid "refuses guard duty for 0 cats"
+msgstr "отказывается служить в страже за 0 кат"
+
+msgid "at work"
+msgstr "на работе"
+
+msgid "no building"
+msgstr "нет здания"
+
+msgid "not a resident"
+msgstr "не житель"
+
+msgid "no seat"
+msgstr "нет места"
+
+msgid "on an order"
+msgstr "выполняет приказ"
+
+msgid "walking to a seat"
+msgstr "идёт к месту"
+
+msgid "no seat in the building"
+msgstr "в здании нет мест"
+
+msgid "had enough"
+msgstr "хватит"
+
+msgid "there is no other Residents home in town"
+msgstr "в городе нет другого дома для жителей"
+
+msgid "lent guard"
+msgstr "одолженный стражник"
+
+msgid "lent resident"
+msgstr "одолженный житель"
+
+msgid "the town guards"
+msgstr "стража города"
+
+msgid "off gate duty"
+msgstr "снят с ворот"
+
+msgid "building gone"
+msgstr "здания больше нет"
+
+msgid "Incinerated"
+msgstr "Сожжён"
+
+msgid "town guard"
+msgstr "стражник города"
+
+msgid "gate guard"
+msgstr "страж ворот"
+
+msgid "town porter"
+msgstr "носильщик города"
+
+msgid "town jailor"
+msgstr "тюремщик города"
+
+msgid "beast handler"
+msgstr "зверовод"
+
+msgid "road guard"
+msgstr "дорожный стражник"
+
+msgid "town steward"
+msgstr "управляющий города"
+
+msgid "custom worker"
+msgstr "работник своей работы"
+
+msgid "no fee"
+msgstr "без платы"
+
+msgid "from other mods"
+msgstr "из других модов"
+
+msgid "not a jailor"
+msgstr "не тюремщик"
+
+msgid "not a town slave"
+msgstr "не раб города"
+
+msgid "Good day to you."
+msgstr "Доброго дня."
+
+msgid "Welcome back."
+msgstr "С возвращением."
+
+msgid "The town's in good order."
+msgstr "В городе всё в порядке."
+
+msgid "Good to see you here."
+msgstr "Рады вас видеть."
+
+msgid "All well here."
+msgstr "Здесь всё хорошо."
+
+msgid "All quiet."
+msgstr "Всё тихо."
+
+msgid "Nothing to report."
+msgstr "Докладывать нечего."
+
+msgid "We're keeping watch."
+msgstr "Мы на страже."
+
+msgid "The walls are holding."
+msgstr "Стены стоят."
+
+msgid "Hard at it."
+msgstr "Работа кипит."
+
+msgid "Work's going well."
+msgstr "Работа идёт хорошо."
+
+msgid "Busy day."
+msgstr "Хлопотный день."
+
+msgid "Another day's work."
+msgstr "Ещё один рабочий день."
+
+msgid "not yours"
+msgstr "не ваше"
+
+msgid "slept through muster"
+msgstr "проспал(а) сбор"
+
+msgid "sheltered at home"
+msgstr "укрылся(ась) дома"
+
+msgid "stayed away"
+msgstr "не пришёл(ла)"
+
+msgid "Guards are out of first aid kits: put kits in Town stock or open a Medicine shop"
+msgstr "У стражи кончились аптечки: положите аптечки в городской запас или откройте лавку лекарств"
+
+msgid "no guard"
+msgstr "нет стражника"
+
+msgid "carries a kit, or town stock has none"
+msgstr "аптечка уже есть, или в городском запасе их нет"
+
+msgid "Specialty"
+msgstr "Особый товар"
+
+msgid "Overstretched"
+msgstr "Перегрузка"
+
+msgid "no counter"
+msgstr "нет прилавка"
+
+msgid "counter gone"
+msgstr "прилавка больше нет"
+
+msgid "coming home to defend the town"
+msgstr "возвращается защищать город"
+
+msgid "no road picked"
+msgstr "дорога не выбрана"
+
+msgid "A patrol leader"
+msgstr "Командир патруля"
+
+msgid "its road is gone"
+msgstr "его дороги больше нет"
+
+msgid "off shift"
+msgstr "не на смене"
+
+msgid "too little of the shift left for the road"
+msgstr "до конца смены слишком мало времени для дороги"
+
+msgid "the town is under attack"
+msgstr "город атакован"
+
+msgid "leader unpaid"
+msgstr "командиру не заплатили"
+
+msgid "leader eating"
+msgstr "командир ест"
+
+msgid "leader not ready"
+msgstr "командир не готов"
+
+msgid "no road guards"
+msgstr "нет дорожных стражников"
+
+msgid "no road guard ready"
+msgstr "ни один дорожный стражник не готов"
+
+msgid "first aid kits"
+msgstr "аптечки"
+
+msgid "splint kits"
+msgstr "наборы шин"
+
+msgid "robot repair kits"
+msgstr "ремкомплекты для роботов"
+
+msgid "no patrol on duty"
+msgstr "ни один патруль не на службе"
+
+msgid "caged for slavery"
+msgstr "в клетке, ждёт рабства"
+
+msgid "let go"
+msgstr "отпустить"
+
+msgid "sentenced to slavery"
+msgstr "приговорён(а) к рабству"
+
+msgid "sentenced to death"
+msgstr "приговорён(а) к смерти"
+
+msgid "held indefinitely"
+msgstr "под стражей бессрочно"
+
+msgid "executed when caught"
+msgstr "казнь при поимке"
+
+msgid "brought back"
+msgstr "возвращён(а)"
+
+msgid "take the weapons and armour of fallen attackers"
+msgstr "забирать оружие и броню павших нападавших"
+
+msgid "take everything fallen attackers carry"
+msgstr "забирать всё, что несут павшие нападавшие"
+
+msgid "leave fallen attackers' belongings alone"
+msgstr "не трогать вещи павших нападавших"
+
+msgid "no execution"
+msgstr "без казни"
+
+msgid "men only"
+msgstr "только мужчины"
+
+msgid "women only"
+msgstr "только женщины"
+
+msgid "A gate guard"
+msgstr "Страж ворот"
+
+msgid "no porter"
+msgstr "нет носильщика"
+
+msgid "nothing to deliver or tidy"
+msgstr "нечего разносить или убирать"
+
+msgid "was sent on its way for a test"
+msgstr "отправка в путь (проверка)"
+
+msgid "turned away by you"
+msgstr "вы им отказали"
+
+msgid "turned back: the town is closed"
+msgstr "разворот: город закрыт"
+
+msgid "gave up on the way"
+msgstr "отказ от пути"
+
+msgid "waited a day for an answer and moved on"
+msgstr "сутки без ответа: уход дальше"
+
+msgid "could not find a way to the town"
+msgstr "нет пути к городу"
+
+msgid "had no one left to settle"
+msgstr "больше некому селиться"
+
+msgid "steward, meeting settlers"
+msgstr "управляющий, встреча поселенцев"
+
+msgid "steward, sentencing a prisoner"
+msgstr "управляющий, вынесение приговора"
+
+msgid "steward, finding work for the idle"
+msgstr "управляющий, ищет работу свободным"
+
+msgid "no duty"
+msgstr "нет обязанности"
+
+msgid "No town stock: townspeople eat and work only from boxes marked Town stock, never from yours"
+msgstr "Нет городского запаса: горожане едят и работают только из ящиков с пометкой «Городской запас», никогда из ваших"
+
+msgid "a trader"
+msgstr "торговец"
+
+msgid "Overhead label"
+msgstr "Подпись над головой"
+
+msgid "Name floating above the character in the world"
+msgstr "Имя над персонажем в мире"
+
+msgid "Squad lists"
+msgstr "Списки отрядов"
+
+msgid "Squad bar portraits and squad lists"
+msgstr "Портреты на панели отряда и списки отрядов"
+
+msgid "Character panels"
+msgstr "Панели персонажа"
+
+msgid "Status panel, inventory, stats, and jobs"
+msgstr "Панель состояния, инвентарь, навыки и задачи"
+
+msgid "Other windows"
+msgstr "Другие окна"
+
+msgid "Trade, crafting, faction, and other windows"
+msgstr "Торговля, ремесло, фракции и другие окна"
+
+msgid "Tooltips"
+msgstr "Подсказки"
+
+msgid "Item owner and crafter tooltips"
+msgstr "Подсказки о владельце и мастере предмета"
+
+msgid "Right-click menu"
+msgstr "Меню правой кнопки"
+
+msgid "Right-click context menu title"
+msgstr "Заголовок меню правой кнопки"
+
+msgid "Notices & log"
+msgstr "Уведомления и журнал"
+
+msgid "Notices, world floaters, and the event log"
+msgstr "Уведомления, всплывающие надписи и журнал событий"
+
+msgid "nearest friendly town"
+msgstr "ближайший дружественный город"
+
+msgid "not a trader"
+msgstr "не торговец"
+
+msgid "no active trade trip"
+msgstr "нет торгового похода"
+
+msgid "Guards are short of uniform pieces"
+msgstr "Страже не хватает частей формы"
+
+msgid "their pack"
+msgstr "их ноша"
+
+msgid "turned back: the town is not open to the public"
+msgstr "разворот: город закрыт для посетителей"
+
+msgid "finished their visit and went on"
+msgstr "визит окончен, уход дальше"
+
+msgid "Female"
+msgstr "Женщина"
+
+msgid "Male"
+msgstr "Мужчина"
+
+msgid "{1}c paid, {2}c docked from future wages"
+msgstr "{1} к уплачено, {2} к удержат из будущего жалованья"
+
+msgid "{1}c paid"
+msgstr "{1} к уплачено"

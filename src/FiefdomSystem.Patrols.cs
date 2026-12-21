@@ -319,9 +319,7 @@ public sealed partial class FiefdomSystem
         seat.Stage = PatrolStage.Home;
         string name = _residents.TryGetValue(id, out var r) ? r.Name : "A patrol leader";
         if (tell)
-            TownOf(key).Tell(world.GameHours, seat.Road.Length == 0
-                ? $"{name} leads Road patrol {seat.Number}; pick its road on the Work tab (Patrol leaders)"
-                : $"{name} leads Road patrol {seat.Number}");
+            TownOf(key).Tell(world.GameHours, seat.Road.Length == 0, $"{name} leads Road patrol {seat.Number}; pick its road on the Work tab (Patrol leaders)", $"{name} leads Road patrol {seat.Number}");
         Log($"{FindTown(world, key)?.Name ?? key}: {name} leads road patrol {seat.Number}");
         _dirty = true;
     }
@@ -463,8 +461,7 @@ public sealed partial class FiefdomSystem
                 // A patrol out on the old road walks home; it goes out on the new one from there.
                 if (p.Stage is PatrolStage.Outbound or PatrolStage.Resting) BeginPatrolLeg(world, p, PatrolStage.Returning, measured: false);
                 string name = RoadEnd(p)?.Name ?? "";
-                TownOf(key).Tell(world.GameHours, road.Length == 0 ? $"Road patrol {p.Number} has no road now and stays home"
-                    : $"Road patrol {p.Number} now patrols the road to {name}");
+                TownOf(key).Tell(world.GameHours, road.Length == 0, $"Road patrol {p.Number} has no road now and stays home", $"Road patrol {p.Number} now patrols the road to {name}");
                 Log($"{town.Name}: road patrol {p.Number} road set to {(road.Length == 0 ? "none" : name)}");
                 _dirty = true;
                 return true;
@@ -793,8 +790,8 @@ public sealed partial class FiefdomSystem
 
         if ((hostile || end is null) && p.Stage is PatrolStage.Outbound or PatrolStage.Resting)
         {
-            PatrolNews(world, p, end is null ? $"Road patrol {p.Number} turns home: its road is gone"
-                : $"Road patrol {p.Number} turns home: {end.Value.Name} is hostile", pos);
+            if (end is null) PatrolNews(world, p, $"Road patrol {p.Number} turns home: its road is gone", pos);
+            else PatrolNews(world, p, $"Road patrol {p.Number} turns home: {end.Value.Name} is hostile", pos);
             BeginPatrolLeg(world, p, PatrolStage.Returning, measured: false);
         }
 
@@ -930,11 +927,11 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Tells the town's news and the log, the log with when and where (the leader's distance from town, when known).
     /// </summary>
-    void PatrolNews(World world, Patrol p, string text, Vector3? at = null)
+    void PatrolNews(World world, Patrol p, TextPattern text, Vector3? at = null)
     {
         TownOf(p.Town).Tell(world.GameHours, text);
         var town = FindTown(world, p.Town);
-        Log($"{town?.Name ?? p.Town}: {text}{(town is not null && at is { } pos ? PatrolWhere(world, town, pos) : $" (hour {world.GameHours:0.00}, tick {world.Tick})")}");
+        Log($"{town?.Name ?? p.Town}: {text.English}{(town is not null && at is { } pos ? PatrolWhere(world, town, pos) : $" (hour {world.GameHours:0.00}, tick {world.Tick})")}");
     }
 
     /// <summary>
@@ -1435,7 +1432,7 @@ public sealed partial class FiefdomSystem
             {
                 if (shouldLeave)
                 {
-                    TownOf(key).Tell(world.GameHours, $"{r.Name} left the town: unpaid {pay.Unpaid} day{(pay.Unpaid == 1 ? "" : "s")} running");
+                    TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
                     if (leader) StopPatrolLeader(world, id);
                     else StopRoadGuard(world, id);
                     _pay.Remove(id);

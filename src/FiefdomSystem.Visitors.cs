@@ -144,14 +144,17 @@ public sealed partial class FiefdomSystem
         bool inn = HasOpenInn(world, town);
         bool playerCounter = PublicCounters(world, town).Any(c => c.Stock.Items.Count > 0);
         if (stocked == 0 && !inn && !playerCounter)
-            return "Visitors: none yet (open a stocked public shop or inn to draw travelers).";
+            return "none yet (open a stocked public shop or inn to draw travelers).";
         string hours = every.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
-        string groupsText = maxConcurrent == 1 ? "1 group at a time" : $"up to {maxConcurrent} groups at once";
+        string groupsText = maxConcurrent == 1 ? "1 group at a time" : FiefdomText.Sub($"up to {maxConcurrent} groups at once");
         var parts = new List<string>(2);
-        if (stocked > 0) parts.Add(stocked == 1 ? "1 stocked shop" : $"{stocked} stocked shops");
+        if (stocked > 0) parts.Add(stocked == 1 ? "1 stocked shop" : FiefdomText.Sub($"{stocked} stocked shops"));
         else if (playerCounter) parts.Add("player counter");
         if (inn) parts.Add(KeyOf(town) is { } key ? InnDrawTag(world, town, TownOf(key)) : "open inn");
-        return $"Visitors: about every {hours} hours, {groupsText} ({string.Join(", ", parts)}). Specialty shops add more draw.";
+        // A Sub text, so each player's window shows it in their own language (the view is sent to multiplayer clients as it is).
+        return parts.Count == 2
+            ? FiefdomText.Sub($"about every {hours} hours, {groupsText} ({parts[0]}, {parts[1]}). Specialty shops add more draw.")
+            : FiefdomText.Sub($"about every {hours} hours, {groupsText} ({parts[0]}). Specialty shops add more draw.");
     }
 
     /// <summary>
@@ -306,10 +309,11 @@ public sealed partial class FiefdomSystem
         }
         if (touchedCounters) world.Machines.Touch();
         string name = _data.Db.Find(group.Template)?.Name ?? "travellers";
-        string cutNote = playerCutTotal > 0 ? $" (your cut: {playerCutTotal} cats)" : "";
-        state.Tell(world.GameHours, bought > 0
-            ? $"visitors ({name}) bought {bought} item{(bought > 1 ? "s" : "")} for {spent} cats{cutNote}"
-            : $"visitors ({name}) found nothing they could buy");
+        if (bought == 0) state.Tell(world.GameHours, $"visitors ({name}) found nothing they could buy");
+        else if (playerCutTotal > 0)
+            state.Tell(world.GameHours, bought == 1, $"visitors ({name}) bought 1 item for {spent} cats (your cut: {playerCutTotal} cats)",
+                $"visitors ({name}) bought {bought} items for {spent} cats (your cut: {playerCutTotal} cats)");
+        else state.Tell(world.GameHours, bought == 1, $"visitors ({name}) bought 1 item for {spent} cats", $"visitors ({name}) bought {bought} items for {spent} cats");
         Log($"group {group.Serial}: bought {bought} for {spent}; purse now {squad.Money}, faction has {TownMoney(world, state.Key)}");
     }
 
@@ -462,7 +466,7 @@ public sealed partial class FiefdomSystem
         group.LeaveAt = Math.Max(baseLeave, morning);
 
         string cost = paid > 0 ? $"{paid} cats" : "free";
-        state.Tell(now, $"visitors ({name}) stayed the night at the {inn.Name} ({count} bed{(count > 1 ? "s" : "")}, {cost})");
+        state.Tell(now, count == 1, $"visitors ({name}) stayed the night at the {inn.Name} (1 bed, {cost})", $"visitors ({name}) stayed the night at the {inn.Name} ({count} beds, {cost})");
         Log($"group {group.Serial}: {count} visitor(s) rented beds at {inn.Name} ({inn.Id}) for {paid} cats; leaving at {group.LeaveAt:0.0}h");
     }
 
@@ -508,7 +512,7 @@ public sealed partial class FiefdomSystem
             if (_ai is not null && _data.Db.Find(VisitorPackage) is not null)
                 _ai.Inputs(world, [new ChangeAi(squad.Id, VisitorPackage) { Tick = world.Tick }]);
             string name = _data.Db.Find(group.Template)?.Name ?? "travellers";
-            state.Tell(now, group.Trading ? $"a caravan ({name}) came to trade" : $"visitors ({name}) came to town");
+            state.Tell(now, group.Trading, $"a caravan ({name}) came to trade", $"visitors ({name}) came to town");
             EmitTownEvent(world, FiefdomTownEventKind.VisitorGroupArrived, state.Key, town.Name, detail: name);
             Log($"group {group.Serial}: visitors in {town.Name}, package {group.Package} -> {VisitorPackage}, squad {squad.Id} of {squad.Members.Count}, purse {squad.Money}");
             _dirty = true;

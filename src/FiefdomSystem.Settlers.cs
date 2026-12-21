@@ -570,7 +570,7 @@ public sealed partial class FiefdomSystem
         ClearGuardTracking(world, lid);
         ClearResidentLeftovers(lid, resident.Town);
         string actor = source is not null ? ActorPrefix(world, source) : "";
-        TownOf(resident.Town).Tell(world.GameHours, reason.Length > 0 ? $"{cold.Name} left the town: {reason}" : $"{actor}{cold.Name} was evicted");
+        TownOf(resident.Town).Tell(world.GameHours, reason.Length > 0, $"{cold.Name} left the town: {reason}", $"{actor}{cold.Name} was evicted");
         EmitTownEvent(world, eventKind, resident.Town, FindTown(world, resident.Town)?.Name ?? resident.Town, actorLastingId: lid,
             detail: reason.Length > 0 ? reason : cold.Name);
         _dirty = true;
@@ -603,7 +603,7 @@ public sealed partial class FiefdomSystem
         ClearResidentLeftovers(id, resident.Town);
         _pendingDismiss.Add(id);
         string actor = source is not null ? ActorPrefix(world, source) : "";
-        TownOf(resident.Town).Tell(world.GameHours, reason.Length > 0 ? $"{resident.Name} left the town: {reason}" : $"{actor}{resident.Name} was evicted");
+        TownOf(resident.Town).Tell(world.GameHours, reason.Length > 0, $"{resident.Name} left the town: {reason}", $"{actor}{resident.Name} was evicted");
         EmitTownEvent(world, eventKind, resident.Town, FindTown(world, resident.Town)?.Name ?? resident.Town, actorLastingId: id,
             detail: reason.Length > 0 ? reason : resident.Name);
         _dirty = true;
@@ -676,9 +676,7 @@ public sealed partial class FiefdomSystem
         var home = robot ? homes.OrderBy(h => h.Members).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0);
         if (home is null || HomeSquad(world, town, home) is not { } homeSquad)
         {
-            PostFactionMessage(world, town.Owner, robot
-                ? $"No home in {town.Name}: mark a building for residents first."
-                : $"No free bed in {town.Name}: build a bed in a residents' home first.");
+            PostFactionMessage(world, town.Owner, robot, $"No home in {town.Name}: mark a building for residents first.", $"No free bed in {town.Name}: build a bed in a residents' home first.");
             return;
         }
 
@@ -1075,11 +1073,11 @@ public sealed partial class FiefdomSystem
         {
             var toAdmit = allowed.Count > 0 && blocked.Count > 0 ? allowed : members;
             var check = Assess(world, town, state, p, squad, toAdmit);
-            if (check.HardRefusal is { } hard) Release(world, group, state, $"could not move in: {hard}");
+            if (check.HardRefusal is { } hard) Release(world, group, state, FiefdomText.Sub($"could not move in: {hard}"));
             else
             {
                 string note = blocked.Count > 0 && allowed.Count > 0
-                    ? $"taken in by you ({blocked.Count} kept out by your rules moved on)"
+                    ? FiefdomText.Sub($"taken in by you ({blocked.Count} kept out by your rules moved on)")
                     : "taken in by you";
                 Admit(world, town, state, group, p, squad, toAdmit, note, 0, null, totalGroupSize: members.Count);
             }
@@ -1113,11 +1111,11 @@ public sealed partial class FiefdomSystem
 
         if (verdict.Admit)
         {
-            world.Bark(world.Characters.IdOf(steward), verdict.Says);
+            world.Bark(world.Characters.IdOf(steward), FiefdomText.T(verdict.Says));
             if (verdict.Bribe > 0)
                 ReportOrHideCrime(world, town, state, stewardLid, cold.Name, world.Characters.Next[steward].Position, CrimeKind.Bribery, verdict.Bribe);
             string? violation = Steward.FormatRuleViolation(verdict, cold.Name, applicants.RuleBroken);
-            Admit(world, town, state, group, p, squad, members, $"{verdict.Reason}, said {cold.Name}", verdict.Bribe, steward,
+            Admit(world, town, state, group, p, squad, members, FiefdomText.Sub($"{verdict.Reason}, said {cold.Name}"), verdict.Bribe, steward,
                 totalGroupSize: members.Count, ruleViolation: violation);
             return;
         }
@@ -1130,34 +1128,34 @@ public sealed partial class FiefdomSystem
             var partialVerdict = Steward.Judge(personality, allowedApplicants, partialRoll);
             if (FiefdomApi.DecisionHooks.Length > 0)
                 partialVerdict = DecideSettlerVerdict(world, state.Key, stewardLid, allowedApplicants, partialVerdict);
-            world.Bark(world.Characters.IdOf(steward), partialVerdict.Says);
+            world.Bark(world.Characters.IdOf(steward), FiefdomText.T(partialVerdict.Says));
             if (partialVerdict.Bribe > 0)
                 ReportOrHideCrime(world, town, state, stewardLid, cold.Name, world.Characters.Next[steward].Position, CrimeKind.Bribery, partialVerdict.Bribe);
             if (partialVerdict.Admit)
             {
                 string? violation = Steward.FormatRuleViolation(partialVerdict, cold.Name, allowedApplicants.RuleBroken);
                 Admit(world, town, state, group, p, squad, allowed,
-                    $"{partialVerdict.Reason}, said {cold.Name} ({blocked.Count} kept out by your rules turned away)",
+                    FiefdomText.Sub($"{partialVerdict.Reason}, said {cold.Name} ({blocked.Count} kept out by your rules turned away)"),
                     partialVerdict.Bribe, steward, totalGroupSize: members.Count, ruleViolation: violation);
             }
             else
             {
-                Release(world, group, state, $"turned away by {cold.Name}: {partialVerdict.Reason}");
+                Release(world, group, state, FiefdomText.Sub($"turned away by {cold.Name}: {partialVerdict.Reason}"));
                 PostFactionMessage(world, town.Owner, $"{cold.Name} turned settlers away from {town.Name}: {partialVerdict.Reason}.");
             }
             return;
         }
 
-        world.Bark(world.Characters.IdOf(steward), verdict.Says);
+        world.Bark(world.Characters.IdOf(steward), FiefdomText.T(verdict.Says));
         if (state.HasAnyBlockedRace && allowed.Count == 0 && applicants.BlockedRaces.Count > 0)
         {
-            Release(world, group, state, $"turned away by {cold.Name}: {verdict.Reason}");
+            Release(world, group, state, FiefdomText.Sub($"turned away by {cold.Name}: {verdict.Reason}"));
             state.NextArrival = world.GameHours + 2;
             PostFactionMessage(world, town.Owner, $"{cold.Name} turned settlers away from {town.Name}: {verdict.Reason}.");
             return;
         }
 
-        Release(world, group, state, $"turned away by {cold.Name}: {verdict.Reason}");
+        Release(world, group, state, FiefdomText.Sub($"turned away by {cold.Name}: {verdict.Reason}"));
         PostFactionMessage(world, town.Owner, $"{cold.Name} turned settlers away from {town.Name}: {verdict.Reason}.");
     }
 
@@ -1288,7 +1286,7 @@ public sealed partial class FiefdomSystem
         _groups.Remove(group.Serial);
         _platoons.Remove(group.Serial);
         state.NextArrival = double.NaN;
-        string who = names.Count == 1 ? names[0] : $"{names.Count} settlers";
+        string who = names.Count == 1 ? names[0] : FiefdomText.Sub($"{names.Count} settlers");
         if (names.Count == 0)
         {
             state.Tell(now, "a group was accepted but no one could move in");
@@ -1304,7 +1302,7 @@ public sealed partial class FiefdomSystem
             if (steward is not null)
                 PostFactionMessage(world, town.Owner, $"{who} ({string.Join(", ", races)}) moved into {town.Name}: {reason}. The Town window's news has the details.");
         }
-        Log($"{town.Name}: {names.Count} moved in ({string.Join(", ", names)}): {reason}");
+        Log($"{town.Name}: {names.Count} moved in ({string.Join(", ", names)}): {FiefdomText.Plain(reason)}");
     }
 
     Func<string?, string?, bool, ulong, HashSet<string>, bool, string?>? _dynamicNameGenerator;
@@ -1640,8 +1638,8 @@ public sealed partial class FiefdomSystem
         _platoons.Remove(group.Serial);
         if (!group.Visiting) state.NextArrival = double.NaN;
         string name = _data.Db.Find(group.Template)?.Name ?? "travellers";
-        state.Tell(world.GameHours, $"{(group.Visiting ? "visitors" : "a group")} ({name}) {reason}");
-        Log($"group {group.Serial} ({name}) {reason}");
+        state.Tell(world.GameHours, group.Visiting, $"visitors ({name}) {reason}", $"a group ({name}) {reason}");
+        Log($"group {group.Serial} ({name}) {FiefdomText.Plain(reason)}");
     }
 
     /// <summary>
@@ -1660,7 +1658,7 @@ public sealed partial class FiefdomSystem
         _platoons.Remove(group.Serial);
         if (!group.Visiting) state.NextArrival = world.GameHours + retryHours;
         string name = _data.Db.Find(group.Template)?.Name ?? "travellers";
-        Log($"group {group.Serial} ({name}) {reason}");
+        Log($"group {group.Serial} ({name}) {FiefdomText.Plain(reason)}");
     }
 
     /// <summary>
@@ -2424,12 +2422,12 @@ public sealed partial class FiefdomSystem
         else if (residents == 0 || defenders * 5 >= residents)
         {
             score += 15;
-            reasons.Add($"+15 guarded ({defenders} of your people in town)");
+            reasons.Add(FiefdomText.T($"+15 guarded ({defenders} of your people in town)"));
         }
         else
         {
             score += 5;
-            reasons.Add($"+5 thinly guarded ({defenders} of your people for {residents} residents)");
+            reasons.Add(FiefdomText.T($"+5 thinly guarded ({defenders} of your people for {residents} residents)"));
         }
 
         // Shops are active stocked merchant shops and unstaffed player shop counters standing complete in town and holding goods.
@@ -2464,7 +2462,7 @@ public sealed partial class FiefdomSystem
         {
             int bonus = Math.Min(15, merchantCount * 5);
             score += bonus;
-            reasons.Add($"+{bonus} active merchant{(merchantCount == 1 ? "" : "s")} ({merchantCount} shop{(merchantCount == 1 ? "" : "s")})");
+            reasons.Add(FiefdomText.Plural("+{1} active merchant (1 shop)", "+{1} active merchants ({2} shops)", merchantCount, bonus, merchantCount));
         }
         if (HasOpenInn(world, town))
         {
@@ -2490,14 +2488,14 @@ public sealed partial class FiefdomSystem
         {
             int loss = Math.Min(45, killed * 15);
             score -= loss;
-            reasons.Add($"-{loss} {killed} resident{(killed == 1 ? "" : "s")} killed in the last three days");
+            reasons.Add(FiefdomText.Plural("-{1} {2} resident killed in the last three days", "-{1} {2} residents killed in the last three days", killed, loss, killed));
         }
         int left = state.Leavings.Count(at => world.GameHours - at <= LeavingMemory);
         if (left > 0)
         {
             int loss = Math.Min(30, left * 10);
             score -= loss;
-            reasons.Add($"-{loss} {left} resident{(left == 1 ? "" : "s")} left unhappy in the last three days");
+            reasons.Add(FiefdomText.Plural("-{1} {2} resident left unhappy in the last three days", "-{1} {2} residents left unhappy in the last three days", left, loss, left));
         }
 
         if (FiefdomApi.DecisionHooks.Length > 0 && state.Key is { Length: > 0 } pullKey)
@@ -2505,11 +2503,11 @@ public sealed partial class FiefdomSystem
             foreach (var part in DecideTownPullParts(world, pullKey))
             {
                 score += part.Amount;
-                reasons.Add($"{(part.Amount > 0 ? "+" : "-")}{Math.Abs(part.Amount)} {part.Label}");
+                reasons.Add(FiefdomText.T($"{(part.Amount > 0 ? "+" : "-")}{Math.Abs(part.Amount)} {part.Label}"));
             }
             int before = Math.Clamp(score, 0, 100);
             int after = Math.Min(100, DecideTownPull(world, pullKey, before));
-            if (after != before) reasons.Add($"{(after > before ? "+" : "-")}{Math.Abs(after - before)} from other mods");
+            if (after != before) reasons.Add(FiefdomText.T($"{(after > before ? "+" : "-")}{Math.Abs(after - before)} from other mods"));
             return (after, reasons);
         }
 

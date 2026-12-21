@@ -407,9 +407,11 @@ public sealed partial class FiefdomSystem
                 if (approve.On && caravan.Leader == 0) return true;
                 caravan.Approved = approve.On;
                 int guards = caravan.Members.Count;
-                TownOf(key).Tell(world.GameHours, approve.On
-                    ? $"Caravan {caravan.Number} sent out with {(guards == 0 ? "no guards" : guards == 1 ? "1 guard" : $"{guards} guards")}; it now trades on its own"
-                    : $"Caravan {caravan.Number} held: it stays home after its current trip");
+                var news = TownOf(key);
+                if (!approve.On) news.Tell(world.GameHours, $"Caravan {caravan.Number} held: it stays home after its current trip");
+                else if (guards == 0) news.Tell(world.GameHours, $"Caravan {caravan.Number} sent out with no guards; it now trades on its own");
+                else if (guards == 1) news.Tell(world.GameHours, $"Caravan {caravan.Number} sent out with 1 guard; it now trades on its own");
+                else news.Tell(world.GameHours, $"Caravan {caravan.Number} sent out with {guards} guards; it now trades on its own");
                 Log($"{town.Name}: caravan {caravan.Number} {(approve.On ? "approved" : "held")} ({guards} guards)");
                 _dirty = true;
                 return true;

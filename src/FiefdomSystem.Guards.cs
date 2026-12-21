@@ -529,10 +529,9 @@ public sealed partial class FiefdomSystem
                 Living.Guests => "Guests",
                 _ => "Nobody",
             };
-            string msg = $"Moved {movedTotal} town member(s) out of {siteName} to other homes; {siteName} is now set to {livingWord}.";
-            PostFactionMessage(world, site.Owner, msg);
-            TownOf(townKey).Tell(world.GameHours, msg);
-            Log($"{town.Name}: {msg}");
+            PostFactionMessage(world, site.Owner, FiefdomText.T($"Moved {movedTotal} town member(s) out of {siteName} to other homes; {siteName} is now set to {livingWord}."));
+            TownOf(townKey).Tell(world.GameHours, $"Moved {movedTotal} town member(s) out of {siteName} to other homes; {siteName} is now set to {livingWord}.");
+            Log($"{town.Name}: moved {movedTotal} town member(s) out of {siteName} to other homes; {siteName} is now set to {livingWord}.");
         }
         _dirty = true;
     }
@@ -919,9 +918,7 @@ public sealed partial class FiefdomSystem
         if (home is null || HomeSquad(world, town, home) is not { } homeSquad)
         {
             if (tell)
-                PostFactionMessage(world, town.Owner, robot
-                    ? $"{r.Name} has no home to go back to: mark a building for residents first."
-                    : $"{r.Name} has no free bed in a home to go back to: build a bed in a building residents live in.");
+                PostFactionMessage(world, town.Owner, robot, $"{r.Name} has no home to go back to: mark a building for residents first.", $"{r.Name} has no free bed in a home to go back to: build a bed in a building residents live in.");
             return false;
         }
         string guardHome = r.Home;
@@ -978,14 +975,14 @@ public sealed partial class FiefdomSystem
             }
             if (shouldLeave)
             {
-                TownOf(r.Town).Tell(world.GameHours, $"{r.Name} left the guards and the town: unpaid {pay.Unpaid} day{(pay.Unpaid == 1 ? "" : "s")} running");
+                TownOf(r.Town).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the guards and the town: unpaid 1 day running", $"{r.Name} left the guards and the town: unpaid {pay.Unpaid} days running");
                 Log($"{r.Name}: guard unpaid {pay.Unpaid} day(s), leaving");
                 _pay.Remove(id);
                 Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);
             }
             else
             {
-                TownOf(r.Town).Tell(world.GameHours, $"guard {r.Name} went unpaid ({pay.Unpaid} day{(pay.Unpaid > 1 ? "s" : "")})");
+                TownOf(r.Town).Tell(world.GameHours, pay.Unpaid == 1, $"guard {r.Name} went unpaid (1 day)", $"guard {r.Name} went unpaid ({pay.Unpaid} days)");
                 Log($"{r.Name}: guard unpaid ({pay.Unpaid} day(s)), faction has {TownMoney(world, r.Town)}");
             }
         }

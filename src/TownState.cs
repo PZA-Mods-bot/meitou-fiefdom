@@ -303,11 +303,24 @@ public sealed class TownState
     public int? InnPriceOverride { get; set; }
 
     /// <summary>
-    /// Adds a line to the news, dropping the oldest past <see cref="NewsLines"/>.
+    /// Adds a fixed line to the news, dropping the oldest past <see cref="NewsLines"/>. Stored in English and translated when shown
+    /// (<see cref="FiefdomText.ShowNews"/>).
     /// </summary>
-    public void Tell(double hours, string line)
+    public void Tell(double hours, string line) => AddNews(FiefdomText.EncodeNews(DayOf(hours), line, []));
+
+    /// <summary>
+    /// Adds a line written as <c>$"..."</c> to the news: stored as its English pattern and values, translated when shown.
+    /// </summary>
+    public void Tell(double hours, TextPattern line) => AddNews(FiefdomText.EncodeNews(DayOf(hours), line.Pattern, line.Args));
+
+    /// <summary>
+    /// Adds <paramref name="ifTrue"/> or <paramref name="ifFalse"/> to the news by <paramref name="which"/>, each written as <c>$"..."</c>.
+    /// </summary>
+    public void Tell(double hours, bool which, TextPattern ifTrue, TextPattern ifFalse) => Tell(hours, which ? ifTrue : ifFalse);
+
+    void AddNews(string stored)
     {
-        News.Add($"Day {DayOf(hours)}: {line}");
+        News.Add(stored);
         if (News.Count > NewsLines) News.RemoveRange(0, News.Count - NewsLines);
     }
 

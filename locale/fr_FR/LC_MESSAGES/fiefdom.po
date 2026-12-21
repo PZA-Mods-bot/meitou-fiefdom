@@ -1,0 +1,3867 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr_FR\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Town stock"
+msgstr "Stock de la ville"
+
+msgid "Keep for me"
+msgstr "Garder pour moi"
+
+msgid "day shift"
+msgstr "quart de jour"
+
+msgid "night shift"
+msgstr "quart de nuit"
+
+msgid "day and night"
+msgstr "jour et nuit"
+
+msgid "First Aid (medic)"
+msgstr "Premiers secours (médecin)"
+
+msgid "Robotics (repair)"
+msgstr "Robotique (réparation)"
+
+msgid "Rescue allies"
+msgstr "Secourir les alliés"
+
+msgid "Engineer (build & repair)"
+msgstr "Ingénieur (construction et réparation)"
+
+msgid "Deliver meals"
+msgstr "Livrer les repas"
+
+msgid "Tidy loose items"
+msgstr "Ranger les objets épars"
+
+msgid "Jailor (cage & feed)"
+msgstr "Geôlier (cages et repas)"
+
+msgid "Corpse disposal"
+msgstr "Évacuation des corps"
+
+msgid "Town patrol"
+msgstr "Patrouille de la ville"
+
+msgid "Guard Captain (muster)"
+msgstr "Capitaine de la garde (rassemblement)"
+
+msgid "Beast handler"
+msgstr "Dresseur"
+
+msgid "Steward duties"
+msgstr "Tâches d'intendant"
+
+msgid "Haul to storage (all)"
+msgstr "Ranger au stockage (tout)"
+
+msgid "Fill workstations (all)"
+msgstr "Approvisionner les machines (toutes)"
+
+msgid "Research (all benches)"
+msgstr "Recherche (tous les établis)"
+
+msgid "Mine resources (best yield)"
+msgstr "Extraire des ressources (meilleur rendement)"
+
+msgid "Farm crops (all farms)"
+msgstr "Cultures (toutes les fermes)"
+
+msgid "Rest (sit on chair)"
+msgstr "Repos (assis sur une chaise)"
+
+msgid "Butcher (loot animals)"
+msgstr "Boucher (dépecer les animaux)"
+
+msgid "Custom job"
+msgstr "Travail personnalisé"
+
+msgid "recalled"
+msgstr "rappelé"
+
+msgid "Keeping a shop counter"
+msgstr "Tient un comptoir"
+
+msgid "Hauling town supplies"
+msgstr "Transporte les provisions de la ville"
+
+msgid "Fetching a first aid kit"
+msgstr "Va chercher un kit de premiers secours"
+
+msgid "Sitting in town"
+msgstr "Assis en ville"
+
+msgid "Trading by caravan"
+msgstr "Commerce en caravane"
+
+msgid "Leading a road patrol"
+msgstr "Mène une patrouille routière"
+
+msgid "Stewarding the town"
+msgstr "Administre la ville"
+
+msgid "Guarding the gate"
+msgstr "Garde la porte"
+
+msgid "Tending prisoners"
+msgstr "S'occupe des prisonniers"
+
+msgid "Returning to cage"
+msgstr "Retourne en cage"
+
+msgid "Working at post"
+msgstr "Travaille à son poste"
+
+msgid "Tending beasts"
+msgstr "S'occupe des bêtes"
+
+msgid "Carrying out an execution"
+msgstr "Procède à une exécution"
+
+msgid "Resting"
+msgstr "Se repose"
+
+msgid "Resting in town"
+msgstr "Se repose en ville"
+
+msgid "Clearing excess items"
+msgstr "Retire les objets en trop"
+
+msgid "Butchering animals"
+msgstr "Dépèce des animaux"
+
+msgid "Residents' outside income (cats a day)"
+msgstr "Revenu extérieur des résidents (cats par jour)"
+
+msgid "What each resident earns a day from odd jobs outside the town. Keep it below a day's food, or nobody takes a job."
+msgstr "Ce que chaque résident gagne par jour en petits boulots hors de la ville. Gardez-le sous le prix d'une journée de nourriture, sinon personne ne prend de travail."
+
+msgid "Wage per shift worked (cats)"
+msgstr "Salaire par quart travaillé (cats)"
+
+msgid "Paid from your money at each day change, for each day or night shift a worker spent on their post (merchants take no wage). Unpaid workers stop; three days unpaid and they leave."
+msgstr "Payé de votre argent à chaque changement de jour, pour chaque quart de jour ou de nuit passé à son poste (les marchands ne prennent pas de salaire). Les travailleurs impayés s'arrêtent ; après trois jours impayés, ils partent."
+
+msgid "Guard's wage (cats a day)"
+msgstr "Salaire d'un garde (cats par jour)"
+
+msgid "Paid from your money at each day change to every guard. Three days unpaid and a guard leaves."
+msgstr "Payé de votre argent à chaque garde à chaque changement de jour. Après trois jours impayés, un garde part."
+
+msgid "Road patrol wage (cats a day)"
+msgstr "Salaire de patrouille routière (cats par jour)"
+
+msgid "Paid from your money at each day change to every Patrol leader and Road guard. Three days unpaid and they leave."
+msgstr "Payé de votre argent à chaque changement de jour à chaque Chef de patrouille et Garde routier. Après trois jours impayés, ils partent."
+
+msgid "Settlers: average hours between groups"
+msgstr "Colons : heures moyennes entre deux groupes"
+
+msgid "Average game hours between settler groups at full pull (100) and Normal pace. Settlers roll periodically instead of on a fixed timer, and new towns with few residents attract settlers much faster. Default 24 (1 game day)."
+msgstr "Nombre moyen d'heures de jeu entre deux groupes de colons avec un attrait maximal (100) et un rythme Normal. Les colons arrivent à intervalles aléatoires plutôt qu'à heure fixe, et les nouvelles villes avec peu de résidents attirent les colons bien plus vite. Par défaut 24 (1 jour de jeu)."
+
+msgid "Visitors: hours between groups"
+msgstr "Visiteurs : heures entre deux groupes"
+
+msgid "While a town is open to the public, a group from the region comes to shop and sit about for a few hours about this often. 0: no visitors."
+msgstr "Tant qu'une ville est ouverte au public, un groupe de la région vient faire ses achats et flâner quelques heures à peu près à cette fréquence. 0 : pas de visiteurs."
+
+msgid "Caravans: hours between visits"
+msgstr "Caravanes : heures entre deux visites"
+
+msgid "While a town is open to the public and has a staffed merchant shop, a trader caravan from the region comes about this often to buy the merchants' spare goods and sell them new ones. Caravans that pass through on their own trade too. 0: Fiefdom brings none."
+msgstr "Tant qu'une ville est ouverte au public et possède une boutique tenue par un marchand, une caravane de la région vient à peu près à cette fréquence acheter les surplus des marchands et leur vendre de nouvelles marchandises. Les caravanes de passage commercent aussi. 0 : Fiefdom n'en amène aucune."
+
+msgid "Days starving before a resident leaves"
+msgstr "Jours de famine avant le départ d'un résident"
+
+msgid "A resident who stays starving this long leaves the town rather than starve in the street."
+msgstr "Un résident affamé aussi longtemps quitte la ville plutôt que de mourir de faim dans la rue."
+
+msgid "Food kept back for meals (per resident)"
+msgstr "Nourriture réservée aux repas (par résident)"
+
+msgid "Merchants never take the town's last food for their counters: this many food items per resident stay in town stock."
+msgstr "Les marchands ne prennent jamais les dernières provisions de la ville pour leurs comptoirs : ce nombre d'aliments par résident reste dans le stock de la ville."
+
+msgid "Your cut of merchant sales (%)"
+msgstr "Votre part des ventes des marchands (%)"
+
+msgid "Of every sale a town merchant makes to a visitor, this share goes to your money and the merchant keeps the rest in their shop purse."
+msgstr "Sur chaque vente d'un marchand de la ville à un visiteur, cette part vous revient et le marchand garde le reste dans la bourse de sa boutique."
+
+msgid "Merchant wholesale rate for town surplus (%)"
+msgstr "Taux de gros du marchand pour les surplus de la ville (%)"
+
+msgid "When Buy town surplus is switched on for a shop, the merchant pays you this percent of base value from their purse for excess town-stock goods."
+msgstr "Quand Acheter les surplus de la ville est activé pour une boutique, le marchand vous paie, depuis sa bourse, ce pourcentage de la valeur de base pour les marchandises en trop du stock de la ville."
+
+msgid "Hours between outside stock deliveries"
+msgstr "Heures entre deux livraisons extérieures"
+
+msgid "How often each active merchant shop trickles in a small batch of outside goods matching its category."
+msgstr "La fréquence à laquelle chaque boutique active reçoit un petit lot de marchandises extérieures de sa catégorie."
+
+msgid "Inn bed price per night (cats)"
+msgstr "Prix d'un lit d'auberge par nuit (cats)"
+
+msgid "What each visiting traveller pays you for a bed for the night in a public building marked Lives here: Guests. 0: free beds."
+msgstr "Ce que chaque voyageur de passage vous paie pour un lit pour la nuit dans un bâtiment public marqué Habitants : Invités. 0 : lits gratuits."
+
+msgid "Hiring fee for townspeople (base cats)"
+msgstr "Frais d'embauche des habitants (cats de base)"
+
+msgid "Base fee in cats to hire a townsperson directly into your squad through dialogue. Skilled townspeople ask for more above this base. 0: free."
+msgstr "Frais de base en cats pour engager un habitant directement dans votre escouade par le dialogue. Les habitants compétents demandent plus que cette base. 0 : gratuit."
+
+msgid "Beast handler training cap (0 to turn off)"
+msgstr "Plafond d'entraînement du dresseur (0 pour désactiver)"
+
+msgid "Maximum skill level a town Beast handler can coach town animals up to (combat and physical skills). 0 disables beast training."
+msgstr "Niveau de compétence maximal jusqu'auquel un dresseur de la ville peut entraîner les animaux de la ville (compétences de combat et physiques). 0 désactive l'entraînement."
+
+msgid "Settler combat stat cap (0 to turn off)"
+msgstr "Plafond des stats de combat des colons (0 pour désactiver)"
+
+msgid "Trims newly arriving wandering settlers' combat stats down to this cap (with a small random spread below it) so elite patrols do not overshadow your squad. 0 turns the cap off."
+msgstr "Ramène les stats de combat des colons errants qui arrivent à ce plafond (avec un léger écart aléatoire en dessous) pour que des patrouilles d'élite n'éclipsent pas votre escouade. 0 désactive le plafond."
+
+msgid "Hide town residents on the world map"
+msgstr "Masquer les résidents de la ville sur la carte du monde"
+
+msgid "Hides Fiefdom residents, guards, merchants, town animals, and town slaves on the world map (selected characters still show). Requires MeitouClient 0.24.4 or newer."
+msgstr "Masque les résidents, gardes, marchands, animaux et esclaves des villes Fiefdom sur la carte du monde (les personnages sélectionnés restent visibles). Nécessite MeitouClient 0.24.4 ou plus récent."
+
+msgid "You cannot settle your last controllable squad member."
+msgstr "Vous ne pouvez pas installer le dernier membre contrôlable de votre escouade."
+
+msgid "{1}'s Animal cap is 0: raise it on the Settlers tab to settle animals."
+msgstr "{1} : le plafond d'animaux est à 0. Augmentez-le dans l'onglet Colons pour installer des animaux."
+
+msgid "{1} is at its animal cap ({2})."
+msgstr "{1} a atteint son plafond d'animaux ({2})."
+
+msgid "{1} could not move into {2}'s animals."
+msgstr "{1} n'a pas pu rejoindre les animaux de {2}."
+
+msgid "{1}{2} settled in {3}"
+msgstr "{1}{2} s'est installé à {3}"
+
+msgid "Your faction is at its maximum size."
+msgstr "Votre faction a atteint sa taille maximale."
+
+msgid "All of your controllable squads are full."
+msgstr "Toutes vos escouades contrôlables sont pleines."
+
+msgid "{1}{2} rejoined {3}"
+msgstr "{1}{2} a rejoint {3}"
+
+msgid "{1} left the town"
+msgstr "{1} a quitté la ville"
+
+msgid "{1} is now a beast handler"
+msgstr "{1} est maintenant dresseur"
+
+msgid "{1} is no longer a beast handler"
+msgstr "{1} n'est plus dresseur"
+
+msgid "{1} left the town: unpaid 1 day running"
+msgstr "{1} a quitté la ville : 1 jour sans salaire"
+
+msgid "{1} left the town: unpaid {2} days running"
+msgstr "{1} a quitté la ville : {2} jours de suite sans salaire"
+
+msgid "{1} went unpaid and stopped working"
+msgstr "{1} n'a pas été payé et a cessé de travailler"
+
+msgid "Good beast!"
+msgstr "Brave bête !"
+
+msgid "{1} locked {2} in a cage"
+msgstr "{1} a enfermé {2} dans une cage"
+
+msgid "outside the gate"
+msgstr "hors de la porte"
+
+msgid "out of town"
+msgstr "hors de la ville"
+
+msgid "{1} carried {2} {3} (no free cage)"
+msgstr "{1} a porté {2} {3} (aucune cage libre)"
+
+msgid "{1} leads Caravan {2}; it waits until you send it out (Work tab, Caravan traders)"
+msgstr "{1} mène la caravane {2} ; elle attend que vous l'envoyiez (onglet Travail, Marchands de caravane)"
+
+msgid "{1} cannot change caravans while a caravan they would leave or join is loading or on the road."
+msgstr "{1} ne peut pas changer de caravane tant qu'une caravane à quitter ou à rejoindre est en chargement ou sur la route."
+
+msgid "{1} is kept out of the caravans"
+msgstr "{1} est tenu à l'écart des caravanes"
+
+msgid "{1} now guards Caravan {2}"
+msgstr "{1} garde maintenant la caravane {2}"
+
+msgid "{1} cannot change caravans while a caravan it would leave or join is loading or on the road."
+msgstr "{1} ne peut pas changer de caravane tant qu'une caravane à quitter ou à rejoindre est en chargement ou sur la route."
+
+msgid "{1} now goes with Caravan {2}"
+msgstr "{1} part maintenant avec la caravane {2}"
+
+msgid "caravan guards and animals rearranged evenly over the caravans at home"
+msgstr "gardes et animaux des caravanes répartis équitablement entre les caravanes à la maison"
+
+msgid "Caravan {1} held: it stays home after its current trip"
+msgstr "Caravane {1} retenue : elle reste à la maison après son voyage en cours"
+
+msgid "Caravan {1} sent out with no guards; it now trades on its own"
+msgstr "Caravane {1} envoyée sans gardes ; elle commerce désormais seule"
+
+msgid "Caravan {1} sent out with 1 guard; it now trades on its own"
+msgstr "Caravane {1} envoyée avec 1 garde ; elle commerce désormais seule"
+
+msgid "Caravan {1} sent out with {2} guards; it now trades on its own"
+msgstr "Caravane {1} envoyée avec {2} gardes ; elle commerce désormais seule"
+
+msgid "Caravans now wait for you to send them out: Work tab, Caravan traders"
+msgstr "Les caravanes attendent désormais que vous les envoyiez : onglet Travail, Marchands de caravane"
+
+msgid "a caravan ({1}) bought {2} goods from your merchants for {3} cats (your cut: {4}) and sold them {5} goods for {6} cats"
+msgstr "une caravane ({1}) a acheté {2} marchandises à vos marchands pour {3} cats (votre part : {4}) et leur a vendu {5} marchandises pour {6} cats"
+
+msgid "a caravan ({1}) bought {2} goods from your merchants for {3} cats (your cut: {4})"
+msgstr "une caravane ({1}) a acheté {2} marchandises à vos marchands pour {3} cats (votre part : {4})"
+
+msgid "a caravan ({1}) sold them {2} goods for {3} cats"
+msgstr "une caravane ({1}) leur a vendu {2} marchandises pour {3} cats"
+
+msgid "{1} marked as a work post"
+msgstr "{1} est désormais un poste de travail"
+
+msgid "{1} is no longer a work post"
+msgstr "{1} n'est plus un poste de travail"
+
+msgid "town law policy: {1}"
+msgstr "loi de la ville : {1}"
+
+msgid "{1} suspects {2} of stealing from town stock, though nothing is missing"
+msgstr "{1} soupçonne {2} de voler dans le stock de la ville, bien que rien ne manque"
+
+msgid "stealing from town stock"
+msgstr "vol dans le stock de la ville"
+
+msgid "goods are going missing from town stock"
+msgstr "des marchandises disparaissent du stock de la ville"
+
+msgid "the day's takings are coming up short"
+msgstr "la recette du jour est en baisse"
+
+msgid "a prisoner slipped their cage without the lock being broken"
+msgstr "un prisonnier s'est échappé de sa cage sans que la serrure soit forcée"
+
+msgid "word is someone took coin to bend the town's rules"
+msgstr "on dit que quelqu'un a reçu de l'argent pour contourner les règles de la ville"
+
+msgid "{1} was caught {2} by {3}"
+msgstr "{1} a été pris sur le fait ({2}) par {3}"
+
+msgid "{1} informed on {2} to lighten their own sentence"
+msgstr "{1} a dénoncé {2} pour alléger sa propre peine"
+
+msgid "Steward {1} dropped the charge against {2}"
+msgstr "L'intendant {1} a abandonné l'accusation contre {2}"
+
+msgid "dismissed"
+msgstr "classée"
+
+msgid "charge against {1} was dismissed ({2})"
+msgstr "l'accusation contre {1} a été classée ({2})"
+
+msgid "{1} was fined {2}c ({3}; {4})"
+msgstr "{1} a reçu une amende de {2} c ({3} ; {4})"
+
+msgid "fined {1}c"
+msgstr "amende de {1} c"
+
+msgid "{1} was stripped of their post ({2})"
+msgstr "{1} a été démis de son poste ({2})"
+
+msgid "stripped of post"
+msgstr "démis de son poste"
+
+msgid "{1} is on loan and cannot be exiled"
+msgstr "{1} est prêté et ne peut pas être exilé"
+
+msgid "no free cage for {1}: awaiting your decision"
+msgstr "aucune cage libre pour {1} : en attente de votre décision"
+
+msgid "could not cage {1} right now: awaiting your decision"
+msgstr "impossible d'enfermer {1} pour l'instant : en attente de votre décision"
+
+msgid "{1} was caged for {2}h ({3})"
+msgstr "{1} a été mis en cage pour {2} h ({3})"
+
+msgid "caged {1}h"
+msgstr "en cage {1} h"
+
+msgid "{1} was released from the cage ({2})"
+msgstr "{1} a été libéré de sa cage ({2})"
+
+msgid "released"
+msgstr "libéré"
+
+msgid "{1} will be kept caged indefinitely ({2})"
+msgstr "{1} restera en cage indéfiniment ({2})"
+
+msgid "caged indefinitely"
+msgstr "en cage indéfiniment"
+
+msgid "{1} is on loan and cannot be expelled or enslaved"
+msgstr "{1} est prêté et ne peut être ni expulsé ni réduit en esclavage"
+
+msgid "no free cage to enslave {1}"
+msgstr "aucune cage libre pour réduire {1} en esclavage"
+
+msgid "could not cage {1} right now to enslave"
+msgstr "impossible d'enfermer {1} pour l'instant afin de le réduire en esclavage"
+
+msgid "could not expel {1} from the faction before enslaving"
+msgstr "impossible d'expulser {1} de la faction avant de le réduire en esclavage"
+
+msgid "{1} was expelled and enslaved ({2})"
+msgstr "{1} a été expulsé et réduit en esclavage ({2})"
+
+msgid "enslaved"
+msgstr "réduit en esclavage"
+
+msgid "became a Fiefdom town"
+msgstr "est devenue une ville Fiefdom"
+
+msgid "stopped being a Fiefdom town"
+msgstr "n'est plus une ville Fiefdom"
+
+msgid "Created custom job: {1}"
+msgstr "Travail personnalisé créé : {1}"
+
+msgid "Deleted custom job: {1}"
+msgstr "Travail personnalisé supprimé : {1}"
+
+msgid "{1} left {2}"
+msgstr "{1} a quitté {2}"
+
+msgid "{1} started as {2}"
+msgstr "{1} a commencé comme {2}"
+
+msgid "{1} left town after going unpaid ({2})"
+msgstr "{1} a quitté la ville faute de salaire ({2})"
+
+msgid "{1}: removed {2} dismantled building duty"
+msgstr "{1} : {2} tâche(s) de bâtiment démantelé retirée(s)"
+
+msgid "{1}worker wage set to {2}"
+msgstr "{1}salaire des travailleurs fixé à {2}"
+
+msgid "{1}guard wage set to {2}"
+msgstr "{1}salaire des gardes fixé à {2}"
+
+msgid "{1}inn bed price set to {2}"
+msgstr "{1}prix des lits d'auberge fixé à {2}"
+
+msgid "+8 free guest inn"
+msgstr "+8 auberge gratuite"
+
+msgid "+7 affordable guest inn"
+msgstr "+7 auberge abordable"
+
+msgid "+5 open guest inn"
+msgstr "+5 auberge ouverte"
+
+msgid "+2 pricey guest inn"
+msgstr "+2 auberge chère"
+
+msgid "-2 overpriced guest inn"
+msgstr "-2 auberge hors de prix"
+
+msgid "-15 unpaid work posts"
+msgstr "-15 postes de travail non payés"
+
+msgid "-12 rock-bottom worker wages"
+msgstr "-12 salaires de misère"
+
+msgid "-6 low worker wages"
+msgstr "-6 bas salaires"
+
+msgid "+6 good worker wages"
+msgstr "+6 bons salaires"
+
+msgid "+10 generous worker wages"
+msgstr "+10 salaires généreux"
+
+msgid "+15 top worker wages"
+msgstr "+15 salaires excellents"
+
+msgid "-10 unpaid guards"
+msgstr "-10 gardes non payés"
+
+msgid "-8 rock-bottom guard wages"
+msgstr "-8 solde de misère des gardes"
+
+msgid "-4 low guard wages"
+msgstr "-4 faible solde des gardes"
+
+msgid "+4 good guard wages"
+msgstr "+4 bonne solde des gardes"
+
+msgid "+7 generous guard wages"
+msgstr "+7 solde généreuse des gardes"
+
+msgid "+10 top guard wages"
+msgstr "+10 solde excellente des gardes"
+
+msgid "Free residents refuse guard duty at 0 cats; raise guard wages above 0."
+msgstr "Les résidents libres refusent la garde à 0 cats ; montez la solde des gardes au-dessus de 0."
+
+msgid "Free residents refuse paid work at 0 cats; raise worker wages above 0."
+msgstr "Les résidents libres refusent de travailler à 0 cats ; montez le salaire des travailleurs au-dessus de 0."
+
+msgid "guard pay is too low"
+msgstr "la solde des gardes est trop basse"
+
+msgid "worker pay is too low"
+msgstr "le salaire des travailleurs est trop bas"
+
+msgid "low guard pay"
+msgstr "solde des gardes basse"
+
+msgid "low wages"
+msgstr "bas salaires"
+
+msgid "{1} quit the guards (refuses to serve for 0 cats)"
+msgstr "{1} a quitté la garde (refuse de servir pour 0 cats)"
+
+msgid "{1} resigned from guard duty over low pay"
+msgstr "{1} a démissionné de la garde à cause d'une solde trop basse"
+
+msgid "{1} quit their post (refuses to work for 0 cats)"
+msgstr "{1} a quitté son poste (refuse de travailler pour 0 cats)"
+
+msgid "{1} quit their post over low wages"
+msgstr "{1} a quitté son poste à cause de bas salaires"
+
+msgid "A lent squad still lives in the {1}: recall it before changing who lives here."
+msgstr "Une escouade prêtée vit encore dans {1} : rappelez-la avant de changer qui vit ici."
+
+msgid "{1} town member(s) still live in the {2}: wait for them to move out first."
+msgstr "{1} membre(s) de la ville vivent encore dans {2} : attendez d'abord qu'ils déménagent."
+
+msgid "{1} resident(s){2} still live in the {3}, and {4}: mark another Residents home with beds or evict them first."
+msgstr "{1} résident(s){2} vivent encore dans {3}, et {4} : marquez d'abord un autre logement de résidents avec des lits ou expulsez-les."
+
+msgid "{1} guard(s) still live in the {2} and no other guardhouse or Residents home has room: add beds elsewhere or take them off guard duty first."
+msgstr "{1} garde(s) vivent encore dans {2} et aucun autre poste de garde ni logement de résidents n'a de place : ajoutez d'abord des lits ailleurs ou retirez-les de la garde."
+
+msgid "Could not move everyone out of the {1} (destination squad full): mark another home or guardhouse first."
+msgstr "Impossible de faire sortir tout le monde de {1} (escouade de destination pleine) : marquez d'abord un autre logement ou poste de garde."
+
+msgid "Moved {1} town member(s) out of {2} to other homes; {3} is now set to {4}."
+msgstr "{1} membre(s) de la ville déplacé(s) de {2} vers d'autres logements ; {3} est maintenant réglé sur {4}."
+
+msgid "No home or guardhouse bed available for {1}."
+msgstr "Aucun lit de logement ou de poste de garde disponible pour {1}."
+
+msgid "{1} joined {2}"
+msgstr "{1} a rejoint {2}"
+
+msgid "{1} was unassigned from the guards"
+msgstr "{1} a été retiré de la garde"
+
+msgid "{1} has no home to go back to: mark a building for residents first."
+msgstr "{1} n'a pas de logement où retourner : marquez d'abord un bâtiment pour les résidents."
+
+msgid "{1} has no free bed in a home to go back to: build a bed in a building residents live in."
+msgstr "{1} n'a pas de lit libre dans un logement où retourner : construisez un lit dans un bâtiment où vivent des résidents."
+
+msgid "{1} left the guards and lives in the {2}"
+msgstr "{1} a quitté la garde et vit dans {2}"
+
+msgid "{1} was paid and the guards are content"
+msgstr "{1} a été payé et les gardes sont satisfaits"
+
+msgid "{1} left the guards and the town: unpaid 1 day running"
+msgstr "{1} a quitté la garde et la ville : 1 jour sans solde"
+
+msgid "{1} left the guards and the town: unpaid {2} days running"
+msgstr "{1} a quitté la garde et la ville : {2} jours de suite sans solde"
+
+msgid "guard {1} went unpaid (1 day)"
+msgstr "le garde {1} n'a pas été payé (1 jour)"
+
+msgid "guard {1} went unpaid ({2} days)"
+msgstr "le garde {1} n'a pas été payé ({2} jours)"
+
+msgid "the town has no guard captain"
+msgstr "la ville n'a pas de capitaine de la garde"
+
+msgid "{1} became guard captain"
+msgstr "{1} est devenu capitaine de la garde"
+
+msgid "{1} left the gate guards: the gate is gone"
+msgstr "{1} a quitté la garde de la porte : la porte a disparu"
+
+msgid "You need {1} cats to hire {2}."
+msgstr "Il vous faut {1} cats pour engager {2}."
+
+msgid "{1} could not join {2}."
+msgstr "{1} n'a pas pu rejoindre {2}."
+
+msgid "{1}{2} was hired into {3} for {4} cats"
+msgstr "{1}{2} a été engagé dans {3} pour {4} cats"
+
+msgid "Glad to be aboard!"
+msgstr "Content d'être des vôtres !"
+
+msgid "town policy: slavery allowed; jailors enslave prisoners sentenced to it and put slaves to work by day"
+msgstr "politique de la ville : esclavage autorisé ; les geôliers asservissent les prisonniers condamnés à l'esclavage et font travailler les esclaves le jour"
+
+msgid "town policy: no slavery; jailors enslave no one and send no slaves out to work"
+msgstr "politique de la ville : pas d'esclavage ; les geôliers n'asservissent personne et n'envoient aucun esclave travailler"
+
+msgid "{1} is now a town jailor"
+msgstr "{1} est maintenant geôlier de la ville"
+
+msgid "{1} was freed from slavery"
+msgstr "{1} a été affranchi"
+
+msgid "{1} is no longer a jailor"
+msgstr "{1} n'est plus geôlier"
+
+msgid "{1} tried to flee the town"
+msgstr "{1} a tenté de fuir la ville"
+
+msgid "{1} saw no jailor on watch and made a break for it"
+msgstr "{1} n'a vu aucun geôlier de garde et a pris la fuite"
+
+msgid "{1} enslaved {2}"
+msgstr "{1} a réduit {2} en esclavage"
+
+msgid "{1} let {2} out to work"
+msgstr "{1} a fait sortir {2} pour travailler"
+
+msgid "now attack"
+msgstr "attaquent désormais"
+
+msgid "no longer attack"
+msgstr "n'attaquent plus"
+
+msgid "guards {1} {2} on sight"
+msgstr "les gardes {1} {2} à vue"
+
+msgid "guards {1} anyone of {2} on sight"
+msgstr "les gardes {1} à vue quiconque de {2}"
+
+msgid "To arms! Muster at the gates!"
+msgstr "Aux armes ! Rassemblement aux portes !"
+
+msgid "To arms! Defend the town!"
+msgstr "Aux armes ! Défendez la ville !"
+
+msgid "Guard Captain {1} mustered 1 guard to {2}"
+msgstr "Le capitaine de la garde {1} a rassemblé 1 garde à {2}"
+
+msgid "Guard Captain {1} mustered {2} guards to {3}"
+msgstr "Le capitaine de la garde {1} a rassemblé {2} gardes à {3}"
+
+msgid "the guards went after runaway slave {1}"
+msgstr "les gardes ont pris en chasse l'esclave en fuite {1}"
+
+msgid "the guards went after {1} ({2}) on sight"
+msgstr "les gardes s'en sont pris à {1} ({2}) à vue"
+
+msgid "My wages are late."
+msgstr "Mon salaire est en retard."
+
+msgid "I could do with a meal."
+msgstr "Je mangerais bien quelque chose."
+
+msgid "guards"
+msgstr "gardes"
+
+msgid "residents"
+msgstr "résidents"
+
+msgid "{1} ({2}) joined the town on loan as {3}"
+msgstr "{1} ({2}) a rejoint la ville en prêt comme {3}"
+
+msgid "allowed"
+msgstr "autorisée"
+
+msgid "restricted to leaders"
+msgstr "réservée aux chefs"
+
+msgid "{1}member town management {2}"
+msgstr "{1}gestion de la ville par les membres : {2}"
+
+msgid "enabled"
+msgstr "activé"
+
+msgid "disabled"
+msgstr "désactivé"
+
+msgid "{1}auto-caging hostiles {2}"
+msgstr "{1}mise en cage automatique des hostiles : {2}"
+
+msgid "now join fights"
+msgstr "se joignent désormais aux combats"
+
+msgid "now stay out of fights"
+msgstr "restent désormais hors des combats"
+
+msgid "{1}non-guards {2}"
+msgstr "{1}les non-gardes {2}"
+
+msgid "{1} leads Road patrol {2}; pick its road on the Work tab (Patrol leaders)"
+msgstr "{1} mène la patrouille routière {2} ; choisissez sa route dans l'onglet Travail (Chefs de patrouille)"
+
+msgid "{1} leads Road patrol {2}"
+msgstr "{1} mène la patrouille routière {2}"
+
+msgid "Road patrol {1} lost its leader on the road and heads home"
+msgstr "La patrouille routière {1} a perdu son chef en route et rentre"
+
+msgid "{1} is no longer a patrol leader"
+msgstr "{1} n'est plus chef de patrouille"
+
+msgid "{1} is no longer a road guard"
+msgstr "{1} n'est plus garde routier"
+
+msgid "{1} is now a patrol leader"
+msgstr "{1} est maintenant chef de patrouille"
+
+msgid "{1} is now a road guard"
+msgstr "{1} est maintenant garde routier"
+
+msgid "Road patrol {1} has no road now and stays home"
+msgstr "La patrouille routière {1} n'a plus de route et reste à la maison"
+
+msgid "Road patrol {1} now patrols the road to {2}"
+msgstr "La patrouille routière {1} patrouille désormais la route vers {2}"
+
+msgid "{1} cannot change patrols while a patrol they would leave or join is out on the road."
+msgstr "{1} ne peut pas changer de patrouille tant qu'une patrouille à quitter ou à rejoindre est sur la route."
+
+msgid "{1} is kept out of the road patrols"
+msgstr "{1} est tenu à l'écart des patrouilles routières"
+
+msgid "{1} now walks with Road patrol {2}"
+msgstr "{1} marche désormais avec la patrouille routière {2}"
+
+msgid "road guards rearranged evenly over the road patrols at home"
+msgstr "gardes routiers répartis équitablement entre les patrouilles à la maison"
+
+msgid "road patrols now come home to defend the town in a raid"
+msgstr "en cas de raid, les patrouilles routières rentrent désormais défendre la ville"
+
+msgid "road patrols now stay on their roads in a raid"
+msgstr "en cas de raid, les patrouilles routières restent désormais sur leurs routes"
+
+msgid "Road patrol {1} set out along the road to {2}"
+msgstr "La patrouille routière {1} est partie sur la route vers {2}"
+
+msgid "Road patrol {1} lost its leader to captors and heads home"
+msgstr "La patrouille routière {1} a perdu son chef, capturé, et rentre"
+
+msgid "Road patrol {1} is home with its leader hurt and rests"
+msgstr "La patrouille routière {1} est rentrée avec son chef blessé et se repose"
+
+msgid "Road patrol {1} turns home: half of it is down"
+msgstr "La patrouille routière {1} rentre : la moitié est à terre"
+
+msgid "Road patrol {1} runs home to defend the town"
+msgstr "La patrouille routière {1} rentre en courant défendre la ville"
+
+msgid "Road patrol {1} turns home: its road is gone"
+msgstr "La patrouille routière {1} rentre : sa route n'existe plus"
+
+msgid "Road patrol {1} turns home: {2} is hostile"
+msgstr "La patrouille routière {1} rentre : {2} est hostile"
+
+msgid "Road patrol {1} stays with its downed on the road"
+msgstr "La patrouille routière {1} reste sur la route avec ses blessés"
+
+msgid "Road patrol {1} turns home early after a member went down"
+msgstr "La patrouille routière {1} rentre plus tôt après la chute d'un membre"
+
+msgid "Road patrol {1} rests in {2} until its next shift"
+msgstr "La patrouille routière {1} se repose à {2} jusqu'à son prochain quart"
+
+msgid "Road patrol {1} could not reach {2} in time and turns home"
+msgstr "La patrouille routière {1} n'a pas pu atteindre {2} à temps et rentre"
+
+msgid "Road patrol {1} could not find its way home and stops; its people walk home on their own"
+msgstr "La patrouille routière {1} n'a pas trouvé le chemin du retour et s'arrête ; ses membres rentrent seuls"
+
+msgid "Road patrol {1} goes back to its road: the town is quiet"
+msgstr "La patrouille routière {1} retourne sur sa route : la ville est calme"
+
+msgid "Road patrol {1} is home and rests ({2})"
+msgstr "La patrouille routière {1} est rentrée et se repose ({2})"
+
+msgid "Road patrol {1} set out short on {2} (stock more in town stock)"
+msgstr "La patrouille routière {1} est partie à court de {2} (stockez-en plus dans le stock de la ville)"
+
+msgid "its town"
+msgstr "sa ville"
+
+msgid "Road patrol {1} could not find the road to {2} and turns home"
+msgstr "La patrouille routière {1} n'a pas trouvé la route vers {2} et rentre"
+
+msgid "{1} carried {2} safely back to town"
+msgstr "{1} a ramené {2} en sécurité en ville"
+
+msgid "{1}{2} brought down in town are now {3}"
+msgstr "{1}{2} mis à terre en ville sont désormais : {3}"
+
+msgid "{1}with no steward, prisoners are {2}"
+msgstr "{1}sans intendant, les prisonniers sont : {2}"
+
+msgid "{1}runaway slaves are {2}"
+msgstr "{1}les esclaves en fuite sont : {2}"
+
+msgid "{1}slaves are never freed"
+msgstr "{1}les esclaves ne sont jamais affranchis"
+
+msgid "{1}slaves go free after {2} days of service"
+msgstr "{1}les esclaves sont libérés après {2} jours de service"
+
+msgid "{1}porters {2}"
+msgstr "{1}les porteurs : {2}"
+
+msgid "runaway {1} was let go"
+msgstr "le fugitif {1} a été relâché"
+
+msgid "{1} was let go (no steward to judge them)"
+msgstr "{1} a été relâché (aucun intendant pour le juger)"
+
+msgid "{1} is sentenced to death"
+msgstr "{1} est condamné à mort"
+
+msgid "{1} is sentenced to slavery"
+msgstr "{1} est condamné à l'esclavage"
+
+msgid "{1} served {2} days, was set free and stayed on as a resident"
+msgstr "{1} a servi {2} jours, a été affranchi et est resté comme résident"
+
+msgid "{1} served {2} days and was set free"
+msgstr "{1} a servi {2} jours et a été affranchi"
+
+msgid "{1}executed {2}"
+msgstr "{1}a exécuté {2}"
+
+msgid "{1} was paid and is back at work"
+msgstr "{1} a été payé et a repris le travail"
+
+msgid "{1}{2} now takes {3}"
+msgstr "{1}{2} prend désormais {3}"
+
+msgid "{1}{2} now takes {3} (1 worker stepped off)"
+msgstr "{1}{2} prend désormais {3} (1 travailleur s'est retiré)"
+
+msgid "{1}{2} now takes {3} ({4} workers stepped off)"
+msgstr "{1}{2} prend désormais {3} ({4} travailleurs se sont retirés)"
+
+msgid "{1} took the post: {2} ({3})"
+msgstr "{1} a pris le poste : {2} ({3})"
+
+msgid "{1} took the post at the {2} ({3})"
+msgstr "{1} a pris le poste à {2} ({3})"
+
+msgid "{1} left the post at the {2}"
+msgstr "{1} a quitté le poste à {2}"
+
+msgid "day hours"
+msgstr "horaires de jour"
+
+msgid "night hours"
+msgstr "horaires de nuit"
+
+msgid "two shifts, day and night"
+msgstr "deux quarts, jour et nuit"
+
+msgid "Road patrols now keep {1}"
+msgstr "Les patrouilles routières suivent désormais : {1}"
+
+msgid "{1} left the gate guards: the new hours have no place for them"
+msgstr "{1} a quitté la garde de la porte : les nouveaux horaires n'ont pas de place pour lui"
+
+msgid "{1} has no post now: the new hours have no place for them"
+msgstr "{1} n'a plus de poste : les nouveaux horaires n'ont pas de place pour lui"
+
+msgid "two shifts"
+msgstr "deux quarts"
+
+msgid "The {1} work now keeps {2}"
+msgstr "Le travail {1} suit désormais : {2}"
+
+msgid "{1} has no post now: the work takes fewer people"
+msgstr "{1} n'a plus de poste : le travail prend moins de monde"
+
+msgid "The {1} work takes as many as it has places for again"
+msgstr "Le travail {1} reprend autant de monde qu'il a de places"
+
+msgid "The {1} work is closed: nobody is sent to it"
+msgstr "Le travail {1} est fermé : personne n'y est envoyé"
+
+msgid "1 idle resident refused work over low wages"
+msgstr "1 résident désœuvré a refusé de travailler à cause de bas salaires"
+
+msgid "{1} idle residents refused work over low wages"
+msgstr "{1} résidents désœuvrés ont refusé de travailler à cause de bas salaires"
+
+msgid "{1} has no post now: the {2} is gone"
+msgstr "{1} n'a plus de poste : {2} a disparu"
+
+msgid "{1} was enslaved by outsiders!"
+msgstr "{1} a été réduit en esclavage par des étrangers !"
+
+msgid "{1} ({2}) was enslaved!"
+msgstr "{1} ({2}) a été réduit en esclavage !"
+
+msgid "{1} was captured by outsiders!"
+msgstr "{1} a été capturé par des étrangers !"
+
+msgid "{1} ({2}) was captured!"
+msgstr "{1} ({2}) a été capturé !"
+
+msgid "{1} is missing from town!"
+msgstr "{1} a disparu de la ville !"
+
+msgid "{1} returned to town"
+msgstr "{1} est revenu en ville"
+
+msgid "{1} left the town hungry"
+msgstr "{1} a quitté la ville affamé"
+
+msgid "{1} leads {2} while its {3} is down"
+msgstr "{1} mène {2} tant que son {3} est à terre"
+
+msgid "{1} leads {2} home"
+msgstr "{1} ramène {2} à la maison"
+
+msgid "{1}'s home is gone; they now live in the {2}"
+msgstr "Le logement de {1} a disparu ; il vit désormais dans {2}"
+
+msgid "{1} came back with {2} but has no home to go to: build a bed in a building residents live in"
+msgstr "{1} est revenu avec {2} mais n'a pas de logement où aller : construisez un lit dans un bâtiment où vivent des résidents"
+
+msgid "{1} is now a town porter"
+msgstr "{1} est maintenant porteur de la ville"
+
+msgid "{1} is no longer a porter"
+msgstr "{1} n'est plus porteur"
+
+msgid "{1} was paid and works as a porter again"
+msgstr "{1} a été payé et travaille de nouveau comme porteur"
+
+msgid "{1} went unpaid and stopped porter work"
+msgstr "{1} n'a pas été payé et a cessé de porter"
+
+msgid "opened to settlers"
+msgstr "ouverte aux colons"
+
+msgid "closed to settlers"
+msgstr "fermée aux colons"
+
+msgid "{1} cannot be steward: the steward must be one of the town's own people"
+msgstr "{1} ne peut pas être intendant : l'intendant doit être un habitant de la ville"
+
+msgid "{1} cannot be steward while a guard: take them off guard duty first"
+msgstr "{1} ne peut pas être intendant tant qu'il est garde : retirez-le d'abord de la garde"
+
+msgid "{1} is now steward ({2})"
+msgstr "{1} est maintenant intendant ({2})"
+
+msgid "{1} is on loan from another mod and cannot be evicted."
+msgstr "{1} est prêté par un autre mod et ne peut pas être expulsé."
+
+msgid "{1} left the town: {2}"
+msgstr "{1} a quitté la ville : {2}"
+
+msgid "{1}{2} was evicted"
+msgstr "{1}{2} a été expulsé"
+
+msgid "{1} is at its population cap."
+msgstr "{1} a atteint sa limite de population."
+
+msgid "No home in {1}: mark a building for residents first."
+msgstr "Aucun logement à {1} : marquez d'abord un bâtiment pour les résidents."
+
+msgid "No free bed in {1}: build a bed in a residents' home first."
+msgstr "Aucun lit libre à {1} : construisez d'abord un lit dans un logement de résidents."
+
+msgid "{1} could not move into the {2}."
+msgstr "{1} n'a pas pu emménager dans {2}."
+
+msgid "{1} could not rejoin {2}."
+msgstr "{1} n'a pas pu rejoindre {2}."
+
+msgid "a group on its way never arrived"
+msgstr "un groupe en route n'est jamais arrivé"
+
+msgid "Settlers at {1} ask to stay. Answer them in the Town window."
+msgstr "Des colons à {1} demandent à rester. Répondez-leur dans la fenêtre Ville."
+
+msgid "could not move in: {1}"
+msgstr "n'ont pas pu emménager : {1}"
+
+msgid "taken in by you ({1} kept out by your rules moved on)"
+msgstr "accueillis par vous ({1} écartés par vos règles sont repartis)"
+
+msgid "taken in by you"
+msgstr "accueillis par vous"
+
+msgid "{1}, said {2}"
+msgstr "{1}, a dit {2}"
+
+msgid "{1}, said {2} ({3} kept out by your rules turned away)"
+msgstr "{1}, a dit {2} ({3} écartés par vos règles ont été renvoyés)"
+
+msgid "turned away by {1}: {2}"
+msgstr "renvoyés par {1} : {2}"
+
+msgid "{1} turned settlers away from {2}: {3}."
+msgstr "{1} a renvoyé des colons de {2} : {3}."
+
+msgid "{1} settlers"
+msgstr "{1} colons"
+
+msgid "a group was accepted but no one could move in"
+msgstr "un groupe a été accepté mais personne n'a pu emménager"
+
+msgid "{1} {2} ({3}) moved in."
+msgstr "{1} {2} ({3}) ont emménagé."
+
+msgid "{1} {2} ({3}) moved into {4}."
+msgstr "{1} {2} ({3}) ont emménagé à {4}."
+
+msgid "{1} ({2}) moved in: {3}"
+msgstr "{1} ({2}) ont emménagé : {3}"
+
+msgid "{1} ({2}) moved into {3}: {4}. The Town window's news has the details."
+msgstr "{1} ({2}) ont emménagé à {3} : {4}. Les nouvelles de la fenêtre Ville donnent les détails."
+
+msgid "visitors ({1}) {2}"
+msgstr "des visiteurs ({1}) : {2}"
+
+msgid "a group ({1}) {2}"
+msgstr "un groupe ({1}) : {2}"
+
+msgid "-20 none of your people in town to guard it"
+msgstr "-20 aucun de vos gens en ville pour la garder"
+
+msgid "+15 guarded ({1} of your people in town)"
+msgstr "+15 gardée ({1} de vos gens en ville)"
+
+msgid "+5 thinly guarded ({1} of your people for {2} residents)"
+msgstr "+5 peu gardée ({1} de vos gens pour {2} résidents)"
+
+msgid "+10 goods for sale"
+msgstr "+10 marchandises à vendre"
+
+msgid "+10 food for sale"
+msgstr "+10 nourriture à vendre"
+
+msgid "+{1} active merchant (1 shop)"
+msgid_plural "+{1} active merchants ({2} shops)"
+msgstr[0] "+{1} marchand actif ({2} boutique)"
+msgstr[1] "+{1} marchands actifs ({2} boutiques)"
+
+msgid "-{1} {2} resident killed in the last three days"
+msgid_plural "-{1} {2} residents killed in the last three days"
+msgstr[0] "-{1} {2} résident tué ces trois derniers jours"
+msgstr[1] "-{1} {2} résidents tués ces trois derniers jours"
+
+msgid "-{1} {2} resident left unhappy in the last three days"
+msgid_plural "-{1} {2} residents left unhappy in the last three days"
+msgstr[0] "-{1} {2} résident parti mécontent ces trois derniers jours"
+msgstr[1] "-{1} {2} résidents partis mécontents ces trois derniers jours"
+
+msgid "{1}{2} from other mods"
+msgstr "{1}{2} d'autres mods"
+
+msgid "{1} is gone"
+msgstr "{1} a disparu"
+
+msgid "{1} is no longer one of the town's"
+msgstr "{1} ne fait plus partie de la ville"
+
+msgid "{1} died"
+msgstr "{1} est mort"
+
+msgid "steward {1} died"
+msgstr "l'intendant {1} est mort"
+
+msgid "steward {1} let {2} go"
+msgstr "l'intendant {1} a relâché {2}"
+
+msgid "steward {1} let {2} go free"
+msgstr "l'intendant {1} a libéré {2}"
+
+msgid "steward {1} sentenced {2} to slavery"
+msgstr "l'intendant {1} a condamné {2} à l'esclavage"
+
+msgid "steward {1} sentenced {2} to death"
+msgstr "l'intendant {1} a condamné {2} à mort"
+
+msgid "There's work for you. Get to it."
+msgstr "Il y a du travail pour toi. Au boulot."
+
+msgid "{1}'s sentence is left to the steward"
+msgstr "la peine de {1} est laissée à l'intendant"
+
+msgid "{1} was let go"
+msgstr "{1} a été relâché"
+
+msgid "steward {1} was paid and is back at work"
+msgstr "l'intendant {1} a été payé et a repris le travail"
+
+msgid "steward {1} left the town: unpaid 1 day running"
+msgstr "l'intendant {1} a quitté la ville : 1 jour sans salaire"
+
+msgid "steward {1} left the town: unpaid {2} days running"
+msgstr "l'intendant {1} a quitté la ville : {2} jours de suite sans salaire"
+
+msgid "is no longer steward"
+msgstr "n'est plus intendant"
+
+msgid "steward {1} went unpaid and stopped working"
+msgstr "l'intendant {1} n'a pas été payé et a cessé de travailler"
+
+msgid "{1} bought {2} from {3} for {4} cats"
+msgstr "{1} a acheté {2} à {3} pour {4} cats"
+
+msgid "merchants paid you {1} cats ({2}% of their visitor sales)"
+msgstr "les marchands vous ont versé {1} cats ({2} % de leurs ventes aux visiteurs)"
+
+msgid "town traders now trade with {1}"
+msgstr "les marchands de la ville commercent désormais avec {1}"
+
+msgid "{1} is now a town trader"
+msgstr "{1} est maintenant marchand de la ville"
+
+msgid "{1} is now a caravan guard"
+msgstr "{1} est maintenant garde de caravane"
+
+msgid "{1} is no longer a caravan guard"
+msgstr "{1} n'est plus garde de caravane"
+
+msgid "{1} is no longer a town trader"
+msgstr "{1} n'est plus marchand de la ville"
+
+msgid "A trader"
+msgstr "Un marchand"
+
+msgid "{1} was lost on the road to {2}"
+msgstr "{1} s'est perdu sur la route de {2}"
+
+msgid "{1} was killed on the road to {2}"
+msgstr "{1} a été tué sur la route de {2}"
+
+msgid "{1} set out for {2} with {3} trade goods"
+msgstr "{1} est parti pour {2} avec {3} marchandises"
+
+msgid "{1} turned back from {2}: no trade goods left to sell"
+msgstr "{1} a fait demi-tour depuis {2} : plus rien à vendre"
+
+msgid "{1} could not reach {2} in time and turned back"
+msgstr "{1} n'a pas pu atteindre {2} à temps et a fait demi-tour"
+
+msgid "{1} could not find a road to {2} and turned back"
+msgstr "{1} n'a pas trouvé de route vers {2} et a fait demi-tour"
+
+msgid "{1} turned back from {2}: faction is hostile"
+msgstr "{1} a fait demi-tour depuis {2} : la faction est hostile"
+
+msgid "{1} could not finish trading in {2} and turned back"
+msgstr "{1} n'a pas pu finir de commercer à {2} et a fait demi-tour"
+
+msgid "{1} left {2}: faction is hostile"
+msgstr "{1} a quitté {2} : la faction est hostile"
+
+msgid "{1} left {2}: shops stayed closed"
+msgstr "{1} a quitté {2} : les boutiques sont restées fermées"
+
+msgid "{1} is waiting at the bar in {2} for shops to open"
+msgstr "{1} attend au bar de {2} que les boutiques ouvrent"
+
+msgid "{1} is waiting in {2} for shops to open"
+msgstr "{1} attend à {2} que les boutiques ouvrent"
+
+msgid "{1} returned home from {2}"
+msgstr "{1} est rentré de {2}"
+
+msgid "{1} ended the return trip from {2}"
+msgstr "{1} a terminé le voyage de retour depuis {2}"
+
+msgid "{1} arrived in {2} with nothing left to sell"
+msgstr "{1} est arrivé à {2} sans plus rien à vendre"
+
+msgid "{1} sold {2} goods at {3} for {4} cats"
+msgstr "{1} a vendu {2} marchandises à {3} pour {4} cats"
+
+msgid "Select one of your characters wearing the outfit you want to use as a uniform."
+msgstr "Sélectionnez un de vos personnages portant la tenue à utiliser comme uniforme."
+
+msgid "cleared the {1} uniform"
+msgstr "uniforme {1} effacé"
+
+msgid "{1} wears no clothing or armour for the slave uniform (slaves are not issued weapons)."
+msgstr "{1} ne porte ni vêtement ni armure pour l'uniforme des esclaves (les esclaves ne reçoivent pas d'armes)."
+
+msgid "{1} wears no armour or weapon to make a uniform of."
+msgstr "{1} ne porte ni armure ni arme dont faire un uniforme."
+
+msgid "the {1} uniform is now what {2} wears: {3}"
+msgstr "l'uniforme {1} est désormais la tenue de {2} : {3}"
+
+msgid "the guards no longer wear a uniform"
+msgstr "les gardes ne portent plus d'uniforme"
+
+msgid "the guard uniform is now what {1} wears: {2}"
+msgstr "l'uniforme des gardes est désormais la tenue de {1} : {2}"
+
+msgid "{1}: {2}. Put them in town stock or a guardhouse armory, or sell them in a town shop"
+msgstr "{1} : {2}. Mettez-les dans le stock de la ville ou l'armurerie d'un poste de garde, ou vendez-les dans une boutique de la ville"
+
+msgid "none"
+msgstr "aucun"
+
+msgid "Right-click one of the town's people and choose Make town steward."
+msgstr "Faites un clic droit sur un habitant de la ville et choisissez Nommer intendant."
+
+msgid "Away from town, down or unpaid: groups wait for your answer and prisoners for a sentence until they are back."
+msgstr "Hors de la ville, à terre ou impayé : les groupes attendent votre réponse et les prisonniers leur peine jusqu'à son retour."
+
+msgid "away"
+msgstr "absent"
+
+msgid "Your steward is out of the world: groups wait for your answer."
+msgstr "Votre intendant est hors du monde : les groupes attendent votre réponse."
+
+msgid "{1} (away or down)"
+msgstr "{1} (absent ou à terre)"
+
+msgid "unknown"
+msgstr "inconnu"
+
+msgid "Blank (no duties)"
+msgstr "Vide (aucune tâche)"
+
+msgid "Prison Warden (Captain + Jailor + Patrol)"
+msgstr "Directeur de prison (capitaine + geôlier + patrouille)"
+
+msgid "Copy: Town Porter"
+msgstr "Copie : porteur de la ville"
+
+msgid "Copy: Town Jailor"
+msgstr "Copie : geôlier de la ville"
+
+msgid "Copy: Town Guard"
+msgstr "Copie : garde de la ville"
+
+msgid "Copy: Guard Captain"
+msgstr "Copie : capitaine de la garde"
+
+msgid "Copy: Field Medic (Aid + Robotics + Rescue)"
+msgstr "Copie : médecin de terrain (soins + robotique + secours)"
+
+msgid "Copy: Town Engineer"
+msgstr "Copie : ingénieur de la ville"
+
+msgid "Copy: Town Farmer (All farms + Haul)"
+msgstr "Copie : fermier de la ville (toutes les fermes + transport)"
+
+msgid "Copy: Town Butcher (Butcher + Tidy + Haul)"
+msgstr "Copie : boucher de la ville (dépeçage + rangement + transport)"
+
+msgid "Copy: Beast Handler"
+msgstr "Copie : dresseur"
+
+msgid "Copy: Town Steward"
+msgstr "Copie : intendant de la ville"
+
+msgid "Copy: Gate Guard ({1})"
+msgstr "Copie : garde de porte ({1})"
+
+msgid "Copy: {1}"
+msgstr "Copie : {1}"
+
+msgid "(other town)"
+msgstr "(autre ville)"
+
+msgid "Copy custom: {1}{2}"
+msgstr "Copie perso : {1}{2}"
+
+msgid "Outdoors"
+msgstr "Dehors"
+
+msgid "awaiting decision"
+msgstr "en attente de décision"
+
+msgid "caged"
+msgstr "en cage"
+
+msgid "caged ({1}h left)"
+msgstr "en cage ({1} h restantes)"
+
+msgid "someone"
+msgstr "quelqu'un"
+
+msgid "outside"
+msgstr "dehors"
+
+msgid "Porters"
+msgstr "Porteurs"
+
+msgid "around town"
+msgstr "en ville"
+
+msgid "Jailors"
+msgstr "Geôliers"
+
+msgid "cages & prisoners"
+msgstr "cages et prisonniers"
+
+msgid "Caravan traders"
+msgstr "Marchands de caravane"
+
+msgid "caravan runs"
+msgstr "tournées de caravane"
+
+msgid "Caravan guards"
+msgstr "Gardes de caravane"
+
+msgid "escorting traders"
+msgstr "escorte des marchands"
+
+msgid "Patrol leaders"
+msgstr "Chefs de patrouille"
+
+msgid "road patrols"
+msgstr "patrouilles routières"
+
+msgid "Road guards"
+msgstr "Gardes routiers"
+
+msgid "walking the roads"
+msgstr "parcourent les routes"
+
+msgid "Beast handlers"
+msgstr "Dresseurs"
+
+msgid "town animals"
+msgstr "animaux de la ville"
+
+msgid "{1} (backpack)"
+msgstr "{1} (sac à dos)"
+
+msgid "{1} (needs backpack)"
+msgstr "{1} (sac à dos requis)"
+
+msgid "Caravan pack animals"
+msgstr "Bêtes de somme des caravanes"
+
+msgid "carrying surplus"
+msgstr "transportent les surplus"
+
+msgid "Guard animals"
+msgstr "Animaux de garde"
+
+msgid "patrolling with guards"
+msgstr "patrouillent avec les gardes"
+
+msgid "Caravan guard animals"
+msgstr "Animaux de garde des caravanes"
+
+msgid "escorting caravans"
+msgstr "escortent les caravanes"
+
+msgid "Town guards"
+msgstr "Gardes de la ville"
+
+msgid "patrolling the town"
+msgstr "patrouillent la ville"
+
+msgid "Gate guards"
+msgstr "Gardes de porte"
+
+msgid "no duties yet"
+msgstr "aucune tâche pour l'instant"
+
+msgid "nothing"
+msgstr "rien"
+
+msgid "Food"
+msgstr "Nourriture"
+
+msgid "Medicine"
+msgstr "Médecine"
+
+msgid "Drugs"
+msgstr "Drogues"
+
+msgid "Weapons"
+msgstr "Armes"
+
+msgid "Armor"
+msgstr "Armures"
+
+msgid "Bags"
+msgstr "Sacs"
+
+msgid "Robotics"
+msgstr "Robotique"
+
+msgid "General"
+msgstr "Général"
+
+msgid "here now"
+msgstr "ici maintenant"
+
+msgid "seen today"
+msgstr "vu aujourd'hui"
+
+msgid "seen {1} days ago"
+msgstr "vu il y a {1} jours"
+
+msgid "in your faction"
+msgstr "dans votre faction"
+
+msgid "not seen lately"
+msgstr "pas vu récemment"
+
+msgid "{1} (not in this game)"
+msgstr "{1} (absent de cette partie)"
+
+msgid "woman"
+msgstr "femme"
+
+msgid "man"
+msgstr "homme"
+
+msgid "porter, day and night"
+msgstr "porteur, jour et nuit"
+
+msgid "jailor, day and night"
+msgstr "geôlier, jour et nuit"
+
+msgid "caravan trader ({1} {2})"
+msgstr "marchand de caravane ({1} {2})"
+
+msgid "caravan trader"
+msgstr "marchand de caravane"
+
+msgid "caravan guard"
+msgstr "garde de caravane"
+
+msgid "beast handler, day and night"
+msgstr "dresseur, jour et nuit"
+
+msgid "patrol leader, Road patrol {1} ({2})"
+msgstr "chef de patrouille, patrouille routière {1} ({2})"
+
+msgid "patrol leader"
+msgstr "chef de patrouille"
+
+msgid "road guard, Road patrol {1}"
+msgstr "garde routier, patrouille routière {1}"
+
+msgid "road guard, in no patrol"
+msgstr "garde routier, sans patrouille"
+
+msgid "town guard ({1})"
+msgstr "garde de la ville ({1})"
+
+msgid "gate guard, {1}"
+msgstr "garde de porte, {1}"
+
+msgid "custom job"
+msgstr "travail personnalisé"
+
+msgid "travellers"
+msgstr "voyageurs"
+
+msgid "Visitors ({1}) are on their way."
+msgstr "Des visiteurs ({1}) sont en route."
+
+msgid "Visitors ({1}) are in town."
+msgstr "Des visiteurs ({1}) sont en ville."
+
+msgid "A group ({1}) is on its way."
+msgstr "Un groupe ({1}) est en route."
+
+msgid "A group ({1}) you took in will move in when you are near."
+msgstr "Un groupe ({1}) que vous avez accueilli emménagera quand vous serez à proximité."
+
+msgid "A group ({1}) waits outside town for your answer."
+msgstr "Un groupe ({1}) attend votre réponse aux portes de la ville."
+
+msgid "A group ({1}) has no one left to settle."
+msgstr "Il ne reste personne à installer dans un groupe ({1})."
+
+msgid "{1} man"
+msgstr "{1} homme"
+
+msgid "{1} men"
+msgstr "{1} hommes"
+
+msgid "{1} woman"
+msgstr "{1} femme"
+
+msgid "{1} women"
+msgstr "{1} femmes"
+
+msgid "{1} of {2} people ({3}) match your settler rules and ask to live here ({4} kept out by your rules will move on)"
+msgstr "{1} personnes sur {2} ({3}) correspondent à vos règles et demandent à vivre ici ({4} écartées par vos règles repartiront)"
+
+msgid "1 person ({1}) asks to live here"
+msgstr "1 personne ({1}) demande à vivre ici"
+
+msgid "{1} people ({2}) ask to live here"
+msgstr "{1} personnes ({2}) demandent à vivre ici"
+
+msgid ". They bring {1} cats of their own into their home's purse"
+msgstr ". Ils apportent {1} cats à eux dans la bourse de leur logement"
+
+msgid ". They bring no money"
+msgstr ". Ils n'apportent pas d'argent"
+
+msgid "and carry weapons."
+msgstr "et sont armés."
+
+msgid "and come unarmed."
+msgstr "et viennent sans armes."
+
+msgid "Closed: no settlers come."
+msgstr "Fermée : aucun colon ne vient."
+
+msgid "A group is coming: no other comes until it has settled or gone."
+msgstr "Un groupe arrive : aucun autre ne viendra avant qu'il se soit installé ou reparti."
+
+msgid "No home yet: let residents live in a building (its own panel)."
+msgstr "Pas encore de logement : laissez des résidents vivre dans un bâtiment (via son panneau)."
+
+msgid "The town is at its cap."
+msgstr "La ville a atteint sa limite."
+
+msgid "No matching group anywhere: check the Races tab, weather setting, or faction relations."
+msgstr "Aucun groupe correspondant nulle part : vérifiez l'onglet Races, le réglage météo ou les relations entre factions."
+
+msgid "No free bed: build beds in a residents' home (robotic races need no bed)."
+msgstr "Aucun lit libre : construisez des lits dans un logement de résidents (les races robotiques n'en ont pas besoin)."
+
+msgid "Not enough free beds for any matching group: build more beds in a residents' home."
+msgstr "Pas assez de lits libres pour un groupe correspondant : construisez plus de lits dans un logement de résidents."
+
+msgid "The pull is below {1}: nobody wants to come."
+msgstr "L'attrait est inférieur à {1} : personne ne veut venir."
+
+msgid "New town: settlers are looking your way and should head over soon."
+msgstr "Nouvelle ville : les colons s'y intéressent et devraient bientôt arriver."
+
+msgid "Settlers roll periodically (about every {1} hours on average)."
+msgstr "Les colons arrivent périodiquement (environ toutes les {1} heures en moyenne)."
+
+msgid "Settlers roll periodically (about every {1} days on average)."
+msgstr "Les colons arrivent périodiquement (environ tous les {1} jours en moyenne)."
+
+msgid "escaped"
+msgstr "évadé"
+
+msgid "in cage"
+msgstr "en cage"
+
+msgid "working at {1} (unpaid)"
+msgstr "travaille à {1} (non payé)"
+
+msgid "returning to cage"
+msgstr "retourne en cage"
+
+msgid "Animal"
+msgstr "Animal"
+
+msgid "guard animal"
+msgstr "animal de garde"
+
+msgid "caravan pack animal"
+msgstr "bête de somme de caravane"
+
+msgid "caravan guard animal"
+msgstr "animal de garde de caravane"
+
+msgid "assigned"
+msgstr "affecté"
+
+msgid "roaming"
+msgstr "en liberté"
+
+msgid "visitors ({1}) found nothing they could buy"
+msgstr "des visiteurs ({1}) n'ont rien trouvé à acheter"
+
+msgid "visitors ({1}) bought 1 item for {2} cats (your cut: {3} cats)"
+msgstr "des visiteurs ({1}) ont acheté 1 objet pour {2} cats (votre part : {3} cats)"
+
+msgid "visitors ({1}) bought {2} items for {3} cats (your cut: {4} cats)"
+msgstr "des visiteurs ({1}) ont acheté {2} objets pour {3} cats (votre part : {4} cats)"
+
+msgid "visitors ({1}) bought 1 item for {2} cats"
+msgstr "des visiteurs ({1}) ont acheté 1 objet pour {2} cats"
+
+msgid "visitors ({1}) bought {2} items for {3} cats"
+msgstr "des visiteurs ({1}) ont acheté {2} objets pour {3} cats"
+
+msgid "visitors ({1}) passed on the {2} ({3} cats/bed was too steep)"
+msgstr "des visiteurs ({1}) ont dédaigné {2} ({3} cats le lit, c'était trop cher)"
+
+msgid "visitors ({1}) could not afford the {2} ({3} cats/bed)"
+msgstr "des visiteurs ({1}) n'avaient pas les moyens pour {2} ({3} cats le lit)"
+
+msgid "visitors ({1}) stayed the night at the {2} (1 bed, {3})"
+msgstr "des visiteurs ({1}) ont passé la nuit à {2} (1 lit, {3})"
+
+msgid "visitors ({1}) stayed the night at the {2} ({3} beds, {4})"
+msgstr "des visiteurs ({1}) ont passé la nuit à {2} ({3} lits, {4})"
+
+msgid "a caravan ({1}) came to trade"
+msgstr "une caravane ({1}) est venue commercer"
+
+msgid "visitors ({1}) came to town"
+msgstr "des visiteurs ({1}) sont venus en ville"
+
+msgid "Day {1}: {2}"
+msgstr "Jour {1} : {2}"
+
+msgid "Overview"
+msgstr "Aperçu"
+
+msgid "Work"
+msgstr "Travail"
+
+msgid "Residents"
+msgstr "Résidents"
+
+msgid "Settlers"
+msgstr "Colons"
+
+msgid "Policies"
+msgstr "Lois"
+
+msgid "All"
+msgstr "Tout"
+
+msgid "Production"
+msgstr "Production"
+
+msgid "Shops"
+msgstr "Boutiques"
+
+msgid "Defense"
+msgstr "Défense"
+
+msgid "Town Roles"
+msgstr "Rôles de la ville"
+
+msgid "Animals"
+msgstr "Animaux"
+
+msgid "Custom"
+msgstr "Personnalisé"
+
+msgid "Sort: By Type"
+msgstr "Tri : par type"
+
+msgid "Sort: A to Z"
+msgstr "Tri : de A à Z"
+
+msgid "Sort: By Building"
+msgstr "Tri : par bâtiment"
+
+msgid "Turn this outpost into a Fiefdom town. Nothing changes until you let residents live in a building and open it to settlers."
+msgstr "Transforme cet avant-poste en ville Fiefdom. Rien ne change tant que vous n'avez pas laissé des résidents vivre dans un bâtiment et ouvert la ville aux colons."
+
+msgid "Fiefdom"
+msgstr "Fiefdom"
+
+msgid "Make a town"
+msgstr "Fonder une ville"
+
+msgid "Open the Fiefdom window: overview, work posts, residents, settlers and policies."
+msgstr "Ouvre la fenêtre Fiefdom : aperçu, postes de travail, résidents, colons et lois."
+
+msgid "Town window"
+msgstr "Fenêtre Ville"
+
+msgid "Work post: Yes"
+msgstr "Poste de travail : oui"
+
+msgid "Work post: No"
+msgstr "Poste de travail : non"
+
+msgid "This cosmetic furniture is a Fiefdom work post (staff it on the Work tab). Press to unmark it."
+msgstr "Ce meuble décoratif est un poste de travail Fiefdom (affectez-y quelqu'un dans l'onglet Travail). Appuyez pour le démarquer."
+
+msgid "Mark this cosmetic furniture as a Fiefdom work post so a resident can be assigned to staff it."
+msgstr "Marque ce meuble décoratif comme poste de travail Fiefdom pour qu'un résident puisse y être affecté."
+
+msgid "Settlers live here, one per bed (robots need no bed). Press to switch to Guards (residents automatically move to other homes with room)."
+msgstr "Des colons vivent ici, un par lit (les robots n'ont pas besoin de lit). Appuyez pour passer aux gardes (les résidents déménagent d'eux-mêmes vers d'autres logements avec de la place)."
+
+msgid "The town's guards live here, one per bed. Press to make it a guest inn (guards automatically move to another guardhouse or home with room)."
+msgstr "Les gardes de la ville vivent ici, un par lit. Appuyez pour en faire une auberge (les gardes déménagent d'eux-mêmes vers un autre poste de garde ou logement avec de la place)."
+
+msgid "Visiting travellers rent beds here for the night when the building is open to the public. Press to house nobody."
+msgstr "Les voyageurs de passage louent des lits ici pour la nuit quand le bâtiment est ouvert au public. Appuyez pour n'y loger personne."
+
+msgid "Nobody the town places lives here. Press to let settlers move in, one per bed."
+msgstr "La ville n'installe personne ici. Appuyez pour laisser emménager des colons, un par lit."
+
+msgid "Guards"
+msgstr "Gardes"
+
+msgid "Guests"
+msgstr "Invités"
+
+msgid "Nobody"
+msgstr "Personne"
+
+msgid "Lives here: {1}"
+msgstr "Habitants : {1}"
+
+msgid "Boxes inside: All town stock"
+msgstr "Boîtes à l'intérieur : tout au stock de la ville"
+
+msgid "Boxes inside: As marked"
+msgstr "Boîtes à l'intérieur : selon leur marque"
+
+msgid "Every storage box inside is town stock, whatever its own mark. Press to go by each box's own mark."
+msgstr "Chaque boîte à l'intérieur fait partie du stock de la ville, quelle que soit sa marque. Appuyez pour suivre la marque de chaque boîte."
+
+msgid "Each storage box inside keeps its own mark. Press to make every box inside town stock."
+msgstr "Chaque boîte à l'intérieur garde sa propre marque. Appuyez pour mettre toutes les boîtes au stock de la ville."
+
+msgid "{1}, {2} cats"
+msgstr "{1}, {2} cats"
+
+msgid "no merchant"
+msgstr "aucun marchand"
+
+msgid "Shop: {1} ({2})"
+msgstr "Boutique : {1} ({2})"
+
+msgid "Open this shop counter's settings: choose what it sells, whether it buys town surplus, and assign its merchant."
+msgstr "Ouvre les réglages de ce comptoir : ce qu'il vend, s'il achète les surplus de la ville, et son marchand."
+
+msgid "Bed: Forbidden"
+msgstr "Lit : interdit"
+
+msgid "Bed: Allowed"
+msgstr "Lit : autorisé"
+
+msgid "Forbidden for Fiefdom use: excluded from town bed counts and blocked for townsfolk, guards, visitors, and town healing (your own squad can still use it). Any assignment pauses until allowed again. Press to allow."
+msgstr "Interdit à Fiefdom : exclu du décompte des lits de la ville et fermé aux habitants, gardes, visiteurs et aux soins de la ville (votre escouade peut toujours l'utiliser). Toute attribution est suspendue jusqu'à nouvelle autorisation. Appuyez pour autoriser."
+
+msgid "Townsfolk, guards, visitors, and town healing may use this bed. Press to forbid Fiefdom use (your own squad can still use it)."
+msgstr "Habitants, gardes, visiteurs et soins de la ville peuvent utiliser ce lit. Appuyez pour l'interdire à Fiefdom (votre escouade peut toujours l'utiliser)."
+
+msgid "(paused)"
+msgstr "(suspendu)"
+
+msgid "Bed owner: Anyone"
+msgstr "Propriétaire du lit : n'importe qui"
+
+msgid "Bed owner: {1}{2}"
+msgstr "Propriétaire du lit : {1}{2}"
+
+msgid "Bed owner: {1} +{2}{3}"
+msgstr "Propriétaire du lit : {1} +{2}{3}"
+
+msgid "Choose which town residents may use this bed (opens Residents -> Homes). Robots and animals cannot be assigned to regular beds."
+msgstr "Choisissez quels résidents peuvent utiliser ce lit (ouvre Résidents -> Logements). Les robots et les animaux ne peuvent pas être attribués aux lits ordinaires."
+
+msgid "Storage: Town stock (building)"
+msgstr "Stockage : stock de la ville (bâtiment)"
+
+msgid "Every box in this building is town stock: change it on the building's own panel."
+msgstr "Chaque boîte de ce bâtiment fait partie du stock de la ville : changez-le sur le panneau du bâtiment."
+
+msgid "Town stock: townspeople eat from it, fetch their machines' goods from it and put what they make in it; merchants stock their counters from it. Press to keep it for yourself."
+msgstr "Stock de la ville : les habitants y mangent, y prennent les marchandises de leurs machines et y déposent ce qu'ils fabriquent ; les marchands y approvisionnent leurs comptoirs. Appuyez pour le garder pour vous."
+
+msgid "Kept for you: townspeople and guards never take from it or put anything in it. Press to make it town stock."
+msgstr "Gardé pour vous : les habitants et les gardes n'y prennent ni n'y déposent rien. Appuyez pour en faire du stock de la ville."
+
+msgid "Storage: {1}"
+msgstr "Stockage : {1}"
+
+msgid "Manage inventory"
+msgstr "Gérer l'inventaire"
+
+msgid "Free slave"
+msgstr "Affranchir l'esclave"
+
+msgid "Rejoin squad"
+msgstr "Rejoindre l'escouade"
+
+msgid "Evict from town"
+msgstr "Expulser de la ville"
+
+msgid "Talk / Hire into squad"
+msgstr "Parler / engager dans l'escouade"
+
+msgid "Settle in town"
+msgstr "Installer en ville"
+
+msgid "Stop being steward"
+msgstr "Ne plus être intendant"
+
+msgid "Make town steward"
+msgstr "Nommer intendant"
+
+msgid "Stop being guard captain"
+msgstr "Ne plus être capitaine de la garde"
+
+msgid "Make guard captain"
+msgstr "Nommer capitaine de la garde"
+
+msgid "Set as guard uniform"
+msgstr "Définir comme uniforme des gardes"
+
+msgid "Clear guard uniform"
+msgstr "Effacer l'uniforme des gardes"
+
+msgid "Evict {1}?"
+msgstr "Expulser {1} ?"
+
+msgid "They leave {1} and your faction for good, as a dismissed character does."
+msgstr "Il quitte {1} et votre faction pour de bon, comme un personnage renvoyé."
+
+msgid "Evict"
+msgstr "Expulser"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Skills: {1}"
+msgstr "Compétences : {1}"
+
+msgid "Faction money: {1} cats"
+msgstr "Argent de la faction : {1} cats"
+
+msgid "1. Leader permission needed to hire"
+msgstr "1. Autorisation du chef requise pour engager"
+
+msgid "1. Here is {1} cats. Welcome to the squad."
+msgstr "1. Voici {1} cats. Bienvenue dans l'escouade."
+
+msgid "1. Need {1} cats to hire"
+msgstr "1. Il faut {1} cats pour engager"
+
+msgid "1. Welcome to the squad."
+msgstr "1. Bienvenue dans l'escouade."
+
+msgid "2. Maybe another time."
+msgstr "2. Une autre fois, peut-être."
+
+msgid "{1} guard"
+msgid_plural "{1} guards"
+msgstr[0] "{1} garde"
+msgstr[1] "{1} gardes"
+
+msgid "{1} pack animal"
+msgid_plural "{1} pack animals"
+msgstr[0] "{1} bête de somme"
+msgstr[1] "{1} bêtes de somme"
+
+msgid "{1} guard animal"
+msgid_plural "{1} guard animals"
+msgstr[0] "{1} animal de garde"
+msgstr[1] "{1} animaux de garde"
+
+msgid "Town decides"
+msgstr "La ville décide"
+
+msgid "Enslave"
+msgstr "Asservir"
+
+msgid "Execute"
+msgstr "Exécuter"
+
+msgid "Hold"
+msgstr "Détenir"
+
+msgid "by you"
+msgstr "par vous"
+
+msgid "by town policy"
+msgstr "selon la loi de la ville"
+
+msgid "by the steward"
+msgstr "par l'intendant"
+
+msgid "held indefinitely ({1})"
+msgstr "détenu indéfiniment ({1})"
+
+msgid "to be executed ({1})"
+msgstr "à exécuter ({1})"
+
+msgid "to be enslaved ({1}); slavery is off in Policies"
+msgstr "à asservir ({1}) ; l'esclavage est désactivé dans Lois"
+
+msgid "to be enslaved ({1})"
+msgstr "à asservir ({1})"
+
+msgid "no sentence: held until you or a steward give one"
+msgstr "aucune peine : détenu jusqu'à ce que vous ou un intendant en prononciez une"
+
+msgid "awaiting the steward's sentence"
+msgstr "attend la sentence de l'intendant"
+
+msgid "Beds"
+msgstr "Lits"
+
+msgid "{1} free"
+msgstr "libres : {1}"
+
+msgid "Idle"
+msgstr "Sans travail"
+
+msgid "Net"
+msgstr "Net"
+
+msgid "Open"
+msgstr "Ouverte"
+
+msgid "Closed"
+msgstr "Fermée"
+
+msgid "(Read-only)"
+msgstr "(lecture seule)"
+
+msgid "Fiefdom: {1}"
+msgstr "Fiefdom : {1}"
+
+msgid "Enslaved / missing:"
+msgstr "Asservis / disparus :"
+
+msgid "Missing residents:"
+msgstr "Résidents disparus :"
+
+msgid "{1} townsperson cannot work right now. Job slots stay reserved until you unassign or evict them."
+msgid_plural "{1} townspeople cannot work right now. Job slots stay reserved until you unassign or evict them."
+msgstr[0] "{1} habitant ne peut pas travailler pour l'instant. Son poste reste réservé jusqu'à ce que vous le retiriez ou l'expulsiez."
+msgstr[1] "{1} habitants ne peuvent pas travailler pour l'instant. Leurs postes restent réservés jusqu'à ce que vous les retiriez ou les expulsiez."
+
+msgid "At the gate:"
+msgstr "À la porte :"
+
+msgid "On their way:"
+msgstr "En route :"
+
+msgid "Cannot accept: {1}."
+msgstr "Impossible d'accepter : {1}."
+
+msgid "TOWN SUMMARY"
+msgstr "RÉSUMÉ DE LA VILLE"
+
+msgid "Buildings"
+msgstr "Bâtiments"
+
+msgid "{1} ({2} homes, {3} storehouses)"
+msgstr "{1} (logements : {2}, entrepôts : {3})"
+
+msgid "Work posts"
+msgstr "Postes de travail"
+
+msgid "{1} of {2} places filled"
+msgstr "{1} places pourvues sur {2}"
+
+msgid "Storage boxes"
+msgstr "Boîtes de stockage"
+
+msgid "{1} town stock, {2} kept for you"
+msgstr "{1} au stock, {2} pour vous"
+
+msgid "Visitor draw"
+msgstr "Visiteurs"
+
+msgid "TOWN NEWS"
+msgstr "NOUVELLES DE LA VILLE"
+
+msgid "Nothing yet."
+msgstr "Rien pour l'instant."
+
+msgid "{1}{2} cats/day"
+msgstr "{1}{2} cats/jour"
+
+msgid "DAILY BUDGET (ESTIMATE)"
+msgstr "BUDGET JOURNALIER (ESTIMATION)"
+
+msgid "Worker wages"
+msgstr "Salaires des travailleurs"
+
+msgid "-{1} cats"
+msgstr "-{1} cats"
+
+msgid "Guard wages"
+msgstr "Solde des gardes"
+
+msgid "Town role wages"
+msgstr "Salaires des rôles de la ville"
+
+msgid "Total projected wages"
+msgstr "Total des salaires prévus"
+
+msgid "-{1} cats/day"
+msgstr "-{1} cats/jour"
+
+msgid "Merchant cuts (yesterday)"
+msgstr "Parts des marchands (hier)"
+
+msgid "+{1} cats"
+msgstr "+{1} cats"
+
+msgid "Direct sales & inn (yesterday)"
+msgstr "Ventes directes et auberge (hier)"
+
+msgid "Caravan profit (yesterday)"
+msgstr "Bénéfice des caravanes (hier)"
+
+msgid "Yesterday's total takings"
+msgstr "Recette totale d'hier"
+
+msgid "Today's takings so far"
+msgstr "Recette du jour jusqu'ici"
+
+msgid "{1} unpaid"
+msgstr "{1} impayés"
+
+msgid "Last day change"
+msgstr "Dernier changement de jour"
+
+msgid "{1} cats paid{2}"
+msgstr "{1} cats payés{2}"
+
+msgid "TOWN ECONOMY"
+msgstr "ÉCONOMIE DE LA VILLE"
+
+msgid "Custom rates"
+msgstr "Taux personnalisés"
+
+msgid "Global defaults"
+msgstr "Valeurs globales"
+
+msgid "Worker wage"
+msgstr "Salaire des travailleurs"
+
+msgid "{1}c/shift"
+msgstr "{1} c/quart"
+
+msgid "Per-town shift wage for workstations, town roles, and non-guard custom jobs. Higher pay attracts skilled workers and raises pull; stingy pay risks quitting."
+msgstr "Salaire par quart propre à la ville pour les machines, les rôles de la ville et les travaux personnalisés hors garde. Une bonne paie attire des travailleurs compétents et augmente l'attrait ; une paie chiche risque des départs."
+
+msgid "Guard wage"
+msgstr "Solde des gardes"
+
+msgid "{1}c/day"
+msgstr "{1} c/jour"
+
+msgid "Per-town daily wage for town guards, gate guards, guard custom jobs, and road patrols. Higher pay attracts tougher recruits and raises pull; low pay causes resignations."
+msgstr "Solde journalière propre à la ville pour les gardes de la ville, gardes de porte, travaux de garde personnalisés et patrouilles routières. Une bonne solde attire des recrues plus solides et augmente l'attrait ; une solde basse entraîne des démissions."
+
+msgid "Inn bed price"
+msgstr "Prix du lit d'auberge"
+
+msgid "Free"
+msgstr "Gratuit"
+
+msgid "{1}c/night"
+msgstr "{1} c/nuit"
+
+msgid "Nightly bed price for visiting guests. Fair ceiling rises as your town opens stocked shops; overpriced rooms turn frugal visitors away and hurt draw."
+msgstr "Prix du lit par nuit pour les invités de passage. Le plafond raisonnable monte quand votre ville ouvre des boutiques approvisionnées ; des chambres trop chères font fuir les visiteurs économes et nuisent à l'attrait."
+
+msgid "Map pins: Hidden"
+msgstr "Repères : masqués"
+
+msgid "Map pins: Shown"
+msgstr "Repères : affichés"
+
+msgid "Hide or show unselected Fiefdom town residents, animals, and town slaves on your world map (syncs with Settings -> Mods -> Fiefdom)."
+msgstr "Masque ou affiche sur la carte du monde les résidents, animaux et esclaves non sélectionnés des villes Fiefdom (lié à Paramètres -> Mods -> Fiefdom)."
+
+msgid "Select a building or box to set its rules."
+msgstr "Sélectionnez un bâtiment ou une boîte pour définir ses règles."
+
+msgid "Stop being a town"
+msgstr "Dissoudre la ville"
+
+msgid "Default"
+msgstr "Défaut"
+
+msgid "WORK POSTS"
+msgstr "POSTES DE TRAVAIL"
+
+msgid "No work posts yet."
+msgstr "Aucun poste de travail pour l'instant."
+
+msgid "Build benches, farms, wells, mines, turrets or shop counters, or set a building's Lives here to Guards."
+msgstr "Construisez des établis, fermes, puits, mines, tourelles ou comptoirs, ou réglez les Habitants d'un bâtiment sur Gardes."
+
+msgid "Assigned"
+msgstr "Affectés"
+
+msgid "+ Custom job"
+msgstr "+ Travail perso"
+
+msgid "+ New custom job"
+msgstr "+ Travail perso"
+
+msgid "Put {1} idle to work"
+msgstr "Mettre au travail ({1})"
+
+msgid "WORKSTATION & LOCATION"
+msgstr "POSTE ET EMPLACEMENT"
+
+msgid "SHIFT"
+msgstr "QUART"
+
+msgid "STAFF"
+msgstr "PERSONNEL"
+
+msgid "No workstations match the current filter."
+msgstr "Aucun poste ne correspond au filtre actuel."
+
+msgid "men"
+msgstr "hommes"
+
+msgid "women"
+msgstr "femmes"
+
+msgid "· {1} ENSLAVED"
+msgstr "· {1} ASSERVIS"
+
+msgid "· {1} MISSING"
+msgstr "· {1} DISPARUS"
+
+msgid "{1} (job slot reserved; open to Take off)"
+msgstr "{1} (poste réservé ; ouvrez pour le retirer)"
+
+msgid "As patrol"
+msgstr "Patrouille"
+
+msgid "All day"
+msgstr "Continu"
+
+msgid "Select a workstation on the left."
+msgstr "Sélectionnez un poste à gauche."
+
+msgid "New Custom Job"
+msgstr "Nouveau travail"
+
+msgid "Name your job and optionally copy an existing job as a baseline."
+msgstr "Nommez votre travail et copiez éventuellement un travail existant comme base."
+
+msgid "Baseline (optional):"
+msgstr "Base (facultatif) :"
+
+msgid "Limit: None"
+msgstr "Limite : aucune"
+
+msgid "Limit: {1}"
+msgstr "Limite : {1}"
+
+msgid "Guard: Duty"
+msgstr "Garde : selon la tâche"
+
+msgid "Guard: Yes"
+msgstr "Garde : oui"
+
+msgid "Guard: No"
+msgstr "Garde : non"
+
+msgid "Steward: Yes"
+msgstr "Intendant : oui"
+
+msgid "Steward: No"
+msgstr "Intendant : non"
+
+msgid "Wage: {1} cats/day (automatic from role and shift)"
+msgstr "Salaire : {1} cats/jour (automatique selon le rôle et le quart)"
+
+msgid "Duties (priority order):"
+msgstr "Tâches (par priorité) :"
+
+msgid "No duties yet. Press + Add duty."
+msgstr "Aucune tâche pour l'instant. Appuyez sur + Ajouter une tâche."
+
+msgid "Town-wide duties:"
+msgstr "Tâches à l'échelle de la ville :"
+
+msgid "[added]"
+msgstr "[ajouté]"
+
+msgid "Town buildings & posts:"
+msgstr "Bâtiments et postes de la ville :"
+
+msgid "{1} assigned"
+msgstr "{1} affectés"
+
+msgid "Flanks the inside of the gate facing out; sleeps in barracks first, else resident beds."
+msgstr "Se poste de chaque côté de la porte, à l'intérieur, face à l'extérieur ; dort d'abord à la caserne, sinon dans les lits des résidents."
+
+msgid "Patrols buildings on shift; sleeps in barracks first, else resident beds."
+msgstr "Patrouille entre les bâtiments pendant son quart ; dort d'abord à la caserne, sinon dans les lits des résidents."
+
+msgid "Captain: {1}"
+msgstr "Capitaine : {1}"
+
+msgid "Captain title"
+msgstr "Titre de capitaine"
+
+msgid "Purse: {1}c  |  Stock: {2}  |  {3}"
+msgstr "Bourse : {1} c  |  Stock : {2}  |  {3}"
+
+msgid "|  Stock:"
+msgstr "|  Stock :"
+
+msgid "Buy town surplus ({1}% wholesale)"
+msgstr "Acheter les surplus de la ville ({1} % en gros)"
+
+msgid "Nearest friendly town"
+msgstr "Ville amie la plus proche"
+
+msgid "Surplus goods to export:"
+msgstr "Surplus à exporter :"
+
+msgid "Each trader leads a caravan of their own. A caravan waits at home until you press Send out; Hold keeps it home once its current run is over."
+msgstr "Chaque marchand mène sa propre caravane. Une caravane attend à la maison jusqu'à ce que vous appuyiez sur Envoyer ; Retenir la garde à la maison une fois sa tournée finie."
+
+msgid "{1}, then held"
+msgstr "{1}, puis retenue"
+
+msgid "at home"
+msgstr "à la maison"
+
+msgid "held at home"
+msgstr "retenue à la maison"
+
+msgid "no trader"
+msgstr "aucun marchand"
+
+msgid "Caravan {1}: {2}, {3} · {4}"
+msgstr "Caravane {1} : {2}, {3} · {4}"
+
+msgid "Come home to defend the town in a raid"
+msgstr "Rentrer défendre la ville en cas de raid"
+
+msgid "Each leader takes a Road patrol along the road to the town you pick (click a leader's road to change it) and fights what it meets ({1}c/day). A short road is walked back and forth all shift; a long one once a shift, resting at the far end."
+msgstr "Chaque chef mène une patrouille routière sur la route de la ville choisie (cliquez sur la route d'un chef pour la changer) et combat ce qu'elle rencontre ({1} c/jour). Une route courte est parcourue en va-et-vient tout le quart ; une longue une fois par quart, avec repos au bout."
+
+msgid "no leader"
+msgstr "aucun chef"
+
+msgid "1 road guard"
+msgstr "1 garde routier"
+
+msgid "{1} road guards"
+msgstr "{1} gardes routiers"
+
+msgid "road to {1}{2}"
+msgstr "route vers {1}{2}"
+
+msgid "no road"
+msgstr "aucune route"
+
+msgid "Road patrol {1}: {2}, {3}, {4} · {5}"
+msgstr "Patrouille routière {1} : {2}, {3}, {4} · {5}"
+
+msgid "Cages hostiles and feeds prisoners ({1}c/day)."
+msgstr "Met les hostiles en cage et nourrit les prisonniers ({1} c/jour)."
+
+msgid "Each walks with their own caravan and rescues its downed ({1}c/day). Click a guard's caravan to move them (* = set by hand)."
+msgstr "Chacun marche avec sa propre caravane et secourt ses blessés ({1} c/jour). Cliquez sur la caravane d'un garde pour le déplacer (* = réglé à la main)."
+
+msgid "Feeds and trains town animals up to skill {1} ({2}c/day)."
+msgstr "Nourrit et entraîne les animaux de la ville jusqu'au niveau {1} ({2} c/jour)."
+
+msgid "Delivers food, tidies loose items (including near gates), fills workstations, and hauls to storage ({1}c/day)."
+msgstr "Livre la nourriture, range les objets épars (y compris près des portes), approvisionne les machines et range au stockage ({1} c/jour)."
+
+msgid "Each walks the road with their own Road patrol, keeping its hours, and carries its downed home ({1}c/day). Click a guard's patrol to move them (* = set by hand)."
+msgstr "Chacun parcourt la route avec sa propre patrouille routière, suit ses horaires et ramène ses blessés ({1} c/jour). Cliquez sur la patrouille d'un garde pour le déplacer (* = réglé à la main)."
+
+msgid "Town animals assigned to this building's job."
+msgstr "Animaux de la ville affectés au travail de ce bâtiment."
+
+msgid "No caravans yet: assign a caravan trader."
+msgstr "Aucune caravane pour l'instant : affectez un marchand de caravane."
+
+msgid "No road patrols yet: assign a patrol leader."
+msgstr "Aucune patrouille routière pour l'instant : affectez un chef de patrouille."
+
+msgid "ASSIGNED"
+msgstr "AFFECTÉS"
+
+msgid "Nobody assigned yet."
+msgstr "Personne n'est encore affecté."
+
+msgid "(Caravan {1})"
+msgstr "(Caravane {1})"
+
+msgid "(Road patrol {1})"
+msgstr "(Patrouille routière {1})"
+
+msgid "[ENSLAVED]"
+msgstr "[ASSERVI]"
+
+msgid "[CAPTURED]"
+msgstr "[CAPTURÉ]"
+
+msgid "[MISSING]"
+msgstr "[DISPARU]"
+
+msgid "(unpaid)"
+msgstr "(impayé)"
+
+msgid "(eating)"
+msgstr "(mange)"
+
+msgid "{1} - slot reserved until taken off or evicted"
+msgstr "{1} : poste réservé jusqu'au retrait ou à l'expulsion"
+
+msgid "Send out"
+msgstr "Envoyer"
+
+msgid "No road"
+msgstr "Aucune route"
+
+msgid "No patrol"
+msgstr "Aucune patrouille"
+
+msgid "Patrol {1}"
+msgstr "Patrouille {1}"
+
+msgid "No caravan"
+msgstr "Aucune caravane"
+
+msgid "Caravan {1}"
+msgstr "Caravane {1}"
+
+msgid "Close picker"
+msgstr "Fermer le sélecteur"
+
+msgid "+ Assign town animal ({1} free)"
+msgstr "+ Affecter un animal de la ville ({1} libres)"
+
+msgid "+ Assign by name ({1} eligible)"
+msgstr "+ Affecter par nom ({1} éligibles)"
+
+msgid "+ Assign by name ({1} idle)"
+msgstr "+ Affecter par nom (désœuvrés : {1})"
+
+msgid "No free town animals."
+msgstr "Aucun animal libre dans la ville."
+
+msgid "Every resident already has a post."
+msgstr "Chaque résident a déjà un poste."
+
+msgid "No idle residents match this job's rule."
+msgstr "Aucun résident désœuvré ne correspond à la règle de ce travail."
+
+msgid "[pack]"
+msgstr "[bât]"
+
+msgid "Every bed is taken: build more beds here for more guards."
+msgstr "Tous les lits sont pris : construisez plus de lits ici pour plus de gardes."
+
+msgid "Uniform"
+msgstr "Uniforme"
+
+msgid "Job title"
+msgstr "Titre du poste"
+
+msgid "Places a shift: all {1}"
+msgstr "Places par quart : toutes les {1}"
+
+msgid "Places a shift:"
+msgstr "Places par quart :"
+
+msgid "closed"
+msgstr "fermé"
+
+msgid "(of {1})"
+msgstr "(sur {1})"
+
+msgid "of {1}"
+msgstr "sur {1}"
+
+msgid "How many are sent to this work on each shift. Lower it to keep people off it; 0 closes it."
+msgstr "Combien de personnes sont envoyées à ce travail à chaque quart. Baissez pour en retirer ; 0 le ferme."
+
+msgid "Who can work this job (automatic and manual staffing). Single-sex races match Anyone."
+msgstr "Qui peut faire ce travail (affectation automatique et manuelle). Les races à un seul sexe correspondent à N'importe qui."
+
+msgid "Anyone"
+msgstr "Tous"
+
+msgid "Men only"
+msgstr "Hommes"
+
+msgid "Women only"
+msgstr "Femmes"
+
+msgid "{1}: none"
+msgstr "{1} : aucun"
+
+msgid "Places"
+msgstr "Endroits"
+
+msgid "Places {1}/7"
+msgstr "Endroits {1}/7"
+
+msgid "Choose which non-dialogue places show this job title"
+msgstr "Choisir les endroits hors dialogue où afficher ce titre"
+
+msgid "Clear"
+msgstr "Vider"
+
+msgid "Clear this job title and reset dialogue and place options"
+msgstr "Effacer ce titre et réinitialiser les options de dialogue et d'endroits"
+
+msgid "Shown as: {1} (hidden outside dialogue)"
+msgstr "Affiché : {1} (masqué hors dialogue)"
+
+msgid "Shown as: {1}"
+msgstr "Affiché : {1}"
+
+msgid "Dialogue: {1} (no title)"
+msgstr "Dialogue : {1} (sans titre)"
+
+msgid "Dialogue: {1}"
+msgstr "Dialogue : {1}"
+
+msgid "Ignored while Replace is filled"
+msgstr "Ignoré tant que Remplacer est rempli"
+
+msgid "Fully re-titles the character (overrides Prefix and Suffix). Write {$n} where their regular name goes, or omit {$n} to replace their name completely."
+msgstr "Renomme entièrement le personnage (remplace Préfixe et Suffixe). Écrivez {$n} là où va son nom habituel, ou omettez {$n} pour remplacer complètement son nom."
+
+msgid "How this job title appears in dialogue, speech bubbles, and spoken names"
+msgstr "Comment ce titre apparaît dans les dialogues, les bulles et les noms prononcés"
+
+msgid "Full"
+msgstr "Complet"
+
+msgid "Show the full job title in dialogue"
+msgstr "Afficher le titre complet dans les dialogues"
+
+msgid "Prefix only"
+msgstr "Préfixe seulement"
+
+msgid "Show only the prefix (first part) in dialogue, dropping any suffix"
+msgstr "N'afficher que le préfixe (première partie) dans les dialogues, sans suffixe"
+
+msgid "Name only"
+msgstr "Nom seulement"
+
+msgid "Exclude this job title from dialogue, showing only their regular name"
+msgstr "Exclure ce titre des dialogues et n'afficher que le nom habituel"
+
+msgid "Show in all non-dialogue places"
+msgstr "Afficher dans tous les endroits hors dialogue"
+
+msgid "None"
+msgstr "Aucun"
+
+msgid "Hide in all non-dialogue places"
+msgstr "Masquer dans tous les endroits hors dialogue"
+
+msgid "People ({1})"
+msgstr "Personnes ({1})"
+
+msgid "Homes ({1})"
+msgstr "Logements ({1})"
+
+msgid "Animals ({1}/{2})"
+msgstr "Animaux ({1}/{2})"
+
+msgid "Slaves ({1})"
+msgstr "Esclaves ({1})"
+
+msgid "Prisoners ({1})"
+msgstr "Prisonniers ({1})"
+
+msgid "Law ({1})"
+msgstr "Loi ({1})"
+
+msgid "Missing ({1})"
+msgstr "Disparus ({1})"
+
+msgid "Missing"
+msgstr "Disparus"
+
+msgid "Working"
+msgstr "Au travail"
+
+msgid "Job slots stay reserved until you click Unassign or Evict."
+msgstr "Les postes restent réservés jusqu'à ce que vous cliquiez sur Retirer ou Expulser."
+
+msgid "captured"
+msgstr "capturé"
+
+msgid "missing"
+msgstr "disparu"
+
+msgid "working"
+msgstr "au travail"
+
+msgid "idle"
+msgstr "désœuvré"
+
+msgid "{1} (reserved)"
+msgstr "{1} (réservé)"
+
+msgid "No post"
+msgstr "Aucun poste"
+
+msgid "ENSLAVED"
+msgstr "ASSERVI"
+
+msgid "CAPTURED"
+msgstr "CAPTURÉ"
+
+msgid "MISSING"
+msgstr "DISPARU"
+
+msgid "Enslaved by outsiders. Wages paused; job slot stays reserved until unassigned or evicted."
+msgstr "Asservi par des étrangers. Salaire suspendu ; le poste reste réservé jusqu'au retrait ou à l'expulsion."
+
+msgid "Captured by outsiders. Wages paused; job slot stays reserved until unassigned or evicted."
+msgstr "Capturé par des étrangers. Salaire suspendu ; le poste reste réservé jusqu'au retrait ou à l'expulsion."
+
+msgid "Hauled off-screen / missing from town. Wages paused; job slot stays reserved until unassigned or evicted."
+msgstr "Emporté hors de vue / disparu de la ville. Salaire suspendu ; le poste reste réservé jusqu'au retrait ou à l'expulsion."
+
+msgid "Remove from town and dismiss from your faction"
+msgstr "Retirer de la ville et renvoyer de votre faction"
+
+msgid "Unassign"
+msgstr "Retirer"
+
+msgid "Free their reserved job slot without evicting them from town"
+msgstr "Libérer son poste réservé sans l'expulser de la ville"
+
+msgid "Title"
+msgstr "Titre"
+
+msgid "Open Unintrusive Character Titles for this resident"
+msgstr "Ouvrir Unintrusive Character Titles pour ce résident"
+
+msgid "No residents yet."
+msgstr "Aucun résident pour l'instant."
+
+msgid "No residents match the current filter."
+msgstr "Aucun résident ne correspond au filtre actuel."
+
+msgid "No homes yet: select a building with beds and let residents live there."
+msgstr "Aucun logement pour l'instant : sélectionnez un bâtiment avec des lits et laissez-y vivre des résidents."
+
+msgid "{1} / {2} beds ("
+msgstr "{1} / {2} lits ("
+
+msgid "Town Beds"
+msgstr "Lits de la ville"
+
+msgid "Forbid beds to keep townsfolk out (assignments pause until allowed). Robots and animals cannot be assigned to regular beds."
+msgstr "Interdisez des lits pour en écarter les habitants (les attributions sont suspendues jusqu'à autorisation). Les robots et les animaux ne peuvent pas être attribués aux lits ordinaires."
+
+msgid "No built beds in this town yet."
+msgstr "Aucun lit construit dans cette ville pour l'instant."
+
+msgid "Forbidden (repair bed)"
+msgstr "Interdit (lit de réparation)"
+
+msgid "Repair bed (forbid only)"
+msgstr "Lit de réparation (interdiction seulement)"
+
+msgid "Forbidden"
+msgstr "Interdit"
+
+msgid "Forbidden (paused: {1})"
+msgstr "Interdit (suspendu : {1})"
+
+msgid "Allow"
+msgstr "Autoriser"
+
+msgid "Forbid"
+msgstr "Interdire"
+
+msgid "Close"
+msgstr "Fermer"
+
+msgid "Assign"
+msgstr "Attribuer"
+
+msgid "Assign residents to this bed (robots and animals cannot use regular beds):"
+msgstr "Attribuer des résidents à ce lit (les robots et les animaux ne peuvent pas utiliser les lits ordinaires) :"
+
+msgid "No eligible organic residents in this town."
+msgstr "Aucun résident organique éligible dans cette ville."
+
+msgid "No town animals yet. Right-click your animal in town and choose Settle in town."
+msgstr "Aucun animal de la ville pour l'instant. Faites un clic droit sur votre animal en ville et choisissez Installer en ville."
+
+msgid "[machine]"
+msgstr "[machine]"
+
+msgid "[backpack]"
+msgstr "[sac à dos]"
+
+msgid "(enemy)"
+msgstr "(ennemi)"
+
+msgid "{1} · {2} (by {3}; {4})"
+msgstr "{1} · {2} (par {3} ; {4})"
+
+msgid "Release"
+msgstr "Libérer"
+
+msgid "Fine"
+msgstr "Amende"
+
+msgid "Keep"
+msgstr "Garder"
+
+msgid "Exile"
+msgstr "Exiler"
+
+msgid "Slave"
+msgstr "Esclave"
+
+msgid "Strip"
+msgstr "Démettre"
+
+msgid "Cage"
+msgstr "Cage"
+
+msgid "Drop"
+msgstr "Classer"
+
+msgid "No enslaved workers in town."
+msgstr "Aucun travailleur asservi en ville."
+
+msgid "SETTLER RULES AND STEWARD"
+msgstr "RÈGLES DES COLONS ET INTENDANT"
+
+msgid "Resident cap"
+msgstr "Limite de résidents"
+
+msgid "Animal cap"
+msgstr "Limite d'animaux"
+
+msgid "Arrival pace"
+msgstr "Rythme d'arrivée"
+
+msgid "Weather ({1})"
+msgstr "Météo ({1})"
+
+msgid "Weather ({1}: none)"
+msgstr "Météo ({1} : aucune)"
+
+msgid "Town pull"
+msgstr "Attrait de la ville"
+
+msgid "Steward: {1}"
+msgstr "Intendant : {1}"
+
+msgid "Steward title"
+msgstr "Titre d'intendant"
+
+msgid "None in region"
+msgstr "Aucun dans la région"
+
+msgid "{1} all, {2} partial, {3} out"
+msgstr "{1} tous, {2} en partie, {3} écartés"
+
+msgid "{1} welcome, {2} out"
+msgstr "{1} bienvenus, {2} écartés"
+
+msgid "ALLOWED RACES (SETTLERS)"
+msgstr "RACES AUTORISÉES (COLONS)"
+
+msgid "No settler groups come from this region."
+msgstr "Aucun groupe de colons ne vient de cette région."
+
+msgid "All welcome"
+msgstr "Tous bienvenus"
+
+msgid "All kept out"
+msgstr "Tous écartés"
+
+msgid "Mixed"
+msgstr "Mixte"
+
+msgid "{1}/{2} out"
+msgstr "{1}/{2} écartés"
+
+msgid "{1}: out"
+msgstr "{1} : écarté"
+
+msgid "{1}: men"
+msgstr "{1} : hommes"
+
+msgid "{1}: women"
+msgstr "{1} : femmes"
+
+msgid "TOWN POLICIES"
+msgstr "LOIS DE LA VILLE"
+
+msgid "Auto-cage hostiles"
+msgstr "Mise en cage auto des hostiles"
+
+msgid "Guards and jailors haul downed hostiles into free town cages (off leaves cages free for you or other mods)."
+msgstr "Les gardes et geôliers portent les hostiles à terre dans les cages libres de la ville (désactivé, les cages restent libres pour vous ou d'autres mods)."
+
+msgid "On"
+msgstr "Activé"
+
+msgid "Off"
+msgstr "Désactivé"
+
+msgid "Civilians join fights"
+msgstr "Les civils se battent"
+
+msgid "When off, non-guard townspeople stay at work while guards and turret gunners handle fights."
+msgstr "Désactivé, les habitants qui ne sont pas gardes restent au travail pendant que gardes et tireurs aux tourelles gèrent les combats."
+
+msgid "Hide residents on world map"
+msgstr "Masquer les résidents sur la carte du monde"
+
+msgid "Hides unselected town residents, animals, and town slaves on your world map (your screen only; syncs with Mod Settings)."
+msgstr "Masque sur votre carte du monde les résidents, animaux et esclaves non sélectionnés de la ville (votre écran seulement ; lié aux paramètres du mod)."
+
+msgid "Hidden"
+msgstr "Masqués"
+
+msgid "Shown"
+msgstr "Affichés"
+
+msgid "Allow slavery"
+msgstr "Autoriser l'esclavage"
+
+msgid "Jailors enslave prisoners sentenced to it (Residents -> Prisoners) and put slaves to work by day."
+msgstr "Les geôliers asservissent les prisonniers condamnés à l'esclavage (Résidents -> Prisonniers) et font travailler les esclaves le jour."
+
+msgid "None (stripped to shackles)"
+msgstr "Aucun (dépouillés jusqu'aux chaînes)"
+
+msgid "Slave uniform"
+msgstr "Uniforme des esclaves"
+
+msgid "With no steward"
+msgstr "Sans intendant"
+
+msgid "Default sentence for unsentenced prisoners when the town has no steward."
+msgstr "Peine par défaut des prisonniers non jugés quand la ville n'a pas d'intendant."
+
+msgid "Let go"
+msgstr "Relâcher"
+
+msgid "Enslaved"
+msgstr "Asservir"
+
+msgid "Executed"
+msgstr "Exécuter"
+
+msgid "Held"
+msgstr "Détenir"
+
+msgid "Runaway slaves"
+msgstr "Esclaves en fuite"
+
+msgid "What guards do once an escaping town slave is caught."
+msgstr "Ce que font les gardes une fois un esclave en fuite rattrapé."
+
+msgid "Brought back"
+msgstr "Ramener"
+
+msgid "Slaves go free"
+msgstr "Affranchissement"
+
+msgid "Automatically release town slaves after serving this many days."
+msgstr "Affranchit automatiquement les esclaves de la ville après ce nombre de jours de service."
+
+msgid "15 days"
+msgstr "15 jours"
+
+msgid "30 days"
+msgstr "30 jours"
+
+msgid "Never"
+msgstr "Jamais"
+
+msgid "Loot the fallen"
+msgstr "Piller les vaincus"
+
+msgid "Porters strip downed hostiles in town into town stock."
+msgstr "Les porteurs dépouillent les hostiles à terre en ville au profit du stock de la ville."
+
+msgid "Weapons, armor"
+msgstr "Armes, armures"
+
+msgid "Everything"
+msgstr "Tout"
+
+msgid "Town law"
+msgstr "Loi de la ville"
+
+msgid "When a resident is caught committing a crime:"
+msgstr "Quand un résident est pris en flagrant délit :"
+
+msgid "Member management"
+msgstr "Gestion par les membres"
+
+msgid "Owner and Leaders always manage; switch on to let regular faction Members edit this town."
+msgstr "Le propriétaire et les chefs gèrent toujours ; activez pour laisser les membres ordinaires de la faction modifier cette ville."
+
+msgid "Members: On"
+msgstr "Membres : activé"
+
+msgid "Leaders only"
+msgstr "Chefs seulement"
+
+msgid "Locked"
+msgstr "Verrouillé"
+
+msgid "GUARD RESPONSE (RACES & FACTIONS)"
+msgstr "RÉACTION DES GARDES (RACES ET FACTIONS)"
+
+msgid "Races ({1})"
+msgstr "Races ({1})"
+
+msgid "Factions ({1})"
+msgstr "Factions ({1})"
+
+msgid "Guards attack marked factions on sight inside town (costs relations). Once down they are caged, enslaved, or executed; your own sentence always wins."
+msgstr "Les gardes attaquent à vue les factions marquées en ville (nuit aux relations). Une fois à terre, ils sont mis en cage, asservis ou exécutés ; votre propre sentence l'emporte toujours."
+
+msgid "Guards attack marked races or sexes on sight inside town (costs relations). Once down they are caged, enslaved, or executed; your own sentence always wins."
+msgstr "Les gardes attaquent à vue les races ou sexes marqués en ville (nuit aux relations). Une fois à terre, ils sont mis en cage, asservis ou exécutés ; votre propre sentence l'emporte toujours."
+
+msgid "FACTION & LAST SEEN"
+msgstr "FACTION ET DERNIÈRE VUE"
+
+msgid "RACE & LAST SEEN"
+msgstr "RACE ET DERNIÈRE VUE"
+
+msgid "ONCE DOWN"
+msgstr "À TERRE"
+
+msgid "GUARD RESPONSE"
+msgstr "RÉACTION"
+
+msgid "Slavery is off: they are only caged until you allow it"
+msgstr "L'esclavage est désactivé : ils sont seulement mis en cage jusqu'à ce que vous l'autorisiez"
+
+msgid "Attack on sight"
+msgstr "Attaquer à vue"
+
+msgid "Leave be"
+msgstr "Laisser tranquille"
+
+msgid "Attack men"
+msgstr "Attaquer les hommes"
+
+msgid "Attack women"
+msgstr "Attaquer les femmes"
+
+msgid "Attack all"
+msgstr "Attaquer tout le monde"
+
+msgid "Nobody outside your faction has come near the town lately."
+msgstr "Personne d'extérieur à votre faction n'est venu près de la ville récemment."
+
+msgid "No factions match your search."
+msgstr "Aucune faction ne correspond à votre recherche."
+
+msgid "No races match your search."
+msgstr "Aucune race ne correspond à votre recherche."
+
+msgid "Day only"
+msgstr "Le jour"
+
+msgid "Night only"
+msgstr "La nuit"
+
+msgid "Two shifts"
+msgstr "Deux quarts"
+
+msgid "Other"
+msgstr "Autre"
+
+msgid "Settlers at {1}"
+msgstr "Colons à {1}"
+
+msgid "Can't take them in: {1}."
+msgstr "Impossible de les accueillir : {1}."
+
+msgid "Accept"
+msgstr "Accepter"
+
+msgid "Refuse"
+msgstr "Refuser"
+
+msgid "Movement"
+msgstr "Déplacement"
+
+msgid "Patrol {1}: {2}"
+msgstr "Patrouille {1} : {2}"
+
+msgid "{1} - Road patrol {2} ({3})"
+msgstr "{1} : patrouille routière {2} ({3})"
+
+msgid "Destination: {4}{5}"
+msgstr "Destination : {4}{5}"
+
+msgid "no home for residents"
+msgstr "aucun logement pour les résidents"
+
+msgid "no free bed"
+msgstr "aucun lit libre"
+
+msgid "only 1 free bed for {1}"
+msgstr "seulement 1 lit libre pour {1}"
+
+msgid "only {1} free beds for {2}"
+msgstr "seulement {1} lits libres pour {2}"
+
+msgid "the town is at its cap"
+msgstr "la ville a atteint sa limite"
+
+msgid "{1} kept out"
+msgstr "{1} écartés"
+
+msgid "the {1} here would hurt them"
+msgstr "les {1} d'ici leur feraient du mal"
+
+msgid "honourable"
+msgstr "honorable"
+
+msgid "traitorous"
+msgstr "traître"
+
+msgid "smart"
+msgstr "malin"
+
+msgid "dumb"
+msgstr "bête"
+
+msgid "brave"
+msgstr "courageux"
+
+msgid "fearful"
+msgstr "craintif"
+
+msgid "kind"
+msgstr "bon"
+
+msgid "cruel"
+msgstr "cruel"
+
+msgid "normal"
+msgstr "normal"
+
+msgid "maniacal"
+msgstr "maniaque"
+
+msgid "plain"
+msgstr "ordinaire"
+
+msgid "Keeps your rules, but takes in the poor and hungry even when your rules keep them out."
+msgstr "Respecte vos règles, mais accueille les pauvres et les affamés même quand vos règles les écartent."
+
+msgid "Keeps your rules, and turns away anyone who can't pay their way."
+msgstr "Respecte vos règles, et renvoie quiconque ne peut pas subvenir à ses besoins."
+
+msgid "Keeps your rules, and takes only people who bring a trade the town lacks."
+msgstr "Respecte vos règles, et n'accueille que ceux qui apportent un métier qui manque à la ville."
+
+msgid "Keeps your rules, and turns away armed strangers."
+msgstr "Respecte vos règles, et renvoie les étrangers armés."
+
+msgid "Keeps your rules, unless a group pays them to look away."
+msgstr "Respecte vos règles, sauf si un groupe le paie pour fermer les yeux."
+
+msgid "Tries to keep your rules, but gets it wrong now and then."
+msgstr "Essaie de respecter vos règles, mais se trompe de temps en temps."
+
+msgid "Keeps your rules exactly."
+msgstr "Respecte vos règles à la lettre."
+
+msgid "Steward {1} bent the town's rules and let them settle ({2})."
+msgstr "L'intendant {1} a contourné les règles de la ville et les a laissés s'installer ({2})."
+
+msgid "We've no room for you."
+msgstr "On n'a pas de place pour vous."
+
+msgid "made an exception out of pity ({1})"
+msgstr "a fait une exception par pitié ({1})"
+
+msgid "You look like you need a roof. Come in."
+msgstr "Vous avez l'air d'avoir besoin d'un toit. Entrez."
+
+msgid "Steward {steward} made an exception to let them settle after seeing their dire need ({broken})."
+msgstr "L'intendant {steward} a fait une exception pour les laisser s'installer en voyant leur grand besoin ({broken})."
+
+msgid "too poor to pay their way"
+msgstr "trop pauvres pour subvenir à leurs besoins"
+
+msgid "No coin, no home. Move along."
+msgstr "Pas d'argent, pas de toit. Circulez."
+
+msgid "they bring no trade the town lacks"
+msgstr "ils n'apportent aucun métier qui manque à la ville"
+
+msgid "We've got enough of your sort."
+msgstr "On a assez de gens comme vous."
+
+msgid "they came armed"
+msgstr "ils sont venus armés"
+
+msgid "I don't like the look of those weapons."
+msgstr "Je n'aime pas l'allure de ces armes."
+
+msgid "took a bribe to look the other way ({1})"
+msgstr "a accepté un pot-de-vin pour fermer les yeux ({1})"
+
+msgid "Nobody needs to know about this."
+msgstr "Personne n'a besoin de le savoir."
+
+msgid "Steward {steward} pocketed a bribe and looked the other way ({broken})."
+msgstr "L'intendant {steward} a empoché un pot-de-vin et a fermé les yeux ({broken})."
+
+msgid "turned away by mistake"
+msgstr "renvoyés par erreur"
+
+msgid "Er... no. No room. I think."
+msgstr "Euh... non. Pas de place. Je crois."
+
+msgid "was not paying attention ({1})"
+msgstr "ne faisait pas attention ({1})"
+
+msgid "Sure, come in, looks fine to me."
+msgstr "Bien sûr, entrez, ça m'a l'air bien."
+
+msgid "Steward {steward} was not paying attention to settler prospects and let them in ({broken})."
+msgstr "L'intendant {steward} ne prêtait pas attention aux candidats colons et les a laissés entrer ({broken})."
+
+msgid "turned away on a whim"
+msgstr "renvoyés sur un coup de tête"
+
+msgid "Heads you stay, tails you leave. Tails! Get out!"
+msgstr "Pile vous restez, face vous partez. Face ! Dehors !"
+
+msgid "flipped a coin and let them in ({1})"
+msgstr "a joué à pile ou face et les a laissés entrer ({1})"
+
+msgid "Heads you stay! Welcome to town!"
+msgstr "Pile, vous restez ! Bienvenue en ville !"
+
+msgid "Steward {steward} flipped a coin and permitted them to settle ({broken})."
+msgstr "L'intendant {steward} a joué à pile ou face et les a autorisés à s'installer ({broken})."
+
+msgid "scoffed at the town rules and let them in ({1})"
+msgstr "s'est moqué des règles de la ville et les a laissés entrer ({1})"
+
+msgid "Rules? What rules? Come on in!"
+msgstr "Des règles ? Quelles règles ? Entrez donc !"
+
+msgid "Steward {steward} scoffed when reminded of the town's rules and let them settle ({broken})."
+msgstr "L'intendant {steward} s'est moqué quand on lui a rappelé les règles de la ville et les a laissés s'installer ({broken})."
+
+msgid "they meet your rules"
+msgstr "ils respectent vos règles"
+
+msgid "Welcome. Find yourselves a bed."
+msgstr "Bienvenue. Trouvez-vous un lit."
+
+msgid "Sorry. Town rules."
+msgstr "Désolé. Règles de la ville."
+
+msgid "Never enslaves anyone; keeps enemies caged and lets the rest go."
+msgstr "N'asservit jamais personne ; garde les ennemis en cage et relâche les autres."
+
+msgid "Enslaves every prisoner while slavery is on, and never lets anyone go."
+msgstr "Asservit tous les prisonniers tant que l'esclavage est autorisé, et ne relâche jamais personne."
+
+msgid "Puts every prisoner to work while slavery is on; else keeps enemies and lets the rest go."
+msgstr "Fait travailler tous les prisonniers tant que l'esclavage est autorisé ; sinon garde les ennemis et relâche les autres."
+
+msgid "Keeps every prisoner locked up."
+msgstr "Garde tous les prisonniers enfermés."
+
+msgid "Lets prisoners go for a bribe from their people; otherwise as a plain steward."
+msgstr "Relâche les prisonniers contre un pot-de-vin de leurs proches ; sinon agit comme un intendant ordinaire."
+
+msgid "Sentences prisoners, but gets it wrong now and then."
+msgstr "Juge les prisonniers, mais se trompe de temps en temps."
+
+msgid "Enslaves enemies while slavery is on, else keeps them caged; lets the rest go."
+msgstr "Asservit les ennemis tant que l'esclavage est autorisé, sinon les garde en cage ; relâche les autres."
+
+msgid "You'll stay put until you've learned better."
+msgstr "Tu restes là jusqu'à ce que tu aies compris."
+
+msgid "Go on. Don't make me regret this."
+msgstr "Va. Ne me le fais pas regretter."
+
+msgid "You'll work for your keep now."
+msgstr "Tu vas travailler pour ta pitance maintenant."
+
+msgid "Nobody leaves my cages. Not breathing, anyway."
+msgstr "Personne ne sort de mes cages. Pas vivant, en tout cas."
+
+msgid "Nobody leaves my cages."
+msgstr "Personne ne sort de mes cages."
+
+msgid "Idle hands are wasted hands."
+msgstr "Des mains oisives sont des mains perdues."
+
+msgid "That door stays locked."
+msgstr "Cette porte reste fermée."
+
+msgid "Your friends paid. You were never here."
+msgstr "Tes amis ont payé. Tu n'as jamais été ici."
+
+msgid "Off you go. Wait, should I...?"
+msgstr "Allez, file. Attends, est-ce que je devrais... ?"
+
+msgid "I've decided. Off with you. Permanently."
+msgstr "J'ai décidé. Adieu. Définitivement."
+
+msgid "Stay in there. For now. I think."
+msgstr "Reste là-dedans. Pour l'instant. Je crois."
+
+msgid "You can go."
+msgstr "Tu peux partir."
+
+msgid "You'll work off what you did."
+msgstr "Tu vas payer ce que tu as fait en travaillant."
+
+msgid "You stay in there."
+msgstr "Tu restes là-dedans."
+
+msgid "{1} resident enslaved or missing!"
+msgid_plural "{1} residents enslaved or missing!"
+msgstr[0] "{1} résident asservi ou disparu !"
+msgstr[1] "{1} résidents asservis ou disparus !"
+
+msgid "Unpaid (-15 pull, free workers refuse paid jobs)"
+msgstr "Impayé (-15 d'attrait, les travailleurs libres refusent les postes payés)"
+
+msgid "Rock-bottom ({1} pull, quitting risk, {2}d patience)"
+msgstr "Misérable ({1} d'attrait, risque de départ, patience {2} j)"
+
+msgid "Stingy ({1} pull, quitting risk, {2}d patience)"
+msgstr "Chiche ({1} d'attrait, risque de départ, patience {2} j)"
+
+msgid "Low ({1} pull, {2}d patience)"
+msgstr "Bas ({1} d'attrait, patience {2} j)"
+
+msgid "Fair (going rate {1}c/shift, {2}d patience)"
+msgstr "Correct (tarif courant {1} c/quart, patience {2} j)"
+
+msgid "Generous (+{1} pull, skilled workers, {2}d patience)"
+msgstr "Généreux (+{1} d'attrait, travailleurs compétents, patience {2} j)"
+
+msgid "Unpaid (-10 pull, free guards refuse duty)"
+msgstr "Impayé (-10 d'attrait, les gardes libres refusent le service)"
+
+msgid "Rock-bottom ({1} pull, resign risk, {2}d patience)"
+msgstr "Misérable ({1} d'attrait, risque de démission, patience {2} j)"
+
+msgid "Stingy ({1} pull, resign risk, {2}d patience)"
+msgstr "Chiche ({1} d'attrait, risque de démission, patience {2} j)"
+
+msgid "Fair (going rate {1}c/day, {2}d patience)"
+msgstr "Correct (tarif courant {1} c/jour, patience {2} j)"
+
+msgid "Generous (+{1} pull, tougher recruits, {2}d patience)"
+msgstr "Généreux (+{1} d'attrait, recrues plus solides, patience {2} j)"
+
+msgid "Free (max draw, +8 inn pull; ceiling ~{1}c)"
+msgstr "Gratuit (attrait maximal, +8 d'auberge ; plafond ~{1} c)"
+
+msgid "Cheap (+draw, +7 inn pull; ceiling ~{1}c)"
+msgstr "Bon marché (+attrait, +7 d'auberge ; plafond ~{1} c)"
+
+msgid "Fair (town ceiling ~{1}c)"
+msgstr "Correct (plafond de la ville ~{1} c)"
+
+msgid "Steep (frugal guests balk; ceiling ~{1}c)"
+msgstr "Cher (les invités économes renâclent ; plafond ~{1} c)"
+
+msgid "Gouging (most guests balk, -draw; ceiling ~{1}c)"
+msgstr "Abusif (la plupart des invités renâclent, -attrait ; plafond ~{1} c)"
+
+msgid "none yet (open a stocked public shop or inn to draw travelers)."
+msgstr "aucun pour l'instant (ouvrez une boutique publique approvisionnée ou une auberge pour attirer les voyageurs)."
+
+msgid "1 group at a time"
+msgstr "1 groupe à la fois"
+
+msgid "up to {1} groups at once"
+msgstr "jusqu'à {1} groupes à la fois"
+
+msgid "1 stocked shop"
+msgstr "1 boutique approvisionnée"
+
+msgid "{1} stocked shops"
+msgstr "{1} boutiques approvisionnées"
+
+msgid "player counter"
+msgstr "comptoir du joueur"
+
+msgid "free inn"
+msgstr "auberge gratuite"
+
+msgid "cheap inn"
+msgstr "auberge bon marché"
+
+msgid "open inn"
+msgstr "auberge ouverte"
+
+msgid "steep inn"
+msgstr "auberge chère"
+
+msgid "overpriced inn"
+msgstr "auberge hors de prix"
+
+msgid "about every {1} hours, {2} ({3}, {4}). Specialty shops add more draw."
+msgstr "environ toutes les {1} heures, {2} ({3}, {4}). Les boutiques spécialisées attirent davantage."
+
+msgid "about every {1} hours, {2} ({3}). Specialty shops add more draw."
+msgstr "environ toutes les {1} heures, {2} ({3}). Les boutiques spécialisées attirent davantage."
+
+msgid "is no longer steward: a steward must be one of the town's people with no other job. Appoint another"
+msgstr "n'est plus intendant : un intendant doit être un habitant de la ville sans autre travail. Nommez-en un autre"
+
+msgid "View missing"
+msgstr "Voir les disparus"
+
+msgid "Search:"
+msgstr "Filtre :"
+
+msgid "Create a new custom town job"
+msgstr "Créer un nouveau travail personnalisé pour la ville"
+
+msgid "Name:"
+msgstr "Nom :"
+
+msgid "Create custom job"
+msgstr "Créer le travail personnalisé"
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Hide picker"
+msgstr "Masquer le sélecteur"
+
+msgid "+ Add duty"
+msgstr "+ Ajouter une tâche"
+
+msgid "Hide title"
+msgstr "Masquer le titre"
+
+msgid "Purse:"
+msgstr "Bourse :"
+
+msgid "Destination:"
+msgstr "Destination :"
+
+msgid "Arrange evenly"
+msgstr "Répartir équitablement"
+
+msgid "Take off"
+msgstr "Retirer"
+
+msgid "To night"
+msgstr "De nuit"
+
+msgid "To day"
+msgstr "De jour"
+
+msgid "Allowed:"
+msgstr "Autorisés :"
+
+msgid "Use selected"
+msgstr "Sélection"
+
+msgid "Prefix:"
+msgstr "Préfixe :"
+
+msgid "Suffix:"
+msgstr "Suffixe :"
+
+msgid "Replace:"
+msgstr "Rempl. :"
+
+msgid "Dialogue:"
+msgstr "Dial. :"
+
+msgid "NAME"
+msgstr "NOM"
+
+msgid "ASSIGNED POST"
+msgstr "POSTE"
+
+msgid "STATUS"
+msgstr "ÉTAT"
+
+msgid "BUILDING"
+msgstr "BÂTIMENT"
+
+msgid "BEDS OCCUPIED"
+msgstr "LITS OCCUPÉS"
+
+msgid "ANIMAL"
+msgstr "ANIMAL"
+
+msgid "ROLE"
+msgstr "RÔLE"
+
+msgid "PRISONER & SENTENCE"
+msgstr "PRISONNIER ET PEINE"
+
+msgid "SENTENCE"
+msgstr "PEINE"
+
+msgid "CAUGHT RESIDENT & OFFENSE"
+msgstr "RÉSIDENT PRIS ET DÉLIT"
+
+msgid "JUDGMENT"
+msgstr "JUGEMENT"
+
+msgid "NAME & STATUS"
+msgstr "NOM ET ÉTAT"
+
+msgid "ACTION"
+msgstr "ACTION"
+
+msgid "Allow harmed: Yes"
+msgstr "Sensibles à la météo : oui"
+
+msgid "Allow harmed: No"
+msgstr "Sensibles à la météo : non"
+
+msgid "Remove"
+msgstr "Retirer"
+
+msgid "Update from selected"
+msgstr "Mettre à jour depuis la sélection"
+
+msgid "Use selected outfit"
+msgstr "Tenue sélectionnée"
+
+msgid "all towns"
+msgstr "toutes les villes"
+
+msgid "this custom job"
+msgstr "ce travail personnalisé"
+
+msgid "acid rain"
+msgstr "pluie acide"
+
+msgid "fire"
+msgstr "feu"
+
+msgid "gas"
+msgstr "gaz"
+
+msgid "Slow"
+msgstr "Lent"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Fast"
+msgstr "Rapide"
+
+msgid "50 to start"
+msgstr "50 au départ"
+
+msgid "pilfering town stock"
+msgstr "vol dans le stock de la ville"
+
+msgid "skimming town takings"
+msgstr "détournement des recettes de la ville"
+
+msgid "aiding a prisoner escape"
+msgstr "aide à l'évasion d'un prisonnier"
+
+msgid "Notify"
+msgstr "Signaler"
+
+msgid "Steward"
+msgstr "Intendant"
+
+msgid "not a handler"
+msgstr "pas dresseur"
+
+msgid "round over"
+msgstr "tournée finie"
+
+msgid "nothing to tend"
+msgstr "rien à soigner"
+
+msgid "no animal to butcher"
+msgstr "aucun animal à abattre"
+
+msgid "no hauler could reach them"
+msgstr "aucun porteur n'a pu les atteindre"
+
+msgid "could not be carried away"
+msgstr "impossible de les emporter"
+
+msgid "fought the town lately"
+msgstr "ont combattu la ville récemment"
+
+msgid "in town"
+msgstr "en ville"
+
+msgid "just arrived beside the town"
+msgstr "viennent d'arriver près de la ville"
+
+msgid "pack animal"
+msgstr "animal de bât"
+
+msgid "no job"
+msgstr "pas de travail"
+
+msgid "post gone"
+msgstr "poste disparu"
+
+msgid "your squad"
+msgstr "votre escouade"
+
+msgid "sentence served"
+msgstr "peine purgée"
+
+msgid "town law"
+msgstr "loi de la ville"
+
+msgid "town turned off"
+msgstr "ville désactivée"
+
+msgid "missing building"
+msgstr "bâtiment manquant"
+
+msgid "nothing to unload"
+msgstr "rien à décharger"
+
+msgid "box gone"
+msgstr "coffre disparu"
+
+msgid "not available"
+msgstr "indisponible"
+
+msgid "needs to eat"
+msgstr "doit manger"
+
+msgid "clearing items"
+msgstr "range des objets"
+
+msgid "needs work room"
+msgstr "manque de place pour travailler"
+
+msgid "no town"
+msgstr "aucune ville"
+
+msgid "seat gone"
+msgstr "siège disparu"
+
+msgid "no free chair"
+msgstr "aucune chaise libre"
+
+msgid "Fair (going rate)"
+msgstr "Correct (prix courant)"
+
+msgid "Fair (ceiling ~100c)"
+msgstr "Correct (plafond ~100 c)"
+
+msgid "refuses guard duty for 0 cats"
+msgstr "refuse de monter la garde pour 0 cats"
+
+msgid "at work"
+msgstr "au travail"
+
+msgid "no building"
+msgstr "aucun bâtiment"
+
+msgid "not a resident"
+msgstr "pas résident"
+
+msgid "no seat"
+msgstr "aucun siège"
+
+msgid "on an order"
+msgstr "sous vos ordres"
+
+msgid "walking to a seat"
+msgstr "va vers un siège"
+
+msgid "no seat in the building"
+msgstr "aucun siège dans le bâtiment"
+
+msgid "had enough"
+msgstr "en a assez"
+
+msgid "there is no other Residents home in town"
+msgstr "il n'y a pas d'autre logement de résidents en ville"
+
+msgid "lent guard"
+msgstr "garde prêté"
+
+msgid "lent resident"
+msgstr "résident prêté"
+
+msgid "the town guards"
+msgstr "les gardes de la ville"
+
+msgid "off gate duty"
+msgstr "relevé de la porte"
+
+msgid "building gone"
+msgstr "bâtiment disparu"
+
+msgid "Incinerated"
+msgstr "Incinéré"
+
+msgid "town guard"
+msgstr "garde de la ville"
+
+msgid "gate guard"
+msgstr "garde de la porte"
+
+msgid "town porter"
+msgstr "porteur de la ville"
+
+msgid "town jailor"
+msgstr "geôlier de la ville"
+
+msgid "beast handler"
+msgstr "dresseur"
+
+msgid "road guard"
+msgstr "garde routier"
+
+msgid "town steward"
+msgstr "intendant de la ville"
+
+msgid "custom worker"
+msgstr "employé personnalisé"
+
+msgid "no fee"
+msgstr "sans frais"
+
+msgid "from other mods"
+msgstr "d'autres mods"
+
+msgid "not a jailor"
+msgstr "pas geôlier"
+
+msgid "not a town slave"
+msgstr "pas esclave de la ville"
+
+msgid "Good day to you."
+msgstr "Bonne journée à vous."
+
+msgid "Welcome back."
+msgstr "Bon retour."
+
+msgid "The town's in good order."
+msgstr "La ville est en ordre."
+
+msgid "Good to see you here."
+msgstr "Content de vous voir ici."
+
+msgid "All well here."
+msgstr "Tout va bien ici."
+
+msgid "All quiet."
+msgstr "Tout est calme."
+
+msgid "Nothing to report."
+msgstr "Rien à signaler."
+
+msgid "We're keeping watch."
+msgstr "Nous montons la garde."
+
+msgid "The walls are holding."
+msgstr "Les murs tiennent bon."
+
+msgid "Hard at it."
+msgstr "On s'y met."
+
+msgid "Work's going well."
+msgstr "Le travail avance bien."
+
+msgid "Busy day."
+msgstr "Journée chargée."
+
+msgid "Another day's work."
+msgstr "Encore une journée de travail."
+
+msgid "not yours"
+msgstr "pas à vous"
+
+msgid "slept through muster"
+msgstr "a dormi pendant le rassemblement"
+
+msgid "sheltered at home"
+msgstr "s'est abrité chez soi"
+
+msgid "stayed away"
+msgstr "est resté à l'écart"
+
+msgid "Guards are out of first aid kits: put kits in Town stock or open a Medicine shop"
+msgstr "Les gardes n'ont plus de trousses de soins : mettez-en dans le stock de la ville ou ouvrez une boutique de médecine"
+
+msgid "no guard"
+msgstr "aucun garde"
+
+msgid "carries a kit, or town stock has none"
+msgstr "a déjà une trousse, ou le stock de la ville n'en a pas"
+
+msgid "Specialty"
+msgstr "Spécialité"
+
+msgid "Overstretched"
+msgstr "Débordé"
+
+msgid "no counter"
+msgstr "aucun comptoir"
+
+msgid "counter gone"
+msgstr "comptoir disparu"
+
+msgid "coming home to defend the town"
+msgstr "rentre défendre la ville"
+
+msgid "no road picked"
+msgstr "aucune route choisie"
+
+msgid "A patrol leader"
+msgstr "Un chef de patrouille"
+
+msgid "its road is gone"
+msgstr "sa route a disparu"
+
+msgid "off shift"
+msgstr "hors service"
+
+msgid "too little of the shift left for the road"
+msgstr "trop peu de temps de service restant pour la route"
+
+msgid "the town is under attack"
+msgstr "la ville est attaquée"
+
+msgid "leader unpaid"
+msgstr "chef impayé"
+
+msgid "leader eating"
+msgstr "le chef mange"
+
+msgid "leader not ready"
+msgstr "chef pas prêt"
+
+msgid "no road guards"
+msgstr "aucun garde routier"
+
+msgid "no road guard ready"
+msgstr "aucun garde routier prêt"
+
+msgid "first aid kits"
+msgstr "trousses de soins"
+
+msgid "splint kits"
+msgstr "trousses d'attelles"
+
+msgid "robot repair kits"
+msgstr "kits de réparation robotique"
+
+msgid "no patrol on duty"
+msgstr "aucune patrouille en service"
+
+msgid "caged for slavery"
+msgstr "en cage pour l'esclavage"
+
+msgid "let go"
+msgstr "relâcher"
+
+msgid "sentenced to slavery"
+msgstr "condamné à l'esclavage"
+
+msgid "sentenced to death"
+msgstr "condamné à mort"
+
+msgid "held indefinitely"
+msgstr "détenu indéfiniment"
+
+msgid "executed when caught"
+msgstr "exécuté une fois pris"
+
+msgid "brought back"
+msgstr "ramené"
+
+msgid "take the weapons and armour of fallen attackers"
+msgstr "prendre les armes et armures des assaillants tombés"
+
+msgid "take everything fallen attackers carry"
+msgstr "prendre tout ce que portent les assaillants tombés"
+
+msgid "leave fallen attackers' belongings alone"
+msgstr "laisser les affaires des assaillants tombés"
+
+msgid "no execution"
+msgstr "pas d'exécution"
+
+msgid "men only"
+msgstr "hommes seulement"
+
+msgid "women only"
+msgstr "femmes seulement"
+
+msgid "A gate guard"
+msgstr "Un garde de la porte"
+
+msgid "no porter"
+msgstr "aucun porteur"
+
+msgid "nothing to deliver or tidy"
+msgstr "rien à livrer ni à ranger"
+
+msgid "was sent on its way for a test"
+msgstr "renvoi (test)"
+
+msgid "turned away by you"
+msgstr "vous les avez refusés"
+
+msgid "turned back: the town is closed"
+msgstr "demi-tour : la ville est fermée"
+
+msgid "gave up on the way"
+msgstr "abandon en chemin"
+
+msgid "waited a day for an answer and moved on"
+msgstr "un jour sans réponse : départ"
+
+msgid "could not find a way to the town"
+msgstr "aucun chemin vers la ville"
+
+msgid "had no one left to settle"
+msgstr "plus personne à installer"
+
+msgid "steward, meeting settlers"
+msgstr "intendant, accueille des colons"
+
+msgid "steward, sentencing a prisoner"
+msgstr "intendant, juge un prisonnier"
+
+msgid "steward, finding work for the idle"
+msgstr "intendant, trouve du travail aux désœuvrés"
+
+msgid "no duty"
+msgstr "aucune tâche"
+
+msgid "No town stock: townspeople eat and work only from boxes marked Town stock, never from yours"
+msgstr "Aucun stock de la ville : les habitants ne mangent et ne travaillent qu'avec les coffres marqués Stock de la ville, jamais avec les vôtres"
+
+msgid "a trader"
+msgstr "un marchand"
+
+msgid "Overhead label"
+msgstr "Étiquette au-dessus"
+
+msgid "Name floating above the character in the world"
+msgstr "Nom flottant au-dessus du personnage dans le monde"
+
+msgid "Squad lists"
+msgstr "Listes d'escouade"
+
+msgid "Squad bar portraits and squad lists"
+msgstr "Portraits de la barre d'escouade et listes d'escouade"
+
+msgid "Character panels"
+msgstr "Panneaux de personnage"
+
+msgid "Status panel, inventory, stats, and jobs"
+msgstr "Panneau d'état, inventaire, statistiques et tâches"
+
+msgid "Other windows"
+msgstr "Autres fenêtres"
+
+msgid "Trade, crafting, faction, and other windows"
+msgstr "Commerce, artisanat, faction et autres fenêtres"
+
+msgid "Tooltips"
+msgstr "Infobulles"
+
+msgid "Item owner and crafter tooltips"
+msgstr "Infobulles du propriétaire et de l'artisan d'un objet"
+
+msgid "Right-click menu"
+msgstr "Menu clic droit"
+
+msgid "Right-click context menu title"
+msgstr "Titre du menu contextuel"
+
+msgid "Notices & log"
+msgstr "Avis et journal"
+
+msgid "Notices, world floaters, and the event log"
+msgstr "Avis, textes flottants et journal des événements"
+
+msgid "nearest friendly town"
+msgstr "ville amie la plus proche"
+
+msgid "not a trader"
+msgstr "pas marchand"
+
+msgid "no active trade trip"
+msgstr "aucun voyage commercial en cours"
+
+msgid "Guards are short of uniform pieces"
+msgstr "Il manque des pièces d'uniforme aux gardes"
+
+msgid "their pack"
+msgstr "leur sac"
+
+msgid "turned back: the town is not open to the public"
+msgstr "demi-tour : la ville n'est pas ouverte au public"
+
+msgid "finished their visit and went on"
+msgstr "visite terminée, départ"
+
+msgid "Female"
+msgstr "Femme"
+
+msgid "Male"
+msgstr "Homme"
+
+msgid "{1}c paid, {2}c docked from future wages"
+msgstr "{1} c payés, {2} c retenus sur les salaires futurs"
+
+msgid "{1}c paid"
+msgstr "{1} c payés"

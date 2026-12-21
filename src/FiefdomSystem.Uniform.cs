@@ -219,9 +219,7 @@ public sealed partial class FiefdomSystem
         if (!isSlave && ReadyWeapon(inv) is { } weapon) entries.Add($"{WeaponSlot}|{weapon.Record}");
         if (entries.Count == 0)
         {
-            PostFactionMessage(world, town.Owner, isSlave
-                ? $"{cold.Name} wears no clothing or armour for the slave uniform (slaves are not issued weapons)."
-                : $"{cold.Name} wears no armour or weapon to make a uniform of.");
+            PostFactionMessage(world, town.Owner, isSlave, $"{cold.Name} wears no clothing or armour for the slave uniform (slaves are not issued weapons).", $"{cold.Name} wears no armour or weapon to make a uniform of.");
             return;
         }
         entries.Sort(StringComparer.Ordinal);

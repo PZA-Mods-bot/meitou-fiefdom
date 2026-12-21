@@ -195,9 +195,7 @@ public sealed partial class FiefdomSystem
         caravan.RoadLead = wid;
         _dirty = true;
         if (wid == caravan.Leader) return;
-        TownOf(key).Tell(world.GameHours, traderIn && traderDown
-            ? $"{wc.Name} leads {caravan.Label} while its {caravan.LeaderWord} is down"
-            : $"{wc.Name} leads {caravan.Label} home");
+        TownOf(key).Tell(world.GameHours, traderIn && traderDown, $"{wc.Name} leads {caravan.Label} while its {caravan.LeaderWord} is down", $"{wc.Name} leads {caravan.Label} home");
         Log($"{town.Name}: {wc.Name} leads {caravan.Label} (interim)");
     }
 

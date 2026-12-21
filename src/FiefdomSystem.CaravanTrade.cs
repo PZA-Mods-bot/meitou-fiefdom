@@ -323,10 +323,11 @@ public sealed partial class FiefdomSystem
             Log($"{town.Name}: caravan {name} ({caravan.Id}) found no trade with the merchants");
             return;
         }
-        var parts = new List<string>(2);
-        if (soldUnits > 0) parts.Add($"bought {soldUnits} goods from your merchants for {sold} cats (your cut: {cutTotal})");
-        if (boughtUnits > 0) parts.Add($"sold them {boughtUnits} goods for {bought} cats");
-        state.Tell(world.GameHours, $"a caravan ({name}) {string.Join(" and ", parts)}");
+        if (soldUnits > 0 && boughtUnits > 0)
+            state.Tell(world.GameHours, $"a caravan ({name}) bought {soldUnits} goods from your merchants for {sold} cats (your cut: {cutTotal}) and sold them {boughtUnits} goods for {bought} cats");
+        else if (soldUnits > 0)
+            state.Tell(world.GameHours, $"a caravan ({name}) bought {soldUnits} goods from your merchants for {sold} cats (your cut: {cutTotal})");
+        else state.Tell(world.GameHours, $"a caravan ({name}) sold them {boughtUnits} goods for {bought} cats");
         if (FiefdomApi.HasTownEventListeners)
             EmitTownEvent(world, FiefdomTownEventKind.CaravanTraded, state.Key, town.Name, targetLastingId: leaderLid, detail: name, amount: sold);
         Log($"{town.Name}: caravan {name} ({caravan.Id}) traded: sold {soldUnits} for {sold} (cut {cutTotal}), bought {boughtUnits} for {bought}; caravan purse {caravan.Money}");

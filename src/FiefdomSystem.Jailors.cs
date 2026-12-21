@@ -335,7 +335,7 @@ public sealed partial class FiefdomSystem
             {
                 if (shouldLeave)
                 {
-                    TownOf(key).Tell(world.GameHours, $"{r.Name} left the town: unpaid {pay.Unpaid} day{(pay.Unpaid == 1 ? "" : "s")} running");
+                    TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
                     StopJailor(world, id);
                     _pay.Remove(id);
                     Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);

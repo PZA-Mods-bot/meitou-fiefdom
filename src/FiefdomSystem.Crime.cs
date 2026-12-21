@@ -573,10 +573,10 @@ public sealed partial class FiefdomSystem
                 if (rec.Caged && cold is { IsImprisoned: true })
                     world.Fixtures.Release(world, cid, town.Owner, jailer: true);
                 _crimes.Remove(rec.Serial);
-                string note = rem > 0 ? $"{paidNow}c paid, {rem}c docked from future wages" : $"{paidNow}c paid";
+                string note = rem > 0 ? FiefdomText.Sub($"{paidNow}c paid, {rem}c docked from future wages") : FiefdomText.Sub($"{paidNow}c paid");
                 state.Tell(world.GameHours, $"{rec.CulpritName} was fined {total}c ({note}; {actor})");
                 EmitTownEvent(world, FiefdomTownEventKind.CrimeSentenced, state.Key, town.Name, actorLastingId: rec.Culprit, detail: $"fined {total}c");
-                Log($"{town.Name}: crime #{rec.Serial} fined {rec.CulpritName} {total}c ({note})");
+                Log($"{town.Name}: crime #{rec.Serial} fined {rec.CulpritName} {total}c ({FiefdomText.Plain(note)})");
                 break;
             }
 

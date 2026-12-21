@@ -129,6 +129,10 @@ On the Settings screen's Mods page:
 | Settler combat stat cap (0 to turn off) | 20 | 0 to 100 |
 | Hide town residents on the world map (0.24.4+) | Off | On / Off |
 
+### Languages
+
+Fiefdom shows its windows, news and townspeople's lines in Russian, French, Spanish and Simplified Chinese when the game is set to one of them, and in English otherwise. News written before you updated stays in English.
+
 ### Multiplayer (Shared Co-op and Free Clans)
 
 - Fiefdom supports multiplayer in both Shared Co-op and Free Clans modes (needs a MeitouClient nightly carrying pull request 2403 for remote client commands and snapshot extras).

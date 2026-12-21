@@ -575,7 +575,7 @@ public sealed partial class FiefdomSystem
             {
                 if (shouldLeave)
                 {
-                    TownOf(key).Tell(world.GameHours, $"{r.Name} left the town: unpaid {pay.Unpaid} day{(pay.Unpaid == 1 ? "" : "s")} running");
+                    TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
                     StopHandler(world, id);
                     _pay.Remove(id);
                     Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);
@@ -1435,7 +1435,7 @@ public sealed partial class FiefdomSystem
                     {
                         float after = stats.Gain(stat, 0.5f, cap);
                         _animalTrainedTick[aCold.LastingId.Value] = world.Tick;
-                        world.Bark(table.IdOf(slot), "Good beast!");
+                        world.Bark(table.IdOf(slot), FiefdomText.T("Good beast!"));
                         Log($"{town.Name}: beast handler {cold.Name} trained {aCold.Name} ({stat} -> {after:0.0})");
                     }
                     EndHandlerRound(world, id, slot, cold);

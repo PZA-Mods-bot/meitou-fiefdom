@@ -65,7 +65,19 @@ public sealed partial class FiefdomSystem
     /// Posts a HUD notification message to the players of <paramref name="factionIndex"/> only (never broadcasting across rival clans).
     /// </summary>
     internal static void PostFactionMessage(World world, int factionIndex, string message) =>
-        MpBridge.PostMessage(world, factionIndex, message);
+        MpBridge.PostMessage(world, factionIndex, FiefdomText.T(message));
+
+    /// <summary>
+    /// <see cref="PostFactionMessage(World, int, string)"/> for a message written as <c>$"..."</c>, translated by its English pattern.
+    /// </summary>
+    internal static void PostFactionMessage(World world, int factionIndex, TextPattern message) =>
+        MpBridge.PostMessage(world, factionIndex, FiefdomText.T(message));
+
+    /// <summary>
+    /// <paramref name="ifTrue"/> or <paramref name="ifFalse"/> by <paramref name="which"/>, each written as <c>$"..."</c>.
+    /// </summary>
+    internal static void PostFactionMessage(World world, int factionIndex, bool which, TextPattern ifTrue, TextPattern ifFalse) =>
+        PostFactionMessage(world, factionIndex, which ? ifTrue : ifFalse);
 
     /// <summary>
     /// The owning faction index of the town identified by <paramref name="townKey"/>, or <see cref="PlayerState.Faction"/> as a safe fallback when
