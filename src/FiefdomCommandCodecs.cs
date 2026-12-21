@@ -60,7 +60,9 @@ static class FiefdomCommandCodecs
         Reg<AssignPost>(ctx, "assign-post", (w, c) => { w.Write(c.Town); WriteC(w, c.Character); w.Write(c.Site); w.Write(c.Offer); }, (r, t) => new AssignPost(r.ReadInt32(), ReadC(r), r.ReadString(), r.ReadInt32()) { Tick = t });
         Reg<ClearPost>(ctx, "clear-post", (w, c) => WriteC(w, c.Character), (r, t) => new ClearPost(ReadC(r)) { Tick = t });
         Reg<SetShift>(ctx, "set-shift", (w, c) => { WriteC(w, c.Character); w.Write((byte)c.Shift); }, (r, t) => new SetShift(ReadC(r), (Shift)r.ReadByte()) { Tick = t });
-        Reg<SetJobTitle>(ctx, "set-job-title", (w, c) => { w.Write(c.TitleKey); w.Write(c.Before); w.Write(c.After); }, (r, t) => new SetJobTitle(r.ReadString(), r.ReadString(), r.ReadString()) { Tick = t });
+        Reg<SetJobTitle>(ctx, "set-job-title",
+            (w, c) => { w.Write(c.TitleKey ?? ""); w.Write(c.Before ?? ""); w.Write(c.After ?? ""); w.Write(c.Replace ?? ""); w.Write((byte)c.Dialogue); w.Write((byte)c.Places); },
+            (r, t) => new SetJobTitle(r.ReadString(), r.ReadString(), r.ReadString(), r.ReadString(), (JobTitleDialogueMode)r.ReadByte(), (JobTitlePlaces)r.ReadByte()) { Tick = t });
         Reg<SetUniform>(ctx, "set-uniform", (w, c) => { w.Write(c.Town); WriteC(w, c.From); }, (r, t) => new SetUniform(r.ReadInt32(), ReadC(r)) { Tick = t });
         Reg<SetJobUniform>(ctx, "set-job-uniform", (w, c) => { w.Write(c.Town); w.Write(c.JobKey); WriteC(w, c.From); w.Write(c.Clear); }, (r, t) => new SetJobUniform(r.ReadInt32(), r.ReadString(), ReadC(r), r.ReadBoolean()) { Tick = t });
 

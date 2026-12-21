@@ -641,12 +641,7 @@ public sealed partial class FiefdomSystem
     {
         if (_customJobHolders.TryGetValue(id, out var cjId)) return CustomJobLine + cjId;
         if (RoleKey(RoleOf(id)) is { } roleKey) return roleKey;
-        if (_holders.TryGetValue(id, out var h))
-        {
-            if (FiefdomApi.FindJobKind(h.CustomKind) is { } custom) return CustomTitleKey(custom.Id);
-            if (IsMerchant(world, h)) return CounterTitleKey;
-            if (h.Site.Length > 0 && world.Buildings.Find(h.Site) is { } site) return RecordTitleKey(site.Record, h.Offer);
-        }
+        if (_holders.TryGetValue(id, out var h)) return HolderTitleKey(world, h);
         return null;
     }
 

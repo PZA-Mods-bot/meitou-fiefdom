@@ -368,7 +368,8 @@ public sealed class FiefdomMod : IMod
     }
 
     /// <summary>
-    /// The F10 row for testing: sets or clears a job title ("key|before|after", for example "counter|Merchant|" or "guard:patrol||the Guard").
+    /// The F10 row for testing: sets or clears a job title ("key|before|after[|replace[|dialogue[|places]]]", for example
+    /// "counter|Merchant|", "guard:patrol|Guard|of Squin||prefix", or "guard:gate|||Town Guard|none").
     /// With an empty field, sets sample titles for counter ("Merchant"), patrol guards ("the Guard"), and steward ("Steward").
     /// </summary>
     static string SetTitleNow(DebugCommandContext context)
@@ -384,9 +385,27 @@ public sealed class FiefdomMod : IMod
         string key = parts[0].Trim();
         string before = parts.Length > 1 ? parts[1] : "";
         string after = parts.Length > 2 ? parts[2] : "";
-        context.Enqueue(new SetJobTitle(key, before, after) { Tick = context.Tick });
-        var preview = new JobTitle(JobTitle.Clean(before), JobTitle.Clean(after));
-        return preview.IsEmpty ? $"Cleared title for {key}." : $"Set title for {key}: {preview.Format("Bob")}.";
+        string replace = parts.Length > 3 ? parts[3] : "";
+        var dlg = JobTitleDialogueMode.Full;
+        if (parts.Length > 4 && !string.IsNullOrWhiteSpace(parts[4]))
+        {
+            string rawDlg = parts[4].Trim();
+            dlg = rawDlg.ToLowerInvariant() switch
+            {
+                "prefix" or "prefixonly" or "1" => JobTitleDialogueMode.PrefixOnly,
+                "none" or "name" or "nameonly" or "2" => JobTitleDialogueMode.None,
+                _ => JobTitleDialogueMode.Full,
+            };
+        }
+        var places = JobTitlePlaces.All;
+        if (parts.Length > 5 && byte.TryParse(parts[5].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out byte rawPlaces))
+            places = JobTitle.CleanPlaces((JobTitlePlaces)rawPlaces);
+
+        context.Enqueue(new SetJobTitle(key, before, after, replace, dlg, places) { Tick = context.Tick });
+        var preview = new JobTitle(JobTitle.Clean(before), JobTitle.Clean(after), JobTitle.CleanReplace(replace), dlg, places);
+        return preview.IsEmpty
+            ? $"Cleared title for {key}."
+            : $"Set title for {key}: {preview.Format("Bob")} (dialogue: {preview.FormatDialogue("Bob")}).";
     }
 
     /// <summary>

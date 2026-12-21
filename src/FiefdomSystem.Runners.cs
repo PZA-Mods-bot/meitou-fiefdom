@@ -188,6 +188,7 @@ public sealed partial class FiefdomSystem
             HandInJobUniform(world, cold, key, RunnerTitleKey);
             DropRunnerJob(world, c, slot, cold);
         }
+        DropGiven(world, id);
         if (_residents.TryGetValue(id, out var r)) TownOf(key).Tell(world.GameHours, $"{r.Name} is no longer a porter");
         _dirty = true;
     }
@@ -415,7 +416,7 @@ public sealed partial class FiefdomSystem
         {
             if (!_residents.ContainsKey(id))
             {
-                if (!isCustom) _runners.Remove(id);
+                if (!isCustom) { _runners.Remove(id); DropGiven(world, id); }
                 _rounds.Remove(id);
                 continue;
             }
@@ -425,18 +426,19 @@ public sealed partial class FiefdomSystem
                 kept ??= world.LastingIds.KeptIds();
                 _rounds.Remove(id);
                 if (kept.Contains(new LastingId(id))) continue;
-                if (!isCustom) _runners.Remove(id);
+                if (!isCustom) { _runners.Remove(id); DropGiven(world, id); }
                 continue;
             }
             if (!table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold)
             {
                 if (table.TryResolveNext(c, out int s2) && table.Cold(s2) is { } gone) DropRunnerJob(world, c, s2, gone);
-                if (!isCustom) _runners.Remove(id);
+                if (!isCustom) { _runners.Remove(id); DropGiven(world, id); }
                 _rounds.Remove(id);
                 continue;
             }
             if (!live.TryGetValue(key, out var town))
             {
+                if (!isCustom) DropGiven(world, id);
                 _rounds.Remove(id);
                 continue;
             }
@@ -452,6 +454,19 @@ public sealed partial class FiefdomSystem
                 cold.Jobs.Add(new PermaJob((TaskType)RunnerRow, ""));
                 cold.Orders |= CharacterOrders.Jobs;
                 DecisionSystem.Request(cold);
+            }
+            if (!isCustom)
+            {
+                var rpay = PayOf(id);
+                string rname = _residents.TryGetValue(id, out var rn) ? rn.Name : cold.Name;
+                bool rhungry = TooHungry(cold, rpay, rname);
+                _wanted.Clear();
+                _rowRanks.Clear();
+                _rowRanks.Add((RunnerRow, 0));
+                if (!rhungry && !StoppedUnpaid(id, rpay.Unpaid) && !_mustered.ContainsKey(key))
+                    AppendTownFillWorkstations(world, town);
+                KeepJobs(world, id, c, cold, keepOrder: true);
+                _rowRanks.Clear();
             }
             if (cold.Inventory is not { } inv) continue;
 
@@ -987,7 +1002,7 @@ public sealed partial class FiefdomSystem
 
         var result = TaskStart.Start(world, slot, new TaskRequest(CharacterTask.GoTo, (TaskType)RunnerRow, TaskSource.Job)
         {
-            Job = k, Point = point, Mode = (byte)Meitou.Simulation.Movement.SpeedMode.Walk,
+            Job = k, Point = point, Mode = (byte)Meitou.Simulation.Movement.SpeedMode.Free,
         });
         round.Walking = true;
         if (round.WalkStarted == 0)

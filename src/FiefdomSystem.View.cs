@@ -710,7 +710,8 @@ public sealed partial class FiefdomSystem
             if (site.Owner != town.Owner || !site.Complete || site.Destroyed || TownOf(world, site) != town.Number) continue;
             if (world.Machines.Find(site.Id) is not { } m) continue;
             bool haulable = ((m.Data.IsStorageBuilding || m.Data.IsFurnace) && m.Storage is not null)
-                || (m.Data.IsAutomatic && (m.Data.IsProducer || m.Data.IsFuelGenerator));
+                || IsFillableWorkstation(m)
+                || (m.Data.IsAutomatic && m.Data.IsProducer);
             if (!haulable) continue;
             string dedup = $"{(int)CustomDutyKind.HaulStorage}|{site.Id}|0";
             if (!seen.Add(dedup)) continue;
@@ -1579,7 +1580,8 @@ public sealed partial class FiefdomSystem
             if (c.IsNone || !table.TryResolveNext(c, out int s) || table.Cold(s) is not { Medical.Dead: false } cold) continue;
             string status = cold.SlaveState >= 2 ? "escaped"
                 : cold.IsImprisoned ? "in cage"
-                : rec.WorkSite.Length > 0 && world.Buildings.Find(rec.WorkSite) is { } site ? $"working at {EngineHooks.SiteDisplayName(site)} (unpaid)"
+                : rec.WorkSite.Length > 0 && (world.Buildings.Find(rec.WorkSite) is not null || (Meitou.Simulation.Production.ProductionSystem.IsNatural(rec.WorkSite) && world.Machines.Find(rec.WorkSite) is not null))
+                    ? $"working at {NameOfSite(world, rec.WorkSite)} (unpaid)"
                 : "returning to cage";
             list.Add(new SlaveLine(c, cold.Name, status));
         }

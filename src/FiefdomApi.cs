@@ -421,11 +421,25 @@ public static partial class FiefdomApi
     /// Sets or clears the display-only title for <paramref name="titleKey"/> (shared across all Fiefdom towns) on the simulation thread.
     /// For a custom job kind registered via <see cref="RegisterJobKind"/>, pass <c>"custom:" + kind.Id</c>.
     /// </summary>
-    public static bool SetJobTitle(World world, string titleKey, string before, string after)
+    public static bool SetJobTitle(World world, string titleKey, string before, string after) =>
+        SetJobTitle(world, titleKey, before, after, "", JobTitleDialogueMode.Full, JobTitlePlaces.All);
+
+    /// <summary>
+    /// Sets or clears the display-only title for <paramref name="titleKey"/> with optional replacement template (<c>{$n}</c> for regular name,
+    /// or omit <c>{$n}</c> to fully re-title), dialogue display mode, and non-dialogue display places.
+    /// </summary>
+    public static bool SetJobTitle(
+        World world,
+        string titleKey,
+        string before,
+        string after,
+        string replace,
+        JobTitleDialogueMode dialogue = JobTitleDialogueMode.Full,
+        JobTitlePlaces places = JobTitlePlaces.All)
     {
         ArgumentNullException.ThrowIfNull(world);
         if (SystemOf(world) is not { } sys) return false;
-        sys.Apply(world, new SetJobTitle(titleKey, before, after) { Tick = world.Tick });
+        sys.Apply(world, new SetJobTitle(titleKey, before, after, replace, dialogue, places) { Tick = world.Tick });
         return true;
     }
 
@@ -538,11 +552,12 @@ public static partial class FiefdomApi
 
     static readonly List<(string Id, Func<string?, string?, bool, ulong, IReadOnlySet<string>, string?> Generator)> s_nameGenerators = [];
     static volatile bool s_hasNameGenerators;
+    internal static bool HasNameGenerators => s_hasNameGenerators;
 
     /// <summary>
-    /// Registers an optional deterministic personal-name generator for newly admitted settlers who lack a personal name or collide with an
-    /// existing living character's name. Receives (raceName, factionName, female, deterministicSeed, usedNames) and returns a chosen name
-    /// or null to fall through.
+    /// Registers an optional deterministic personal-name generator for newly admitted settlers (and newly enslaved unnamed captives) who lack a
+    /// personal name or collide with an existing living character's name. Receives (raceName, factionName, female, deterministicSeed, usedNames)
+    /// and returns a chosen name or null to fall through.
     /// </summary>
     public static void RegisterNameGenerator(string id, Func<string?, string?, bool, ulong, IReadOnlySet<string>, string?> generator)
     {

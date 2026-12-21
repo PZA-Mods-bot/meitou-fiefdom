@@ -310,9 +310,12 @@ public sealed partial class FiefdomSystem
 
             // Job titles: custom jobs are scoped to their owning town; shared job titles follow the faction's leader/member rules.
             case SetJobTitle jt:
-                if (jt.TitleKey.StartsWith(CustomJobLine, StringComparison.Ordinal))
-                    return CustomJobManageableBySeat(world, jt.TitleKey[CustomJobLine.Length..], seat);
+            {
+                string normKey = NormalizeTitleKey(jt.TitleKey ?? "");
+                if (normKey.StartsWith(CustomJobLine, StringComparison.Ordinal))
+                    return CustomJobManageableBySeat(world, normKey[CustomJobLine.Length..], seat);
                 return leads || AnyOwnedTownAllowsMembers(world, seat.FactionIndex);
+            }
 
             // Custom job commands keyed by job id.
             case CreateCustomJob ccj:

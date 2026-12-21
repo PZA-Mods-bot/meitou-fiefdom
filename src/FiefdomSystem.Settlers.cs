@@ -1240,14 +1240,16 @@ public sealed partial class FiefdomSystem
         Log($"{town.Name}: {names.Count} moved in ({string.Join(", ", names)}): {reason}");
     }
 
-    static Func<string?, string?, bool, ulong, HashSet<string>, string?>? s_dynamicNameGenerator;
-    static object? s_dynamicNamesRegistry;
+    Func<string?, string?, bool, ulong, HashSet<string>, bool, string?>? _dynamicNameGenerator;
+    Func<bool>? _dynamicNamesEnabled;
+    object? _dynamicNamesSystem;
+    static readonly string[] s_slaveNameModifiers = ["slave"];
     bool _dnChecked;
 
     /// <summary>
     /// Connects Fiefdom's optional bridge to Dynamic Names (<c>dynamic-names</c>) from <see cref="World.Systems"/> so it works regardless of
-    /// mod load order (whether Dynamic Names loads before or after Fiefdom). Newly admitted settlers who need a personal name (or collided with
-    /// an existing character's name) receive a culture- and faction-aware name with duplicate avoidance.
+    /// mod load order (whether Dynamic Names loads before or after Fiefdom). Newly admitted settlers and newly enslaved unnamed captives receive
+    /// a culture- and faction-aware name with duplicate avoidance when Dynamic Names is enabled.
     /// </summary>
     void ConnectDynamicNamesFromWorld(World world)
     {
@@ -1265,30 +1267,33 @@ public sealed partial class FiefdomSystem
             }
             if (dnSystem is null)
             {
-                s_dynamicNameGenerator = null;
-                s_dynamicNamesRegistry = null;
+                ClearDynamicNamesBridge();
                 return;
             }
+            if (ReferenceEquals(dnSystem, _dynamicNamesSystem) && _dynamicNameGenerator is not null)
+                return;
+
             var asm = dnSystem.GetType().Assembly;
             object? registry = null;
             object? dnSettings = null;
+            HashSet<string>? dnUsedNames = null;
             foreach (var f in dnSystem.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public))
             {
                 if (registry is null && string.Equals(f.FieldType.FullName, "DynamicNames.NameRegistry", StringComparison.Ordinal))
                     registry = f.GetValue(dnSystem);
                 else if (dnSettings is null && string.Equals(f.FieldType.FullName, "DynamicNames.DynamicNamesSettings", StringComparison.Ordinal))
                     dnSettings = f.GetValue(dnSystem);
+                else if (dnUsedNames is null && f.FieldType == typeof(HashSet<string>) && string.Equals(f.Name, "_usedNames", StringComparison.Ordinal))
+                    dnUsedNames = f.GetValue(dnSystem) as HashSet<string>;
             }
             if (registry is null)
             {
                 Log("Dynamic Names system found, but NameRegistry field was not found");
-                s_dynamicNameGenerator = null;
-                s_dynamicNamesRegistry = null;
+                ClearDynamicNamesBridge();
                 return;
             }
             var enabledProp = dnSettings?.GetType().GetProperty("Enabled", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-            if (ReferenceEquals(registry, s_dynamicNamesRegistry) && s_dynamicNameGenerator is not null)
-                return;
+            var autoSlaveProp = dnSettings?.GetType().GetProperty("AutoSlaveModifier", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
 
             var regType = registry.GetType();
             var countProp = regType.GetProperty("CultureCount", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
@@ -1300,6 +1305,7 @@ public sealed partial class FiefdomSystem
             if (countProp is null || resolveMethod is null || prepareMethod is null || genderType is null || rngType is null || genType is null)
             {
                 Log($"Dynamic Names bridge incomplete (part 1): count={countProp is not null}, resolve={resolveMethod is not null}, prepare={prepareMethod is not null}, gender={genderType is not null}, rng={rngType is not null}, gen={genType is not null}");
+                ClearDynamicNamesBridge();
                 return;
             }
 
@@ -1311,19 +1317,33 @@ public sealed partial class FiefdomSystem
             if (cultureIdProp is null || modifiersProp is null || rngCtor is null || genMethod is null)
             {
                 Log($"Dynamic Names bridge incomplete (part 2): cid={cultureIdProp is not null}, mods={modifiersProp is not null}, ctor={rngCtor is not null}, gen={genMethod is not null}");
+                ClearDynamicNamesBridge();
                 return;
             }
 
             object femaleVal = Enum.Parse(genderType, "Female");
             object maleVal = Enum.Parse(genderType, "Male");
 
-            s_dynamicNameGenerator = (raceName, factionName, female, seed, usedNames) =>
+            _dynamicNamesEnabled = () =>
+            {
+                try
+                {
+                    return (dnSettings is null || enabledProp?.GetValue(dnSettings) is not false)
+                        && countProp.GetValue(registry) is int c && c > 0;
+                }
+                catch { return false; }
+            };
+
+            _dynamicNameGenerator = (raceName, factionName, female, seed, usedNames, asSlave) =>
             {
                 try
                 {
                     if (dnSettings is not null && enabledProp?.GetValue(dnSettings) is false) return null;
                     if (countProp.GetValue(registry) is not int c || c <= 0) return null;
-                    var route = resolveMethod.Invoke(registry, [raceName, factionName, null]);
+                    IReadOnlyList<string>? extraMods = asSlave && (dnSettings is null || autoSlaveProp?.GetValue(dnSettings) is not false)
+                        ? s_slaveNameModifiers
+                        : null;
+                    var route = resolveMethod.Invoke(registry, [raceName, factionName, extraMods]);
                     if (route is null) return null;
                     if (cultureIdProp.GetValue(route) is not string cultureId || modifiersProp.GetValue(route) is not IReadOnlyList<string> mods)
                         return null;
@@ -1341,7 +1361,10 @@ public sealed partial class FiefdomSystem
                         bool hasTitle = gt.GetProperty("HasTitle")?.GetValue(generated) is true;
                         string? picked = (hasTitle ? gt.GetProperty("BaseName") : gt.GetProperty("Display"))?.GetValue(generated) as string;
                         if (!string.IsNullOrWhiteSpace(picked) && !usedNames.Contains(picked))
+                        {
+                            dnUsedNames?.Add(picked);
                             return picked;
+                        }
                     }
                     return null;
                 }
@@ -1350,15 +1373,21 @@ public sealed partial class FiefdomSystem
                     return null;
                 }
             };
-            s_dynamicNamesRegistry = registry;
-            Log("connected optional settler naming bridge to Dynamic Names");
+            _dynamicNamesSystem = dnSystem;
+            Log("connected optional naming bridge to Dynamic Names");
         }
         catch (Exception ex)
         {
             Log($"could not connect to Dynamic Names ({ex.Message}); using built-in settler names");
-            s_dynamicNameGenerator = null;
-            s_dynamicNamesRegistry = null;
+            ClearDynamicNamesBridge();
         }
+    }
+
+    void ClearDynamicNamesBridge()
+    {
+        _dynamicNameGenerator = null;
+        _dynamicNamesEnabled = null;
+        _dynamicNamesSystem = null;
     }
 
     /// <summary>
@@ -1380,6 +1409,8 @@ public sealed partial class FiefdomSystem
         }
         foreach (var r in _residents.Values)
             if (!string.IsNullOrWhiteSpace(r.Name)) used.Add(r.Name);
+        foreach (var s in _slaves.Values)
+            if (!string.IsNullOrWhiteSpace(s.Name)) used.Add(s.Name);
         return used;
     }
 
@@ -1409,9 +1440,9 @@ public sealed partial class FiefdomSystem
             cold.Name = apiName;
             return;
         }
-        if (s_dynamicNameGenerator is { } dynGen)
+        if (_dynamicNameGenerator is { } dynGen)
         {
-            if (dynGen(raceName, factionName, female, baseRoll, usedNames) is { Length: > 0 } dynName)
+            if (dynGen(raceName, factionName, female, baseRoll, usedNames, false) is { Length: > 0 } dynName)
             {
                 cold.Name = dynName;
                 return;
@@ -1432,6 +1463,43 @@ public sealed partial class FiefdomSystem
             }
         }
         if (fallback is not null && unnamed) cold.Name = fallback;
+    }
+
+    /// <summary>
+    /// When Dynamic Names (or an external name generator) is installed and enabled, assigns a unique, culture- and faction-aware personal name to
+    /// an unnamed non-unique humanoid captive upon enslavement (applying Dynamic Names' slave modifier when its AutoSlaveModifier setting is on).
+    /// Leaves already-named characters, uniques, animals, and worlds without Dynamic Names enabled untouched.
+    /// </summary>
+    string? GiveSlaveDynamicName(World world, CharacterId id, CharacterCold cold)
+    {
+        if (!_dnChecked) ConnectDynamicNamesFromWorld(world);
+        bool dnReady = _dynamicNameGenerator is not null && (_dynamicNamesEnabled?.Invoke() ?? true);
+        if (!dnReady && !FiefdomApi.HasNameGenerators) return null;
+        if (SquadRegistry.IsAnimal(cold)) return null;
+        if (cold.Race?.StringId is { } raceId && SettlerData.AnimalRaces.Contains(raceId)) return null;
+
+        var record = _data.Db.Find(cold.RecordId);
+        if (record is not null && record.GetBool("unique")) return null;
+
+        bool unnamed = string.IsNullOrWhiteSpace(cold.Name)
+            || (record is not null && !record.GetBool("named") && string.Equals(cold.Name, record.Name, StringComparison.Ordinal));
+        if (!unnamed) return null;
+
+        var usedNames = CollectUsedCharacterNames(world, [id]);
+        ulong lid = world.LastingIds.GetOrGive(id).Value;
+        ulong baseRoll = Rng.Hash(world.Seed, lid, RollPurpose, 0x51A7u);
+        bool female = cold.Appearance?.Female ?? false;
+        string? raceName = cold.Race?.Name;
+        string? factionName = (uint)cold.Faction < (uint)_data.Factions.Count ? _data.Factions[cold.Faction].Name : null;
+
+        string? generated = FiefdomApi.TryGenerateSettlerName(raceName, factionName, female, baseRoll, usedNames);
+        if (string.IsNullOrEmpty(generated) && dnReady && _dynamicNameGenerator is { } dynGen)
+            generated = dynGen(raceName, factionName, female, baseRoll, usedNames, true);
+        if (string.IsNullOrWhiteSpace(generated)) return null;
+
+        string previous = cold.Name;
+        cold.Name = generated;
+        return previous;
     }
 
     static readonly Meitou.Data.Gameplay.Bodies.StatsEnumerated[] SettlerCombatStats =
@@ -2201,8 +2269,9 @@ public sealed partial class FiefdomSystem
                 bool patrol = AiSystem.WeighsGoal(world, slot, TaskType.PatrolTown);
                 bool passive = (cold.Orders & CharacterOrders.Passive) != 0;
                 string shown = PreviewJobTitleAt(cold.LastingId.Value, cold.Name, Meitou.Localisation.ShownPlace.Panel);
+                string dlg = PreviewJobTitleAt(cold.LastingId.Value, cold.Name, Meitou.Localisation.ShownPlace.Dialogue);
                 string run = cold.Running is { } rt ? $"{rt.Row}({rt.Source},j={rt.Job},imp={rt.Implicit})" : "none";
-                Log($"minds:   {cold.Name}: role {role}, goal {goal}, duty {duty}, task {(CharacterTask)table.Next[slot].Task}, running {run}, jobs [{string.Join(", ", cold.Jobs.Select(j => string.IsNullOrEmpty(j.Site) ? j.Type.ToString() : $"{j.Type}@{j.Site}"))}], weighs patrol {patrol}, passive {passive}, shown \"{shown}\"");
+                Log($"minds:   {cold.Name}: role {role}, goal {goal}, duty {duty}, task {(CharacterTask)table.Next[slot].Task}, running {run}, jobs [{string.Join(", ", cold.Jobs.Select(j => string.IsNullOrEmpty(j.Site) ? j.Type.ToString() : $"{j.Type}@{j.Site}"))}], weighs patrol {patrol}, passive {passive}, shown \"{shown}\", dlg \"{dlg}\"");
                 if (cold.Inventory is { } worn)
                 {
                     string bag = worn.Backpack?.Contents is { } bc && bc.Items.Count > 0

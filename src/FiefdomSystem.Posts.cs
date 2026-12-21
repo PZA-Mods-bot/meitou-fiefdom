@@ -1531,6 +1531,11 @@ public sealed partial class FiefdomSystem
             if (!Has(cold, job)) continue;
             given ??= _given[id] = [];
             if (!given.Contains(job)) given.Add(job);
+            if (order == TaskType.OperateAutomaticMachinery)
+            {
+                var comp = new GivenJob(TaskType.OperateStorage, job.Site);
+                if (IsWanted(comp) && Has(cold, comp) && !given.Contains(comp)) given.Add(comp);
+            }
         }
 
         if (given is { Count: 0 }) _given.Remove(id);
@@ -1661,7 +1666,7 @@ public sealed partial class FiefdomSystem
     void DropLeftovers(World world)
     {
         if (_given.Count > 0)
-            foreach (ulong id in _given.Keys.Where(k => !_holders.ContainsKey(k) && !_customJobHolders.ContainsKey(k)).ToList()) DropGiven(world, id);
+            foreach (ulong id in _given.Keys.Where(k => !_holders.ContainsKey(k) && !_customJobHolders.ContainsKey(k) && !_runners.ContainsKey(k)).ToList()) DropGiven(world, id);
 
         // Every ten seconds, as they only ever linger, on townspeople without a custom job: duty jobs (given before Fiefdom recorded them) on those
         // holding no post, and on anyone a custom duty's row their own role does not run (left by leaving a custom job before that dropped them).
@@ -1783,7 +1788,26 @@ public sealed partial class FiefdomSystem
         }
         else if (string.IsNullOrEmpty(job.Site))
             SendProductionForChar(world, c, new AddOrderJob([c], order, CharacterId.None) { Tick = world.Tick });
-        else SendProductionForChar(world, c, new AddJob([c], order, job.Site) { Tick = world.Tick });
+        else
+        {
+            SendProductionForChar(world, c, new AddJob([c], order, job.Site) { Tick = world.Tick });
+            // PermaJobs.Add appends OperateStorage as an unchecked companion to OperateAutomaticMachinery; drop any duplicate or unwanted companion.
+            if (order == TaskType.OperateAutomaticMachinery)
+            {
+                bool wantCompanion = IsWanted(new GivenJob(TaskType.OperateStorage, job.Site));
+                int seen = 0;
+                for (int i = 0; i < cold.Jobs.Count; i++)
+                    if (cold.Jobs[i].Type == TaskType.OperateStorage && (cold.Jobs[i].Site ?? "") == job.Site)
+                        seen++;
+                int keep = wantCompanion ? 1 : 0;
+                for (int i = cold.Jobs.Count - 1; i >= 0 && seen > keep; i--)
+                {
+                    if (cold.Jobs[i].Type != TaskType.OperateStorage || (cold.Jobs[i].Site ?? "") != job.Site) continue;
+                    SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
+                    seen--;
+                }
+            }
+        }
     }
 
     /// <summary>

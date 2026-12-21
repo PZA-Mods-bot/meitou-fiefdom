@@ -712,11 +712,15 @@ public sealed partial class FiefdomSystem
                         break;
                     }
                 }
+                string beforeCrimeName = cold.Name;
                 EnslaveCharacter(world, town.Number, slot, cid, cold, masterSquad, state.Key, cageId, out _);
                 _crimes.Remove(rec.Serial);
-                state.Tell(world.GameHours, $"{rec.CulpritName} was expelled and enslaved ({actor})");
+                string crimeSlaveName = !string.Equals(beforeCrimeName, cold.Name, StringComparison.Ordinal)
+                    ? $"{cold.Name} ({beforeCrimeName})"
+                    : rec.CulpritName;
+                state.Tell(world.GameHours, $"{crimeSlaveName} was expelled and enslaved ({actor})");
                 EmitTownEvent(world, FiefdomTownEventKind.CrimeSentenced, state.Key, town.Name, actorLastingId: rec.Culprit, detail: "enslaved");
-                Log($"{town.Name}: crime #{rec.Serial} expelled and enslaved {rec.CulpritName} ({actor})");
+                Log($"{town.Name}: crime #{rec.Serial} expelled and enslaved {crimeSlaveName} ({actor})");
                 break;
             }
         }

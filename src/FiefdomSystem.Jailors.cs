@@ -1107,11 +1107,15 @@ public sealed partial class FiefdomSystem
                 float d = Vector2.Distance(new Vector2(pos.X, pos.Z), new Vector2(cageSite.Position.X, cageSite.Position.Z));
                 if (d <= 28f)
                 {
+                    string beforeName = targetCold.Name;
                     bool changed = EnslaveCharacter(world, town.Number, ts, round.Target, targetCold, cold.SquadId, state.Key, round.CageId, out int strippedCount);
                     if (changed)
                     {
-                        state.Tell(world.GameHours, $"{cold.Name} enslaved {targetCold.Name}");
-                        Log($"{town.Name}: jailor {cold.Name} enslaved {targetCold.Name} (stripped {strippedCount} item(s), shaved={targetCold.Shaved})");
+                        string whoText = !string.Equals(beforeName, targetCold.Name, StringComparison.Ordinal)
+                            ? $"{targetCold.Name} ({beforeName})"
+                            : targetCold.Name;
+                        state.Tell(world.GameHours, $"{cold.Name} enslaved {whoText}");
+                        Log($"{town.Name}: jailor {cold.Name} enslaved {whoText} (stripped {strippedCount} item(s), shaved={targetCold.Shaved})");
                     }
                     FinishJailorRound(world, id, slot);
                     return;
@@ -1270,6 +1274,8 @@ public sealed partial class FiefdomSystem
 
         FixtureRegistry.Enslave(world, target, slaveOwner, masterSquad >= 0 ? masterSquad : -1);
         EnsureSlaveSquadAndPackage(world, slot, cid, target, FindTown(world, townKey)?.Name ?? townKey);
+        if (changed && GiveSlaveDynamicName(world, cid, target) is { } prevName)
+            Log($"{FindTown(world, townKey)?.Name ?? townKey}: named newly enslaved captive {prevName} -> {target.Name}");
         _slaves[lid] = new SlaveRecord { Town = townKey, Name = target.Name, CageId = cageId, WorkSite = "" };
         _slaveUnwatchedSince.Remove(lid);
         _dirty = true;

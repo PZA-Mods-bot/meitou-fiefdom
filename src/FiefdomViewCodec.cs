@@ -12,7 +12,7 @@ public sealed class FiefdomViewCodec
 {
     public const string ExtraName = "view";
     public const string ExtraKey = FiefdomSystem.ModId + ":" + ExtraName;
-    const byte WireVersion = 3;
+    const byte WireVersion = 4;
 
     readonly object _encodeLock = new();
     FiefdomView? _lastEncodedView;
@@ -162,7 +162,7 @@ public sealed class FiefdomViewCodec
 
         n = r.ReadInt32();
         var titles = new Dictionary<string, JobTitle>(n, StringComparer.Ordinal);
-        for (int i = 0; i < n; i++) titles[r.ReadString()] = new JobTitle(r.ReadString(), r.ReadString());
+        for (int i = 0; i < n; i++) titles[r.ReadString()] = ReadJobTitle(r);
 
         n = r.ReadInt32();
         var cosmeticPosts = new HashSet<string>(n, StringComparer.Ordinal);
@@ -202,7 +202,7 @@ public sealed class FiefdomViewCodec
 
         n = r.ReadInt32();
         var charTitles = new Dictionary<ulong, JobTitle>(n);
-        for (int i = 0; i < n; i++) charTitles[r.ReadUInt64()] = new JobTitle(r.ReadString(), r.ReadString());
+        for (int i = 0; i < n; i++) charTitles[r.ReadUInt64()] = ReadJobTitle(r);
 
         n = r.ReadInt32();
         var mapHidden = new HashSet<CharacterId>(n);
@@ -263,7 +263,7 @@ public sealed class FiefdomViewCodec
         }
 
         w.Write(v.Titles.Count);
-        foreach (var (k, jt) in v.Titles) { w.Write(k); w.Write(jt.Before); w.Write(jt.After); }
+        foreach (var (k, jt) in v.Titles) { w.Write(k); WriteJobTitle(w, jt); }
 
         w.Write(v.CosmeticPosts.Count);
         foreach (string s in v.CosmeticPosts) w.Write(s);
@@ -291,11 +291,27 @@ public sealed class FiefdomViewCodec
         foreach (var cid in v.Settleable) WriteCharId(w, cid);
 
         w.Write(v.CharTitles.Count);
-        foreach (var (lid, jt) in v.CharTitles) { w.Write(lid); w.Write(jt.Before); w.Write(jt.After); }
+        foreach (var (lid, jt) in v.CharTitles) { w.Write(lid); WriteJobTitle(w, jt); }
 
         w.Write(v.MapHidden.Count);
         foreach (var cid in v.MapHidden) WriteCharId(w, cid);
     }
+
+    static void WriteJobTitle(BinaryWriter w, JobTitle jt)
+    {
+        w.Write(jt.Before);
+        w.Write(jt.After);
+        w.Write(jt.Replace);
+        w.Write((byte)jt.Dialogue);
+        w.Write((byte)jt.Places);
+    }
+
+    static JobTitle ReadJobTitle(BinaryReader r) => new(
+        r.ReadString(),
+        r.ReadString(),
+        r.ReadString(),
+        JobTitle.CleanDialogue((JobTitleDialogueMode)r.ReadByte()),
+        JobTitle.CleanPlaces((JobTitlePlaces)r.ReadByte()));
 
     static void WriteTownView(BinaryWriter w, TownView t)
     {

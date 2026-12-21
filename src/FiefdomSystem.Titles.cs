@@ -1,41 +1,161 @@
 using Meitou.Localisation;
 using Meitou.Simulation;
+using Meitou.Simulation.Production;
 
 namespace Fiefdom;
 
 /// <summary>
-/// A display-only title prepended before and/or appended after a character's shown name.
+/// How a job title appears in dialogue, speech bubbles, and spoken name tokens (<see cref="ShownPlace.Dialogue"/>).
 /// </summary>
-public readonly record struct JobTitle(string Before, string After)
+public enum JobTitleDialogueMode : byte
 {
-    /// <summary>No title.</summary>
-    public static readonly JobTitle Empty = new("", "");
+    /// <summary>Show the full formatted title (or full replacement) in dialogue.</summary>
+    Full = 0,
 
-    /// <summary>Whether both sides are empty.</summary>
-    public bool IsEmpty => string.IsNullOrWhiteSpace(Before) && string.IsNullOrWhiteSpace(After);
+    /// <summary>Show only the first part (prefix + name, dropping any suffix) in dialogue.</summary>
+    PrefixOnly = 1,
+
+    /// <summary>Exclude the job title from dialogue, showing only the character's regular name.</summary>
+    None = 2,
+}
+
+/// <summary>
+/// Non-dialogue places where a job title appears. Dialogue is controlled separately by <see cref="JobTitleDialogueMode"/>.
+/// </summary>
+[Flags]
+public enum JobTitlePlaces : byte
+{
+    None = 0,
+    Label = 1 << 0,
+    Squad = 1 << 1,
+    Panel = 1 << 2,
+    Window = 1 << 3,
+    Tooltip = 1 << 4,
+    Menu = 1 << 5,
+    Notice = 1 << 6,
+    All = Label | Squad | Panel | Window | Tooltip | Menu | Notice,
+}
+
+/// <summary>
+/// A display-only title for a job kind: prefix/suffix around the character's name or a full replacement template (with optional <c>{$n}</c>
+/// placeholder for the character's regular name), plus separate dialogue behavior and non-dialogue display place flags.
+/// </summary>
+public readonly record struct JobTitle(
+    string Before,
+    string After,
+    string Replace,
+    JobTitleDialogueMode Dialogue,
+    JobTitlePlaces Places)
+{
+    /// <summary>Maximum length of <see cref="Before"/> and <see cref="After"/>.</summary>
+    public const int MaxPartLength = 24;
+
+    /// <summary>Maximum length of <see cref="Replace"/>.</summary>
+    public const int MaxReplaceLength = 48;
+
+    /// <summary>Case-insensitive placeholder in <see cref="Replace"/> substituted with the character's regular name.</summary>
+    public const string NameToken = "{$n}";
+
+    /// <summary>Backwards-compatible constructor for prefix + suffix shown everywhere.</summary>
+    public JobTitle(string before, string after)
+        : this(before, after, "", JobTitleDialogueMode.Full, JobTitlePlaces.All) { }
+
+    /// <summary>No title.</summary>
+    public static readonly JobTitle Empty = new("", "", "", JobTitleDialogueMode.Full, JobTitlePlaces.All);
+
+    /// <summary>Whether prefix, suffix, and replacement are all empty.</summary>
+    public bool IsEmpty =>
+        string.IsNullOrWhiteSpace(Before)
+        && string.IsNullOrWhiteSpace(After)
+        && string.IsNullOrWhiteSpace(Replace);
+
+    /// <summary>Whether a replacement template or full re-title is configured.</summary>
+    public bool HasReplace => !string.IsNullOrWhiteSpace(Replace);
 
     /// <summary>
-    /// Formats <paramref name="name"/> with <see cref="Before"/> and <see cref="After"/>.
-    /// Adds a single space between parts unless the joining edge already carries punctuation.
+    /// Formats <paramref name="name"/> for normal display: uses <see cref="Replace"/> when non-empty (substituting <c>{$n}</c> with
+    /// <paramref name="name"/>, or fully replacing <paramref name="name"/> when <c>{$n}</c> is absent), else combines <see cref="Before"/> and
+    /// <see cref="After"/> with smart spacing and duplicate-word suppression.
     /// </summary>
     public string Format(string name)
     {
-        string before = Before.Trim();
-        string after = After.Trim();
+        string replace = (Replace ?? "").Trim();
+        if (replace.Length > 0)
+            return replace.Replace(NameToken, name, StringComparison.OrdinalIgnoreCase);
+
+        string before = (Before ?? "").Trim();
+        string after = (After ?? "").Trim();
         if (before.Length == 0 && after.Length == 0) return name;
 
-        string result = name;
-        if (before.Length > 0 && !AlreadyStartsWithTitle(result, before))
-        {
-            char last = before[^1];
-            result = last is '-' or '\'' ? $"{before}{result}" : $"{before} {result}";
-        }
+        string result = ApplyPrefix(name, before);
         if (after.Length > 0 && !AlreadyEndsWithTitle(result, after))
         {
             char first = after[0];
             result = first is ',' or '.' or ':' or ';' or '\'' or '-' ? $"{result}{after}" : $"{result} {after}";
         }
         return result;
+    }
+
+    /// <summary>
+    /// Formats <paramref name="name"/> for dialogue (<see cref="ShownPlace.Dialogue"/>) according to <see cref="Dialogue"/>:
+    /// full title, prefix/first part only (dropping any suffix), or the regular name alone.
+    /// </summary>
+    public string FormatDialogue(string name)
+    {
+        if (IsEmpty || Dialogue == JobTitleDialogueMode.None) return name;
+        if (Dialogue == JobTitleDialogueMode.Full) return Format(name);
+
+        // PrefixOnly: drop any suffix while preserving the leading title + name.
+        string replace = (Replace ?? "").Trim();
+        if (replace.Length > 0)
+        {
+            int idx = replace.IndexOf(NameToken, StringComparison.OrdinalIgnoreCase);
+            return idx >= 0
+                ? replace[..(idx + NameToken.Length)].Replace(NameToken, name, StringComparison.OrdinalIgnoreCase).Trim()
+                : replace;
+        }
+        return ApplyPrefix(name, (Before ?? "").Trim());
+    }
+
+    /// <summary>
+    /// Whether this title applies to non-dialogue display place <paramref name="place"/>.
+    /// </summary>
+    public bool AppliesToNonDialogue(ShownPlace place) => place switch
+    {
+        ShownPlace.Label => (Places & JobTitlePlaces.Label) != 0,
+        ShownPlace.Squad => (Places & JobTitlePlaces.Squad) != 0,
+        ShownPlace.Panel => (Places & JobTitlePlaces.Panel) != 0,
+        ShownPlace.Window => (Places & JobTitlePlaces.Window) != 0,
+        ShownPlace.Tooltip => (Places & JobTitlePlaces.Tooltip) != 0,
+        ShownPlace.Menu => (Places & JobTitlePlaces.Menu) != 0,
+        ShownPlace.Notice => (Places & JobTitlePlaces.Notice) != 0,
+        ShownPlace.Unknown => Places == JobTitlePlaces.All,
+        _ => false,
+    };
+
+    /// <summary>
+    /// Formats <paramref name="name"/> for <paramref name="place"/>, returning null when the title is empty, excluded at that place,
+    /// or leaves <paramref name="name"/> unchanged.
+    /// </summary>
+    public string? FormatAt(string name, ShownPlace place)
+    {
+        if (IsEmpty) return null;
+        if (place == ShownPlace.Dialogue)
+        {
+            if (Dialogue == JobTitleDialogueMode.None) return null;
+            string spoken = FormatDialogue(name);
+            return string.Equals(spoken, name, StringComparison.Ordinal) ? null : spoken;
+        }
+        if (!AppliesToNonDialogue(place)) return null;
+        string shown = Format(name);
+        return string.Equals(shown, name, StringComparison.Ordinal) ? null : shown;
+    }
+
+    static string ApplyPrefix(string name, string before)
+    {
+        if (before.Length == 0 || AlreadyStartsWithTitle(name, before)) return name;
+        char last = before[^1];
+        return last is '-' or '\'' ? $"{before}{name}" : $"{before} {name}";
     }
 
     static bool IsBoundaryChar(char c) => char.IsWhiteSpace(c) || c is '-' or '\'' or ',' or '.' or ':' or ';';
@@ -57,21 +177,61 @@ public readonly record struct JobTitle(string Before, string After)
     }
 
     /// <summary>
-    /// Normalizes user input: strips line breaks, trims outer whitespace, and caps length to 24 characters.
+    /// Normalizes prefix/suffix input: strips line breaks, trims outer whitespace, and caps length to <see cref="MaxPartLength"/> characters.
     /// </summary>
     public static string Clean(string? raw)
     {
         if (string.IsNullOrEmpty(raw)) return "";
         string s = raw.Replace("\r", "").Replace("\n", "").Trim();
-        return s.Length <= 24 ? s : s[..24];
+        return s.Length <= MaxPartLength ? s : s[..MaxPartLength];
     }
+
+    /// <summary>
+    /// Normalizes full replacement input: strips line breaks, trims outer whitespace, and caps length to <see cref="MaxReplaceLength"/> characters.
+    /// </summary>
+    public static string CleanReplace(string? raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return "";
+        string s = raw.Replace("\r", "").Replace("\n", "").Trim();
+        return s.Length <= MaxReplaceLength ? s : s[..MaxReplaceLength];
+    }
+
+    /// <summary>Clamps <paramref name="mode"/> to a valid <see cref="JobTitleDialogueMode"/>.</summary>
+    public static JobTitleDialogueMode CleanDialogue(JobTitleDialogueMode mode) =>
+        mode <= JobTitleDialogueMode.None ? mode : JobTitleDialogueMode.Full;
+
+    /// <summary>Masks <paramref name="places"/> to valid <see cref="JobTitlePlaces"/> flags.</summary>
+    public static JobTitlePlaces CleanPlaces(JobTitlePlaces places) => places & JobTitlePlaces.All;
+
+    /// <summary>The seven non-dialogue display places for the optional places picker.</summary>
+    public static readonly (JobTitlePlaces Flag, string Label, string Description)[] AllPlaces =
+    [
+        (JobTitlePlaces.Label, "Overhead label", "Name floating above the character in the world"),
+        (JobTitlePlaces.Squad, "Squad lists", "Squad bar portraits and squad lists"),
+        (JobTitlePlaces.Panel, "Character panels", "Status panel, inventory, stats, and jobs"),
+        (JobTitlePlaces.Window, "Other windows", "Trade, crafting, faction, and other windows"),
+        (JobTitlePlaces.Tooltip, "Tooltips", "Item owner and crafter tooltips"),
+        (JobTitlePlaces.Menu, "Right-click menu", "Right-click context menu title"),
+        (JobTitlePlaces.Notice, "Notices & log", "Notices, world floaters, and the event log"),
+    ];
 }
 
 /// <summary>
 /// Sets or clears the display title for a job kind (shared across all Fiefdom settlements). Runs even while paused so the player sees names update
 /// immediately as they type.
 /// </summary>
-public sealed record SetJobTitle(string TitleKey, string Before, string After) : SimCommand, IPausedCommand;
+public sealed record SetJobTitle(
+    string TitleKey,
+    string Before,
+    string After,
+    string Replace,
+    JobTitleDialogueMode Dialogue,
+    JobTitlePlaces Places) : SimCommand, IPausedCommand
+{
+    /// <summary>Backwards-compatible constructor for prefix + suffix shown everywhere.</summary>
+    public SetJobTitle(string titleKey, string before, string after)
+        : this(titleKey, before, after, "", JobTitleDialogueMode.Full, JobTitlePlaces.All) { }
+}
 
 public sealed partial class FiefdomSystem
 {
@@ -282,7 +442,7 @@ public sealed partial class FiefdomSystem
         }
         if (!map.TryGetValue(context.Character, out var title) || title.IsEmpty) return null;
         if (SuppressedByCustomTitle(context.Character, context.Place)) return null;
-        return title.Format(context.Text);
+        return title.FormatAt(context.Text, context.Place);
     }
 
     /// <summary>
@@ -295,7 +455,7 @@ public sealed partial class FiefdomSystem
         if (map.Count == 0 || lastingId == 0) return name;
         if (!map.TryGetValue(lastingId, out var title) || title.IsEmpty) return name;
         if (SuppressedByCustomTitle(lastingId, place)) return name;
-        return title.Format(name);
+        return title.FormatAt(name, place) ?? name;
     }
 
     /// <summary>
@@ -355,12 +515,31 @@ public sealed partial class FiefdomSystem
         string key = NormalizeTitleKey(command.TitleKey);
         if (key.StartsWith(CustomJobLine, StringComparison.Ordinal))
             _titles.Remove("custom:" + key[CustomJobLine.Length..]);
-        var title = new JobTitle(JobTitle.Clean(command.Before), JobTitle.Clean(command.After));
+        var title = new JobTitle(
+            JobTitle.Clean(command.Before),
+            JobTitle.Clean(command.After),
+            JobTitle.CleanReplace(command.Replace),
+            JobTitle.CleanDialogue(command.Dialogue),
+            JobTitle.CleanPlaces(command.Places));
         if (title.IsEmpty && !HasCustomDefault(key)) _titles.Remove(key);
         else _titles[key] = title;
         _dirty = true;
         RebuildTitles(world);
         View = Build(world);
+    }
+
+    /// <summary>
+    /// Shared title and job-uniform key for a work-post holder, handling custom kinds, shop counters, built workstations, and natural resource nodes.
+    /// </summary>
+    internal string? HolderTitleKey(World world, PostHolder h)
+    {
+        if (!string.IsNullOrEmpty(h.CustomKind)) return CustomTitleKey(h.CustomKind);
+        if (h.Site.Length == 0) return null;
+        if (world.Buildings.Find(h.Site) is { } site)
+            return h.Offer == 0 && CounterRecords.Contains(site.Record) ? CounterTitleKey : RecordTitleKey(site.Record, h.Offer);
+        if (ProductionSystem.IsNatural(h.Site) && ProductionSystem.NaturalRecord(h.Site) is { } natRec)
+            return RecordTitleKey(natRec, h.Offer);
+        return null;
     }
 
     /// <summary>
@@ -401,14 +580,11 @@ public sealed partial class FiefdomSystem
             if (!captainTitle.IsEmpty && state.Captain != 0 && !next.ContainsKey(state.Captain)) next[state.Captain] = captainTitle;
         }
 
-        // 2. Residents holding a work post (custom job, shop counter, or furniture).
+        // 2. Residents holding a work post (custom job, shop counter, built furniture, or natural resource node).
         foreach (var (id, h) in _holders)
         {
             if (next.ContainsKey(id)) continue;
-            string? key = null;
-            if (!string.IsNullOrEmpty(h.CustomKind)) key = CustomTitleKey(h.CustomKind);
-            else if (world.Buildings.Find(h.Site) is { } site)
-                key = CounterRecords.Contains(site.Record) ? CounterTitleKey : RecordTitleKey(site.Record, h.Offer);
+            string? key = HolderTitleKey(world, h);
             if (key is null) continue;
             var title = EffectiveTitle(key);
             if (!title.IsEmpty) next[id] = title;
@@ -458,14 +634,32 @@ public sealed partial class FiefdomSystem
             w.Write(key);
             w.Write(title.Before);
             w.Write(title.After);
+            w.Write(title.Replace);
+            w.Write((byte)title.Dialogue);
+            w.Write((byte)title.Places);
         }
     }
 
-    void ReadTitles(BinaryReader r)
+    void ReadTitles(BinaryReader r, int version)
     {
         _titles.Clear();
         for (int n = r.ReadInt32(); n > 0; n--)
-            _titles[r.ReadString()] = new JobTitle(r.ReadString(), r.ReadString());
+        {
+            string key = r.ReadString();
+            string before = r.ReadString();
+            string after = r.ReadString();
+            if (version >= 40)
+            {
+                string replace = r.ReadString();
+                var dlg = JobTitle.CleanDialogue((JobTitleDialogueMode)r.ReadByte());
+                var places = JobTitle.CleanPlaces((JobTitlePlaces)r.ReadByte());
+                _titles[key] = new JobTitle(before, after, replace, dlg, places);
+            }
+            else
+            {
+                _titles[key] = new JobTitle(before, after);
+            }
+        }
     }
 
     void HashTitles(ref StateHasher hasher)
@@ -476,6 +670,9 @@ public sealed partial class FiefdomSystem
             hasher.Add(Rng.StableHash(key));
             hasher.Add(Rng.StableHash(title.Before));
             hasher.Add(Rng.StableHash(title.After));
+            hasher.Add(Rng.StableHash(title.Replace));
+            hasher.Add((int)title.Dialogue + 410);
+            hasher.Add((int)title.Places + 420);
         }
     }
 }

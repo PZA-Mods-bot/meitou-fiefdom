@@ -130,6 +130,7 @@ sealed class FiefdomUi : IUiExtension
     static readonly Dictionary<string, JobTitle> s_titleDrafts = new(StringComparer.Ordinal);
     static int s_titleEditGen;
     static bool s_editCaptainTitle;
+    static string? s_titlePlacesKey;
 
     static readonly string[] WorkCategoryNames = ["All", "Production", "Shops", "Defense", "Town Roles", "Animals", "Custom"];
     static readonly string[] WorkSortLabels = ["Sort: By Type", "Sort: A to Z", "Sort: By Building"];
@@ -275,10 +276,18 @@ sealed class FiefdomUi : IUiExtension
     /// <summary>
     /// Opens the window on a town, on its Overview tab.
     /// </summary>
+    static void ClearTitleUiState()
+    {
+        s_editCaptainTitle = false;
+        s_titlePlacesKey = null;
+        s_titleDrafts.Clear();
+    }
+
     static void Open(int town)
     {
         s_window = new Window(town);
         s_tabId = FiefdomWindow.OverviewTab;
+        ClearTitleUiState();
     }
 
     #endregion
@@ -370,6 +379,7 @@ sealed class FiefdomUi : IUiExtension
             s_workCat = 0;
             s_line = FiefdomSystem.ShopLine + shop.Site;
             s_picking = false;
+            ClearTitleUiState();
         });
     }
 
@@ -404,6 +414,7 @@ sealed class FiefdomUi : IUiExtension
                     s_tabId = FiefdomWindow.ResidentsTab;
                     s_resSubTab = 1; // Homes sub-tab
                     s_bedPickSite = bed.Site;
+                    ClearTitleUiState();
                 }));
         }
         return actions;
@@ -579,8 +590,7 @@ sealed class FiefdomUi : IUiExtension
     {
         s_tabId = tabId;
         s_picking = false;
-        s_editCaptainTitle = false;
-        s_titleDrafts.Clear();
+        ClearTitleUiState();
     }
 
     /// <summary>
@@ -626,11 +636,11 @@ sealed class FiefdomUi : IUiExtension
                 break;
             case "close":
                 s_window = null;
-                s_editCaptainTitle = false;
-                s_titleDrafts.Clear();
+                ClearTitleUiState();
                 break;
             case "stop" when window is not null:
                 s_window = null;
+                ClearTitleUiState();
                 Send(new SetTown(window.Town, false) { Tick = 0 });
                 break;
             case "open" when town is not null:
@@ -784,8 +794,7 @@ sealed class FiefdomUi : IUiExtension
                 s_picking = false;
                 s_creatingCustomJob = false;
                 s_cjAddingDuty = false;
-                s_editCaptainTitle = false;
-                s_titleDrafts.Clear();
+                ClearTitleUiState();
                 break;
             case "cj-open-new":
                 s_creatingCustomJob = !s_creatingCustomJob;
@@ -857,10 +866,62 @@ sealed class FiefdomUi : IUiExtension
             case "title-clear" when value.Length > 0:
                 s_titleDrafts[value] = JobTitle.Empty;
                 s_titleEditGen++;
-                Send(new SetJobTitle(value, "", "") { Tick = 0 });
+                Send(new SetJobTitle(value, "", "", "", JobTitleDialogueMode.Full, JobTitlePlaces.All) { Tick = 0 });
                 break;
+            case "title-dlg" when value.Length > 0:
+            {
+                int dlgSep = value.IndexOf(':');
+                if (dlgSep > 0 && dlgSep + 1 < value.Length)
+                {
+                    var mode = JobTitle.CleanDialogue((JobTitleDialogueMode)Number(value[..dlgSep]));
+                    string key = value[(dlgSep + 1)..];
+                    var cur = CurrentTitle(key);
+                    var next = cur with { Dialogue = mode };
+                    s_titleDrafts[key] = next;
+                    if (!next.IsEmpty || FiefdomSystem.View.Titles.ContainsKey(key))
+                        Send(new SetJobTitle(key, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
+                }
+                break;
+            }
+            case "title-places-toggle" when value.Length > 0:
+                s_titlePlacesKey = s_titlePlacesKey == value ? null : value;
+                break;
+            case "title-place" when value.Length > 0:
+            {
+                int plSep = value.IndexOf(':');
+                if (plSep > 0 && plSep + 1 < value.Length)
+                {
+                    var flag = JobTitle.CleanPlaces((JobTitlePlaces)Number(value[..plSep]));
+                    string key = value[(plSep + 1)..];
+                    var cur = CurrentTitle(key);
+                    var next = cur with { Places = JobTitle.CleanPlaces(cur.Places ^ flag) };
+                    s_titleDrafts[key] = next;
+                    if (!next.IsEmpty || FiefdomSystem.View.Titles.ContainsKey(key))
+                        Send(new SetJobTitle(key, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
+                }
+                break;
+            }
+            case "title-places-all" when value.Length > 0:
+            {
+                var cur = CurrentTitle(value);
+                var next = cur with { Places = JobTitlePlaces.All };
+                s_titleDrafts[value] = next;
+                if (!next.IsEmpty || FiefdomSystem.View.Titles.ContainsKey(value))
+                    Send(new SetJobTitle(value, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
+                break;
+            }
+            case "title-places-none" when value.Length > 0:
+            {
+                var cur = CurrentTitle(value);
+                var next = cur with { Places = JobTitlePlaces.None };
+                s_titleDrafts[value] = next;
+                if (!next.IsEmpty || FiefdomSystem.View.Titles.ContainsKey(value))
+                    Send(new SetJobTitle(value, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
+                break;
+            }
             case "toggle-captain-title":
                 s_editCaptainTitle = !s_editCaptainTitle;
+                if (!s_editCaptainTitle && s_titlePlacesKey == FiefdomSystem.CaptainTitleKey) s_titlePlacesKey = null;
                 break;
             case "pick":
                 s_picking = !s_picking;
@@ -1205,11 +1266,26 @@ sealed class FiefdomUi : IUiExtension
             return;
         }
         if (target.Length == 0) return;
-        if (raw.Length > 24) raw = raw[..24];
         var cur = CurrentTitle(target);
-        var next = kind == "before" ? cur with { Before = raw } : kind == "after" ? cur with { After = raw } : cur;
+        JobTitle next;
+        if (kind == "before")
+        {
+            if (raw.Length > JobTitle.MaxPartLength) raw = raw[..JobTitle.MaxPartLength];
+            next = cur with { Before = raw };
+        }
+        else if (kind == "after")
+        {
+            if (raw.Length > JobTitle.MaxPartLength) raw = raw[..JobTitle.MaxPartLength];
+            next = cur with { After = raw };
+        }
+        else if (kind == "replace")
+        {
+            if (raw.Length > JobTitle.MaxReplaceLength) raw = raw[..JobTitle.MaxReplaceLength];
+            next = cur with { Replace = raw };
+        }
+        else return;
         s_titleDrafts[target] = next;
-        Send(new SetJobTitle(target, next.Before, next.After) { Tick = 0 });
+        Send(new SetJobTitle(target, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
     }
 
     /// <summary>
@@ -1305,6 +1381,7 @@ sealed class FiefdomUi : IUiExtension
             || !FiefdomSystem.LocalViewer.OwnsFaction(town.OwnerFaction))
         {
             s_window = null;
+            ClearTitleUiState();
             return hidden;
         }
 
@@ -2844,51 +2921,193 @@ sealed class FiefdomUi : IUiExtension
         return new string(buf);
     }
 
+    static int CountTitlePlaces(JobTitlePlaces places)
+    {
+        int n = 0;
+        foreach (var (flag, _, _) in JobTitle.AllPlaces)
+            if ((places & flag) != 0) n++;
+        return n;
+    }
+
     static void AddCompactTitleEditor(UiNode into, Keys keys, string idPrefix, string titleKey, string sampleName, string heading, float inspW)
     {
         var cur = CurrentTitle(titleKey);
         string tag = $"{idPrefix}-{TitleNodeTag(titleKey)}-{s_titleEditGen}";
         string scope = titleKey.StartsWith(FiefdomSystem.CustomJobLine, StringComparison.Ordinal) ? "this custom job" : "all towns";
-        into.Children.Add(new UiNode(keys.Node(idPrefix + "-head"), UiNodeKind.Label)
+        bool placesOpen = s_titlePlacesKey == titleKey;
+        int placeCount = CountTitlePlaces(cur.Places);
+
+        var headRow = new UiNode(keys.Node(idPrefix + "-head-row")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+        headRow.Children.Add(new UiNode(keys.Node(idPrefix + "-head"), UiNodeKind.Label)
         {
-            Placement = P(UiLength.Fill, 18f), Style = keys.Note, Text = FitText($"{heading} ({scope}):", inspW, 0.85f),
+            Placement = P(new UiLength(-126f, 1f), 22f, 0f, 1f), Style = keys.Note,
+            Text = FitText($"{heading} ({scope}):", Math.Max(80f, inspW - 128f), 0.85f),
         });
-        string previewPlain = cur.IsEmpty ? $"Shown as: {sampleName}" : $"Shown as: {cur.Format(sampleName)}";
+        headRow.Children.Add(new UiNode(keys.Node(idPrefix + "-places-btn"), UiNodeKind.Button)
+        {
+            Placement = P(74f, 22f, Right: 48f, Top: 1f),
+            Style = placesOpen || cur.Places != JobTitlePlaces.All ? keys.SmallChosen : keys.Small,
+            Text = cur.Places == JobTitlePlaces.All ? "Places" : $"Places {placeCount}/7",
+            Tooltip = "Choose which non-dialogue places show this job title",
+            Action = keys.Do, Argument = $"title-places-toggle:{titleKey}",
+        });
+        headRow.Children.Add(new UiNode(keys.Node(idPrefix + "-clear"), UiNodeKind.Button)
+        {
+            Placement = P(44f, 22f, Right: 0f, Top: 1f), Style = keys.Small, Text = "Clear",
+            Tooltip = "Clear this job title and reset dialogue and place options",
+            Action = keys.Do, Argument = $"title-clear:{titleKey}",
+        });
+        into.Children.Add(headRow);
+
+        string shownResult = cur.IsEmpty ? sampleName : cur.Format(sampleName);
+        string previewPlain = cur.Places == JobTitlePlaces.None && !cur.IsEmpty
+            ? $"Shown as: {sampleName} (hidden outside dialogue)"
+            : $"Shown as: {shownResult}";
         string previewFit = FitText(previewPlain, inspW, 0.90f);
         into.Children.Add(new UiNode(keys.Node(idPrefix + "-preview"), UiNodeKind.Label)
         {
             Placement = P(UiLength.Fill, 18f), Style = keys.Text,
-            Text = cur.IsEmpty ? $"{HexDim}{Esc(previewFit)}" : $"{HexGold}{Esc(previewFit)}",
+            Text = cur.IsEmpty || cur.Places == JobTitlePlaces.None ? $"{HexDim}{Esc(previewFit)}" : $"{HexGold}{Esc(previewFit)}",
             Tooltip = previewFit != previewPlain ? previewPlain : "",
         });
+
+        if (!cur.IsEmpty)
+        {
+            string dlgResult = cur.FormatDialogue(sampleName);
+            bool dlgPlain = cur.Dialogue == JobTitleDialogueMode.None || string.Equals(dlgResult, sampleName, StringComparison.Ordinal);
+            string dlgText = cur.Dialogue == JobTitleDialogueMode.None
+                ? $"Dialogue: {sampleName} (no title)"
+                : $"Dialogue: {dlgResult}";
+            string dlgFit = FitText(dlgText, inspW, 0.85f);
+            into.Children.Add(new UiNode(keys.Node(idPrefix + "-dlg-preview"), UiNodeKind.Label)
+            {
+                Placement = P(UiLength.Fill, 17f), Style = keys.Note,
+                Text = dlgPlain ? $"{HexDim}{Esc(dlgFit)}" : $"{HexInk}{Esc(dlgFit)}",
+                Tooltip = dlgFit != dlgText ? dlgText : "",
+            });
+        }
+
+        string ignoredTip = cur.HasReplace ? "Ignored while Replace is filled" : "";
 
         var row1 = new UiNode(keys.Node(idPrefix + "-inputs")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
         row1.Children.Add(new UiNode(keys.Node(idPrefix + "-lbl1"), UiNodeKind.Label)
         {
-            Placement = P(50f, 22f, 0f, 1f), Style = keys.Note, Text = "Prefix:",
+            Placement = P(54f, 22f, 0f, 1f), Style = keys.Note, Text = "Prefix:", Tooltip = ignoredTip,
         });
         row1.Children.Add(new UiNode(keys.Node(tag + "-before"), UiNodeKind.TextBox)
         {
-            Placement = P(new UiLength(-52f, 1f), 22f, 52f, 1f), Style = keys.Input, Text = cur.Before,
-            Action = keys.TextAction, Argument = $"before:{titleKey}", MaxLength = 24,
+            Placement = P(new UiLength(-56f, 1f), 22f, 56f, 1f), Style = keys.Input, Text = cur.Before,
+            Tooltip = ignoredTip, Action = keys.TextAction, Argument = $"before:{titleKey}", MaxLength = JobTitle.MaxPartLength,
         });
         into.Children.Add(row1);
 
         var row2 = new UiNode(keys.Node(idPrefix + "-inputs-2")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
         row2.Children.Add(new UiNode(keys.Node(idPrefix + "-lbl2"), UiNodeKind.Label)
         {
-            Placement = P(50f, 22f, 0f, 1f), Style = keys.Note, Text = "Suffix:",
+            Placement = P(54f, 22f, 0f, 1f), Style = keys.Note, Text = "Suffix:", Tooltip = ignoredTip,
         });
         row2.Children.Add(new UiNode(keys.Node(tag + "-after"), UiNodeKind.TextBox)
         {
-            Placement = P(new UiLength(-104f, 1f), 22f, 52f, 1f), Style = keys.Input, Text = cur.After,
-            Action = keys.TextAction, Argument = $"after:{titleKey}", MaxLength = 24,
-        });
-        row2.Children.Add(new UiNode(keys.Node(idPrefix + "-clear"), UiNodeKind.Button)
-        {
-            Placement = P(48f, 22f, Right: 0f, Top: 1f), Style = keys.Small, Text = "Clear", Action = keys.Do, Argument = $"title-clear:{titleKey}",
+            Placement = P(new UiLength(-56f, 1f), 22f, 56f, 1f), Style = keys.Input, Text = cur.After,
+            Tooltip = ignoredTip, Action = keys.TextAction, Argument = $"after:{titleKey}", MaxLength = JobTitle.MaxPartLength,
         });
         into.Children.Add(row2);
+
+        const string replaceTip = "Fully re-titles the character (overrides Prefix and Suffix). Write {$n} where their regular name goes, or omit {$n} to replace their name completely.";
+        var row3 = new UiNode(keys.Node(idPrefix + "-inputs-3")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+        row3.Children.Add(new UiNode(keys.Node(idPrefix + "-lbl3"), UiNodeKind.Label)
+        {
+            Placement = P(54f, 22f, 0f, 1f), Style = keys.Note, Text = "Replace:", Tooltip = replaceTip,
+        });
+        row3.Children.Add(new UiNode(keys.Node(tag + "-replace"), UiNodeKind.TextBox)
+        {
+            Placement = P(new UiLength(-56f, 1f), 22f, 56f, 1f), Style = keys.Input, Text = cur.Replace,
+            Tooltip = replaceTip, Action = keys.TextAction, Argument = $"replace:{titleKey}", MaxLength = JobTitle.MaxReplaceLength,
+        });
+        into.Children.Add(row3);
+
+        var row4 = new UiNode(keys.Node(idPrefix + "-dlg-row")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+        row4.Children.Add(new UiNode(keys.Node(idPrefix + "-dlg-lbl"), UiNodeKind.Label)
+        {
+            Placement = P(56f, 22f, 0f, 1f), Style = keys.Note, Text = "Dialogue:",
+            Tooltip = "How this job title appears in dialogue, speech bubbles, and spoken names",
+        });
+        float segW = Math.Max(48f, (inspW - 64f) / 3f);
+        (JobTitleDialogueMode Mode, string Label, string Tip)[] dlgModes =
+        [
+            (JobTitleDialogueMode.Full, "Full", "Show the full job title in dialogue"),
+            (JobTitleDialogueMode.PrefixOnly, "Prefix only", "Show only the prefix (first part) in dialogue, dropping any suffix"),
+            (JobTitleDialogueMode.None, "Name only", "Exclude this job title from dialogue, showing only their regular name"),
+        ];
+        for (int i = 0; i < dlgModes.Length; i++)
+        {
+            var m = dlgModes[i];
+            row4.Children.Add(new UiNode(keys.Node($"{idPrefix}-dlg-{i}"), UiNodeKind.Button)
+            {
+                Placement = P(segW, 22f, 58f + i * (segW + 2f), 1f),
+                Style = cur.Dialogue == m.Mode ? keys.SmallChosen : keys.Small,
+                Text = FitText(m.Label, segW - 6f, SmallButtonScale),
+                Tooltip = m.Tip,
+                Action = keys.Do, Argument = $"title-dlg:{(int)m.Mode}:{titleKey}",
+            });
+        }
+        into.Children.Add(row4);
+
+        if (placesOpen)
+        {
+            float colW = Math.Max(80f, (inspW - 4f) * 0.5f);
+            for (int rowIdx = 0; rowIdx < 4; rowIdx++)
+            {
+                var pr = new UiNode(keys.Node($"{idPrefix}-pl-row-{rowIdx}")) { Placement = P(UiLength.Fill, 22f), Pickable = false };
+                int leftIdx = rowIdx;
+                if (leftIdx < JobTitle.AllPlaces.Length)
+                {
+                    var pl = JobTitle.AllPlaces[leftIdx];
+                    bool on = (cur.Places & pl.Flag) != 0;
+                    pr.Children.Add(new UiNode(keys.Node($"{idPrefix}-pl-{(int)pl.Flag}"), UiNodeKind.Button)
+                    {
+                        Placement = P(colW, 20f, 0f, 1f),
+                        Style = on ? keys.SmallChosen : keys.Small,
+                        Text = FitText(on ? $"[X] {pl.Label}" : $"[ ] {pl.Label}", colW - 6f, SmallButtonScale),
+                        Tooltip = pl.Description,
+                        Action = keys.Do, Argument = $"title-place:{(int)pl.Flag}:{titleKey}",
+                    });
+                }
+                int rightIdx = rowIdx + 4;
+                if (rightIdx < JobTitle.AllPlaces.Length)
+                {
+                    var pl = JobTitle.AllPlaces[rightIdx];
+                    bool on = (cur.Places & pl.Flag) != 0;
+                    pr.Children.Add(new UiNode(keys.Node($"{idPrefix}-pl-{(int)pl.Flag}"), UiNodeKind.Button)
+                    {
+                        Placement = P(colW, 20f, colW + 4f, 1f),
+                        Style = on ? keys.SmallChosen : keys.Small,
+                        Text = FitText(on ? $"[X] {pl.Label}" : $"[ ] {pl.Label}", colW - 6f, SmallButtonScale),
+                        Tooltip = pl.Description,
+                        Action = keys.Do, Argument = $"title-place:{(int)pl.Flag}:{titleKey}",
+                    });
+                }
+                else
+                {
+                    float halfW = Math.Max(36f, (colW - 2f) * 0.5f);
+                    pr.Children.Add(new UiNode(keys.Node($"{idPrefix}-pl-all"), UiNodeKind.Button)
+                    {
+                        Placement = P(halfW, 20f, colW + 4f, 1f),
+                        Style = cur.Places == JobTitlePlaces.All ? keys.SmallChosen : keys.Small,
+                        Text = "All", Tooltip = "Show in all non-dialogue places",
+                        Action = keys.Do, Argument = $"title-places-all:{titleKey}",
+                    });
+                    pr.Children.Add(new UiNode(keys.Node($"{idPrefix}-pl-none"), UiNodeKind.Button)
+                    {
+                        Placement = P(halfW, 20f, colW + 4f + halfW + 2f, 1f),
+                        Style = cur.Places == JobTitlePlaces.None ? keys.SmallChosen : keys.Small,
+                        Text = "None", Tooltip = "Hide in all non-dialogue places",
+                        Action = keys.Do, Argument = $"title-places-none:{titleKey}",
+                    });
+                }
+                into.Children.Add(pr);
+            }
+        }
     }
 
     #endregion

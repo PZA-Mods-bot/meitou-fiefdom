@@ -171,7 +171,7 @@ public sealed partial class FiefdomSystem
                 ? (_data.Db.Find(rec)?.Name ?? "Resource")
                 : "missing building";
         if (d.Kind == CustomDutyKind.HaulStorage
-            && world.Machines.Find(d.Site) is { } m && m.Data.IsAutomatic && (m.Data.IsProducer || m.Data.IsFuelGenerator))
+            && world.Machines.Find(d.Site) is { } m && (IsFillableWorkstation(m) || (m.Data.IsAutomatic && m.Data.IsProducer)))
             return $"Fill: {siteName}";
         return d.Kind switch
         {
@@ -255,6 +255,7 @@ public sealed partial class FiefdomSystem
             case "porter":
                 def.Duties.Add(new CustomDuty(CustomDutyKind.DeliverMeals));
                 def.Duties.Add(new CustomDuty(CustomDutyKind.TidyItems));
+                def.Duties.Add(new CustomDuty(CustomDutyKind.FillWorkstations));
                 return;
             case "jailor":
                 def.Duties.Add(new CustomDuty(CustomDutyKind.Jailor));
@@ -728,7 +729,13 @@ public sealed partial class FiefdomSystem
                             break;
                         case CustomDutyKind.HaulStorage:
                             if (world.Buildings.Find(d.Site) is { Complete: true, Destroyed: false })
-                                _wanted.Add((new GivenJob(TaskType.OperateStorage, d.Site), TaskType.OperateStorage));
+                            {
+                                var hm = world.Machines.Find(d.Site);
+                                if (hm is null || !hm.Data.IsAutomatic || IsFillableWorkstation(hm))
+                                    AddWantedUnique(new GivenJob(TaskType.OperateStorage, d.Site), TaskType.OperateStorage);
+                                if (hm is { Data: { IsAutomatic: true, IsProducer: true } })
+                                    AddWantedUnique(new GivenJob(TaskType.OperateAutomaticMachinery, d.Site), TaskType.OperateAutomaticMachinery);
+                            }
                             break;
                         case CustomDutyKind.StandPost:
                             if (world.Buildings.Find(d.Site) is { Complete: true, Destroyed: false })
@@ -758,6 +765,7 @@ public sealed partial class FiefdomSystem
                             break;
                     }
                 }
+                OrderMachineFillsBeforeStorage(world);
             }
             else
             {
@@ -830,22 +838,89 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Dynamically adds <see cref="TaskType.OperateStorage"/> for every completed automatic machine and fuel generator in <paramref name="town"/>.
+    /// Whether <paramref name="m"/> is a production workstation whose inputs a hauler can fill with <see cref="TaskType.OperateStorage"/>:
+    /// either an automatic producer/fuel generator with inputs (Auto-Loom, Iron Refinery III/IV, Steel Refinery III, Bread Oven, Fuel Generator, etc.)
+    /// or a manual production building with inputs (Iron Refinery I/II, Fabric Loom, Crafting Benches, Farms, Refineries, etc.).
+    /// </summary>
+    static bool IsFillableWorkstation(Machine m)
+    {
+        if (m.Inputs.Length == 0 && !m.Data.IsCrafting) return false;
+        if (m.Data.IsHauledAutomatic) return true;
+        return m.Data.IsProductionBuilding && !m.Data.IsAutomatic
+            && !((m.Data.IsStorageBuilding || m.Data.IsFurnace) && m.Storage is not null);
+    }
+
+    /// <summary>
+    /// Dynamically adds <see cref="TaskType.OperateStorage"/> (fill inputs) for every completed automatic or manual workstation with inputs in
+    /// <paramref name="town"/>, followed by <see cref="TaskType.OperateAutomaticMachinery"/> (empty outputs) for every completed automatic producer.
     /// </summary>
     void AppendTownFillWorkstations(World world, PlayerTown town)
     {
-        var sites = new List<string>();
+        var fillSites = new List<string>();
+        var autoOutSites = new List<string>();
         foreach (var site in world.Buildings.All)
         {
             if (site.Owner != town.Owner || !site.Complete || site.Destroyed || TownOf(world, site) != town.Number) continue;
             if (world.Machines.Find(site.Id) is not { } m) continue;
-            if (m.Data.IsAutomatic && (m.Data.IsProducer || m.Data.IsFuelGenerator))
-                sites.Add(site.Id);
+            if (IsFillableWorkstation(m))
+                fillSites.Add(site.Id);
+            if (m.Data.IsAutomatic && m.Data.IsProducer)
+                autoOutSites.Add(site.Id);
         }
-        sites.Sort(StringComparer.Ordinal);
-        foreach (string siteId in sites)
+        fillSites.Sort(StringComparer.Ordinal);
+        autoOutSites.Sort(StringComparer.Ordinal);
+        foreach (string siteId in fillSites)
             AddWantedUnique(new GivenJob(TaskType.OperateStorage, siteId), TaskType.OperateStorage);
+        foreach (string siteId in autoOutSites)
+            AddWantedUnique(new GivenJob(TaskType.OperateAutomaticMachinery, siteId), TaskType.OperateAutomaticMachinery);
     }
+
+    /// <summary>
+    /// Moves machine-filling jobs (<see cref="TaskType.OperateStorage"/> on a fillable workstation and <see cref="TaskType.OperateAutomaticMachinery"/>)
+    /// ahead of storage-hauling jobs (<see cref="TaskType.OperateStorage"/> on a storage container or furnace) in <see cref="_wanted"/>.
+    /// Otherwise a higher-priority Haul-to-Storage job preempts the Fill-Machine job the moment the worker fetches an input from that storage and
+    /// immediately puts it back in an infinite loop.
+    /// </summary>
+    void OrderMachineFillsBeforeStorage(World world)
+    {
+        int firstStore = -1;
+        for (int i = 0; i < _wanted.Count; i++)
+        {
+            if (IsStorageHaulWanted(world, _wanted[i].Job))
+            {
+                firstStore = i;
+                break;
+            }
+        }
+        if (firstStore < 0) return;
+
+        int insertAt = firstStore;
+        for (int i = firstStore + 1; i < _wanted.Count; i++)
+        {
+            if (!IsMachineFillWanted(world, _wanted[i].Job)) continue;
+            var item = _wanted[i];
+            _wanted.RemoveAt(i);
+            _wanted.Insert(insertAt, item);
+            int lo = (insertAt + 1) * 64;
+            int hi = i * 64 + 63;
+            for (int r = 0; r < _rowRanks.Count; r++)
+            {
+                var (row, rank) = _rowRanks[r];
+                if (rank >= lo && rank < hi) _rowRanks[r] = (row, rank + 64);
+            }
+            insertAt++;
+        }
+    }
+
+    static bool IsStorageHaulWanted(World world, GivenJob job) =>
+        job.Type == TaskType.OperateStorage && job.Site.Length > 0
+        && world.Machines.Find(job.Site) is { Storage: not null } m
+        && (m.Data.IsStorageBuilding || m.Data.IsFurnace);
+
+    static bool IsMachineFillWanted(World world, GivenJob job) =>
+        job.Type == TaskType.OperateAutomaticMachinery
+        || (job.Type == TaskType.OperateStorage && job.Site.Length > 0
+            && world.Machines.Find(job.Site) is { } m && IsFillableWorkstation(m));
 
     /// <summary>
     /// Dynamically adds <see cref="TaskType.OperateMachinery"/> for every completed research bench in <paramref name="town"/> (highest tech level first).
@@ -1103,7 +1178,7 @@ public sealed partial class FiefdomSystem
             {
                 Job = jobIndex,
                 Point = site.Position,
-                Mode = (byte)SpeedMode.Walk,
+                Mode = (byte)SpeedMode.Free,
             });
         }
 
@@ -1218,8 +1293,33 @@ public sealed partial class FiefdomSystem
         for (int k = 0; k < cold.Jobs.Count; k++)
         {
             var job = cold.Jobs[k];
-            if (job.Type != TaskType.OperateMachinery || string.IsNullOrEmpty(job.Site)) continue;
+            if (string.IsNullOrEmpty(job.Site)) continue;
             if (world.Machines.Find(job.Site) is not { } m) continue;
+
+            if (job.Type == TaskType.OperateStorage)
+            {
+                if (!IsFillableWorkstation(m)) continue;
+                if (m.Craft is { Queue.Count: 0 }) continue;
+                foreach (var input in m.Inputs)
+                {
+                    if (input.Rate <= 0 || input.Count > 0) continue;
+                    if (!CarriesRecordAnywhere(inv, input.Item)
+                        && _data.Items.Create(input.Item, 1) is { } unit && !inv.HasRoomFor(unit))
+                        return true;
+                }
+                continue;
+            }
+
+            if (job.Type == TaskType.OperateAutomaticMachinery)
+            {
+                if (m.Output is { Count: > 0 } ao
+                    && !CarriesRecordAnywhere(inv, ao.Recipe.Item)
+                    && _data.Items.Create(ao.Recipe.Item, 1) is { } unit && !inv.HasRoomFor(unit))
+                    return true;
+                continue;
+            }
+
+            if (job.Type != TaskType.OperateMachinery) continue;
 
             if (m.Farm is { } farm)
             {
@@ -1293,11 +1393,16 @@ public sealed partial class FiefdomSystem
                 var job = cold.Jobs[k];
                 if (job.Type == TaskType.JobBuilder) { isBuilder = true; continue; }
                 if (string.IsNullOrEmpty(job.Site) || world.Machines.Find(job.Site) is not { } m) continue;
-                if (job.Type == TaskType.OperateMachinery)
+                if (job.Type == TaskType.OperateMachinery || (job.Type == TaskType.OperateStorage && !m.Data.IsStorageBuilding))
                 {
                     foreach (var input in m.Inputs)
                         if (input.Rate > 0 && !string.IsNullOrEmpty(input.Item))
                             _neededInputsScratch.Add(input.Item);
+                }
+                else if (job.Type == TaskType.OperateAutomaticMachinery)
+                {
+                    if (m.Output is { Recipe.Item.Length: > 0 } ao)
+                        _neededInputsScratch.Add(ao.Recipe.Item);
                 }
                 else if (job.Type == TaskType.OperateStorage && m.Data.IsStorageBuilding)
                 {
@@ -1417,7 +1522,7 @@ public sealed partial class FiefdomSystem
         if (!cold.Carrying.IsNone || !cold.CarriedBy.IsNone || Orders.Holding(cold)) return false;
         if (cold.InSomething == Meitou.Simulation.Locks.HeldState.Bed || task == CharacterTask.Sleep) return false;
         if (PlayerOrders.Holds(world, slot) || InLentSquad(cold) || _mustered.ContainsKey(TownKeyOf(town))) return false;
-        if (_traders.ContainsKey(id) || _traderTrips.ContainsKey(id) || _runners.ContainsKey(id) || _rounds.ContainsKey(id)) return false;
+        if (_traders.ContainsKey(id) || _traderTrips.ContainsKey(id) || _rounds.ContainsKey(id)) return false;
         if (_jailorRounds.ContainsKey(id) || _handlerRounds.ContainsKey(id) || _caravanGuards.ContainsKey(id)) return false;
         if (_patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id) || _carrying.ContainsKey(id)) return false;
         if (_corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id)) return false;
