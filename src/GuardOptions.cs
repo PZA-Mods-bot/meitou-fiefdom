@@ -13,17 +13,17 @@ namespace Fiefdom;
 static class GuardOptions
 {
     /// <summary>
-    /// The game's <see cref="SquadAi"/> flags guards and merchants keep: Heal (8), Help (16), Rescue (32), Share (64) and Feed (128).
-    /// Left out: Ditch (1), Sleep (2), Sit (4), Shoot First (256), Heal Neutrals (512) and Heal All (1024).
+    /// The game's <see cref="SquadAi"/> flags guards and merchants keep: Heal, Help, Rescue, Share, and Feed.
+    /// Left out: Ditch, Sleep, Sit, ShootFirst, HealNeutrals, and HealAll.
     /// </summary>
-    const SquadAi Kept = (SquadAi)(8 | 16 | 32 | 64 | 128);
+    const SquadAi Kept = SquadAi.Heal | SquadAi.Help | SquadAi.Rescue | SquadAi.Share | SquadAi.Feed;
 
     /// <summary>
-    /// The game's <see cref="SquadAi"/> flags residents keep: Ditch (1) plus <see cref="Kept"/>, so workers empty leftover crops, ore, water and
-    /// extra food into town stock instead of filling their inventory. Active traders, porters and jailors keep their cargo via
+    /// The game's <see cref="SquadAi"/> flags residents keep: <see cref="SquadAi.Ditch"/> plus <see cref="Kept"/>, so workers empty leftover crops,
+    /// ore, water and extra food into town stock instead of filling their inventory. Active traders, porters and jailors keep their cargo via
     /// <see cref="Meitou.Simulation.Items.IDitchItemFilter"/>.
     /// </summary>
-    const SquadAi ResidentKept = (SquadAi)1 | Kept;
+    const SquadAi ResidentKept = SquadAi.Ditch | Kept;
 
     /// <summary>
     /// Whether this game has per-squad options (always true on MeitouClient 0.27.0+).

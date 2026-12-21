@@ -42,6 +42,7 @@ public sealed class FiefdomMod : IMod
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.ExecutionRow, "Carrying out an execution");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.RestRow, "Resting");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.IdleRestRow, "Resting in town");
+        context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.UnloadRow, "Clearing excess items");
         context.AddSystem(FiefdomSystem.ModId, FiefdomSystem.Create, SystemAnchor.End);
         var viewCodec = new FiefdomViewCodec();
         if (MpBridge.Available)
@@ -306,6 +307,25 @@ public sealed class FiefdomMod : IMod
         }, hasField: true);
         // Kept last so the row numbers the test scripts use stay put.
         AddRow(context, "Fiefdom: restock town shops now (testing)", RestockShopsNow, hasField: true);
+        AddRow(context, "Fiefdom: mark box town stock (testing)", context =>
+        {
+            string siteId = (context.Field ?? "").Trim();
+            if (siteId.Length == 0) return "Give a storage site id.";
+            context.Enqueue(new SetMark(siteId, StorageMark.TownStock) { Tick = context.Tick });
+            return $"Marked {siteId} as Town stock.";
+        }, hasField: true);
+        AddRow(context, "Fiefdom: assign worker to line (testing)", context =>
+        {
+            string needle = (context.Field ?? "").Trim();
+            if (needle.Length == 0) return "Give part of a work line name.";
+            foreach (var town in FiefdomSystem.View.Details.Values.OrderBy(t => t.Number))
+            {
+                if (town.Lines.FirstOrDefault(l => l.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)) is not { } line) continue;
+                context.Enqueue(new AddWorker(town.Number, line.Key, CharacterId.None) { Tick = context.Tick });
+                return $"{town.Name}: assigning an idle resident to {line.Name} ({line.Key}).";
+            }
+            return $"No work line matching '{needle}'.";
+        }, hasField: true);
         context.Log($"{FiefdomSystem.RuleRecords.Count} buildings can take rules, {FiefdomSystem.StorageRecords.Count} are storage; {settlers}");
     }
 

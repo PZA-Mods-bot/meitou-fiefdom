@@ -55,6 +55,14 @@ public sealed partial class FiefdomSystem
     {
         var role = RoleOf(lid);
         if (IsGuard(lid) || role is TownRole.Guard or TownRole.GateGuard) return GuardOnShift(world, townKey, lid);
+        if (role is TownRole.PatrolLeader or TownRole.RoadGuard)
+        {
+            var p = role == TownRole.PatrolLeader ? PatrolLedBy(lid) : PatrolOfGuard(lid);
+            if (p is not null && OnDuty(p)) return true;
+            return PatrolShiftAt(PatrolHours(townKey), world.GameHours).On;
+        }
+        if (role == TownRole.CustomJob)
+            return CustomJobOf(lid) is { } def && OnShift(CustomJobShiftOf(def, lid), world.GameHours);
         if (role == TownRole.Post) return _holders.TryGetValue(lid, out var h) && OnShift(h.Shift, world.GameHours);
         return role != TownRole.None;
     }

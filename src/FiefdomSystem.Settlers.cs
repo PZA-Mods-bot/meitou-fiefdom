@@ -733,6 +733,7 @@ public sealed partial class FiefdomSystem
         StepJobUniforms(world);
         StepLife(world);
         StepErrands(world);
+        StepWorkerUnload(world);
         StepIdleLife(world);
         if (world.Tick % (SettlerEvery * 30) == 0)
         {
@@ -1269,17 +1270,6 @@ public sealed partial class FiefdomSystem
                 return;
             }
             var asm = dnSystem.GetType().Assembly;
-            if (asm.GetType("DynamicNames.DynamicNamesApi")?.GetMethod(
-                "TryGenerateName",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
-                [typeof(string), typeof(string), typeof(bool), typeof(ulong), typeof(HashSet<string>)]) is { ReturnType: var rt } pubApi
-                && rt == typeof(string))
-            {
-                s_dynamicNameGenerator = pubApi.CreateDelegate<Func<string?, string?, bool, ulong, HashSet<string>, string?>>();
-                s_dynamicNamesRegistry = dnSystem;
-                Log("connected optional settler naming bridge to Dynamic Names public API");
-                return;
-            }
             object? registry = null;
             object? dnSettings = null;
             foreach (var f in dnSystem.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public))
@@ -1412,10 +1402,15 @@ public sealed partial class FiefdomSystem
         ulong baseRoll = Rng.Hash(world.Seed, lid, RollPurpose, 0x4A3E);
         bool female = cold.Appearance?.Female ?? false;
 
+        string? raceName = cold.Race?.Name;
+        string? factionName = (uint)originFaction < (uint)_data.Factions.Count ? _data.Factions[originFaction].Name : null;
+        if (FiefdomApi.TryGenerateSettlerName(raceName, factionName, female, baseRoll, usedNames) is { Length: > 0 } apiName)
+        {
+            cold.Name = apiName;
+            return;
+        }
         if (s_dynamicNameGenerator is { } dynGen)
         {
-            string? raceName = cold.Race?.Name;
-            string? factionName = (uint)originFaction < (uint)_data.Factions.Count ? _data.Factions[originFaction].Name : null;
             if (dynGen(raceName, factionName, female, baseRoll, usedNames) is { Length: > 0 } dynName)
             {
                 cold.Name = dynName;
@@ -2196,7 +2191,7 @@ public sealed partial class FiefdomSystem
         {
             if (squad.Dead || !squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
             string leader = table.TryResolveNext(squad.Leader, out int ls) ? table.Cold(ls)?.Name ?? "?" : "none";
-            Log($"minds: {squad.Name} ({tag}): package {squad.Ai?.Current?.Id ?? "none"}, autonomous {squad.Autonomous}, independent {squad.Independent}, leader {leader}");
+            Log($"minds: {squad.Name} ({tag}): package {squad.Ai?.Current?.Id ?? "none"}, autonomous {squad.Autonomous}, independent {squad.Independent}, options {squad.OwnOptions?.ToString() ?? "faction"}, leader {leader}");
             foreach (var id in squad.Members)
             {
                 if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
@@ -2206,10 +2201,35 @@ public sealed partial class FiefdomSystem
                 bool patrol = AiSystem.WeighsGoal(world, slot, TaskType.PatrolTown);
                 bool passive = (cold.Orders & CharacterOrders.Passive) != 0;
                 string shown = PreviewJobTitleAt(cold.LastingId.Value, cold.Name, Meitou.Localisation.ShownPlace.Panel);
-                Log($"minds:   {cold.Name}: role {role}, goal {goal}, duty {duty}, task {(CharacterTask)table.Next[slot].Task}, jobs [{string.Join(", ", cold.Jobs.Select(j => j.Type))}], weighs patrol {patrol}, passive {passive}, shown \"{shown}\"");
+                string run = cold.Running is { } rt ? $"{rt.Row}({rt.Source},j={rt.Job},imp={rt.Implicit})" : "none";
+                Log($"minds:   {cold.Name}: role {role}, goal {goal}, duty {duty}, task {(CharacterTask)table.Next[slot].Task}, running {run}, jobs [{string.Join(", ", cold.Jobs.Select(j => string.IsNullOrEmpty(j.Site) ? j.Type.ToString() : $"{j.Type}@{j.Site}"))}], weighs patrol {patrol}, passive {passive}, shown \"{shown}\"");
                 if (cold.Inventory is { } worn)
-                    Log($"minds:     {cold.Name} wears: {string.Join(", ", worn.Items.Where(i => i.Section is { } sec && sec != Carried).Select(i => $"{i.Section} {i.Name}"))}; pack: {string.Join(", ", worn.Items.Where(i => i.Section == Carried).Select(i => $"{i.Name} x{i.Quantity}"))}");
+                {
+                    string bag = worn.Backpack?.Contents is { } bc && bc.Items.Count > 0
+                        ? $"; bag: {string.Join(", ", bc.Items.Select(i => $"{i.Name} x{i.Quantity}"))}"
+                        : "";
+                    Log($"minds:     {cold.Name} wears: {string.Join(", ", worn.Items.Where(i => i.Section is { } sec && sec != Carried).Select(i => $"{i.Section} {i.Name}"))}; pack: {string.Join(", ", worn.Items.Where(i => i.Section == Carried).Select(i => $"{i.Name} x{i.Quantity}"))}{bag}");
+                }
             }
+        }
+        foreach (var m in world.Machines.All)
+        {
+            if (world.Buildings.Find(m.Site) is not { Complete: true, Destroyed: false } site || !IsHumanFaction(world, site.Owner)) continue;
+            if (TownOf(world, site) <= 0) continue;
+            string mark = m.Storage is not null ? (IsTownStock(site) ? "TownStock" : "Keep") : "Machine";
+            var parts = new List<string>();
+            if (m.Storage is { } st)
+                parts.Add($"storage=[{string.Join(", ", st.Items.Select(i => $"{i.Name} x{i.Quantity}"))}]");
+            if (m.Inputs.Length > 0)
+                parts.Add($"in=[{string.Join(", ", m.Inputs.Select(i => $"{i.Item}:{i.Count}+{i.Level:0.##}"))}]");
+            if (m.Farm is { } f)
+                parts.Add($"farm(growth={f.Growth:0.##},harv={f.Harvested}/{f.Plants.Length},death={f.Death:0.##})");
+            if (m.Craft is { } cr)
+                parts.Add($"craft(q={cr.Queue.Count},done=[{string.Join(", ", cr.Done.Select(i => i.Name))}])");
+            if (m.Output is { } o)
+                parts.Add($"out={o.Recipe.Item}:{o.Count}/{o.Recipe.Capacity}");
+            if (parts.Count > 0)
+                Log($"machines: {site.Name} ({site.Id}) [{mark}]: {string.Join("; ", parts)}");
         }
     }
 

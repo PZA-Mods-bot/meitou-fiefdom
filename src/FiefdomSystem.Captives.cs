@@ -208,19 +208,33 @@ public sealed partial class FiefdomSystem
         foreach (var fails in (ReadOnlySpan<Dictionary<CharacterId, (int Count, Vector3 At, long Tick)>>)[_reachFails, _corpseCarryFails])
         {
             if (fails.Count == 0) continue;
-            _haulCharPruneScratch.Clear();
-            foreach (var (cid, f) in fails)
-                if (world.Tick - f.Tick > HaulFailMemory || !table.TryResolveNext(cid, out int hs) || !table.Next[hs].Alive)
-                    _haulCharPruneScratch.Add(cid);
-            for (int i = 0; i < _haulCharPruneScratch.Count; i++) fails.Remove(_haulCharPruneScratch[i]);
+            try
+            {
+                _haulCharPruneScratch.Clear();
+                foreach (var (cid, f) in fails)
+                    if (world.Tick - f.Tick > HaulFailMemory || !table.TryResolveNext(cid, out int hs) || !table.Next[hs].Alive)
+                        _haulCharPruneScratch.Add(cid);
+                for (int i = 0; i < _haulCharPruneScratch.Count; i++) fails.Remove(_haulCharPruneScratch[i]);
+            }
+            finally
+            {
+                _haulCharPruneScratch.Clear();
+            }
         }
         if (_cageFails.Count > 0)
         {
-            _haulCagePruneScratch.Clear();
-            foreach (var (cageId, f) in _cageFails)
-                if (world.Tick - f.Tick > HaulFailMemory || world.Fixtures.Find(cageId) is null)
-                    _haulCagePruneScratch.Add(cageId);
-            for (int i = 0; i < _haulCagePruneScratch.Count; i++) _cageFails.Remove(_haulCagePruneScratch[i]);
+            try
+            {
+                _haulCagePruneScratch.Clear();
+                foreach (var (cageId, f) in _cageFails)
+                    if (world.Tick - f.Tick > HaulFailMemory || world.Fixtures.Find(cageId) is null)
+                        _haulCagePruneScratch.Add(cageId);
+                for (int i = 0; i < _haulCagePruneScratch.Count; i++) _cageFails.Remove(_haulCagePruneScratch[i]);
+            }
+            finally
+            {
+                _haulCagePruneScratch.Clear();
+            }
         }
     }
 
@@ -297,10 +311,17 @@ public sealed partial class FiefdomSystem
 
         if (_captiveRetry.Count > 0)
         {
-            _haulCharPruneScratch.Clear();
-            foreach (var (cid, until) in _captiveRetry)
-                if (until <= world.Tick || !table.IsAlive(cid)) _haulCharPruneScratch.Add(cid);
-            for (int i = 0; i < _haulCharPruneScratch.Count; i++) _captiveRetry.Remove(_haulCharPruneScratch[i]);
+            try
+            {
+                _haulCharPruneScratch.Clear();
+                foreach (var (cid, until) in _captiveRetry)
+                    if (until <= world.Tick || !table.IsAlive(cid)) _haulCharPruneScratch.Add(cid);
+                for (int i = 0; i < _haulCharPruneScratch.Count; i++) _captiveRetry.Remove(_haulCharPruneScratch[i]);
+            }
+            finally
+            {
+                _haulCharPruneScratch.Clear();
+            }
         }
         PruneHaulFails(world);
         if (_noCarryOut.Count > 0)
@@ -309,20 +330,34 @@ public sealed partial class FiefdomSystem
 
         if (_captiveJobs.Count > 0)
         {
-            _captiveJobScratch.Clear();
-            foreach (var pair in _captiveJobs) _captiveJobScratch.Add((pair.Key, pair.Value));
-            for (int i = 0; i < _captiveJobScratch.Count; i++)
-                DriveCaptiveJob(world, _captiveJobScratch[i].GuardId, _captiveJobScratch[i].Job);
+            try
+            {
+                _captiveJobScratch.Clear();
+                foreach (var pair in _captiveJobs) _captiveJobScratch.Add((pair.Key, pair.Value));
+                for (int i = 0; i < _captiveJobScratch.Count; i++)
+                    DriveCaptiveJob(world, _captiveJobScratch[i].GuardId, _captiveJobScratch[i].Job);
+            }
+            finally
+            {
+                _captiveJobScratch.Clear();
+            }
         }
 
         if (world.Tick % 90 != 0) return;
 
         if (_foughtTown.Count > 0)
         {
-            _haulCharPruneScratch.Clear();
-            foreach (var (cid, seen) in _foughtTown)
-                if (world.Tick - seen > FoughtMemoryTicks || !table.IsAlive(cid)) _haulCharPruneScratch.Add(cid);
-            for (int i = 0; i < _haulCharPruneScratch.Count; i++) _foughtTown.Remove(_haulCharPruneScratch[i]);
+            try
+            {
+                _haulCharPruneScratch.Clear();
+                foreach (var (cid, seen) in _foughtTown)
+                    if (world.Tick - seen > FoughtMemoryTicks || !table.IsAlive(cid)) _haulCharPruneScratch.Add(cid);
+                for (int i = 0; i < _haulCharPruneScratch.Count; i++) _foughtTown.Remove(_haulCharPruneScratch[i]);
+            }
+            finally
+            {
+                _haulCharPruneScratch.Clear();
+            }
         }
 
         var combat = _combat;

@@ -548,11 +548,20 @@ public sealed partial class FiefdomSystem
 
     void PayHandlers(World world)
     {
+        IReadOnlySet<LastingId>? kept = null;
         foreach (var (id, key) in _handlers.ToList())
         {
             if (!_residents.TryGetValue(id, out var r)) { _handlers.Remove(id); continue; }
             var c = world.LastingIds.Find(new LastingId(id));
-            if (c.IsNone || !world.Characters.TryResolveNext(c, out int slot) || !world.Characters.Next[slot].Alive
+            if (c.IsNone)
+            {
+                kept ??= world.LastingIds.KeptIds();
+                if (kept.Contains(new LastingId(id))) continue;
+                _handlers.Remove(id);
+                _handlerRounds.Remove(id);
+                continue;
+            }
+            if (!world.Characters.TryResolveNext(c, out int slot) || !world.Characters.Next[slot].Alive
                 || world.Characters.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold)
             {
                 _handlers.Remove(id);
@@ -1004,18 +1013,62 @@ public sealed partial class FiefdomSystem
         }
     }
 
+    /// <summary>
+    /// Re-attaches any live player animal sitting in a Fiefdom town's autonomous animal or caravan squad whose tracking record
+    /// in <see cref="_animals"/> was previously lost (for example, when an older build dropped unloaded town animals).
+    /// </summary>
+    void RecoverOrphanedTownAnimals(World world)
+    {
+        var table = world.Characters;
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.Dead || !IsHumanFaction(world, squad.Faction)) continue;
+            if (!squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
+            string? townKey = tag.StartsWith(AnimalTag, StringComparison.Ordinal)
+                ? tag[AnimalTag.Length..]
+                : TownOfRoadTag(tag);
+            if (townKey is null || !_towns.ContainsKey(townKey)) continue;
+
+            foreach (var member in squad.Members)
+            {
+                if (!table.TryResolveNext(member, out int slot) || !table.Next[slot].Alive) continue;
+                if (table.Cold(slot) is not { IsPlayer: true, DiedTick: < 0, Medical.Dead: false } cold) continue;
+                if (!SquadRegistry.IsAnimal(cold)) continue;
+
+                ulong lid = world.LastingIds.GetOrGive(member).Value;
+                if (_animals.ContainsKey(lid)) continue;
+
+                _animals[lid] = new TownAnimal { Town = townKey, Name = cold.Name, Role = AnimalRole.Free, FromPlayer = true };
+                Log($"{townKey}: recovered orphaned town animal {cold.Name} from squad {squad.Name}");
+                _dirty = true;
+            }
+        }
+    }
+
     /// <summary>Periodic animal role driver: keeps Guard, Pack, CaravanGuard, and ModJob town animals on their assignments.</summary>
     void StepAnimals(World world)
     {
         if (world.Tick % 60 != 0) return;
-        if (_animals.Count == 0 && _handlers.Count == 0) return;
-        RepairMisplacedPackAnimalCargo(world);
+        if (world.Tick % 300 == 0) RecoverOrphanedTownAnimals(world);
+        if (_animals.Count == 0 && _handlers.Count == 0 && _customJobHolders.Count == 0) return;
+        if (_animals.Count > 0) RepairMisplacedPackAnimalCargo(world);
 
         var table = world.Characters;
+        IReadOnlySet<LastingId>? kept = null;
         foreach (var (id, rec) in _animals.ToList())
         {
             var c = world.LastingIds.Find(new LastingId(id));
-            if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
+            if (c.IsNone)
+            {
+                kept ??= world.LastingIds.KeptIds();
+                if (kept.Contains(new LastingId(id))) continue;
+                _animals.Remove(id);
+                _packManifests.Remove(id);
+                _animalTrainedTick.Remove(id);
+                _dirty = true;
+                continue;
+            }
+            if (!table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
                 || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold)
             {
                 _animals.Remove(id);
@@ -1148,11 +1201,20 @@ public sealed partial class FiefdomSystem
         if (_handlerStepScratch.Count == 0) return;
 
         var table = world.Characters;
+        IReadOnlySet<LastingId>? kept = null;
         foreach (var (id, key, isCustom) in _handlerStepScratch)
         {
             if (!_residents.ContainsKey(id)) { if (!isCustom) _handlers.Remove(id); _handlerRounds.Remove(id); continue; }
             var c = world.LastingIds.Find(new LastingId(id));
-            if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
+            if (c.IsNone)
+            {
+                kept ??= world.LastingIds.KeptIds();
+                _handlerRounds.Remove(id);
+                if (kept.Contains(new LastingId(id))) continue;
+                if (!isCustom) _handlers.Remove(id);
+                continue;
+            }
+            if (!table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
                 || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold)
             {
                 if (!isCustom) _handlers.Remove(id);

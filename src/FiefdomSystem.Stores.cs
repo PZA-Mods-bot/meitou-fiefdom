@@ -198,17 +198,51 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     /// Builds a new snapshot from the mod's squads and the player's boxes, and tells a Fiefdom town with townspeople and no town stock how to
     /// give them some. Runs in the serial slow step once a game second, and when a save has loaded or a new game started.
     /// </summary>
-    int _lastStoresSquadCount = -1;
-    int _lastStoresSlaveCount = -1;
+    ulong _lastStoresSignature;
+    bool _hasStoresSignature;
     long _lastStoresBoxTick = -1000;
 
+    void ResetStoreCache()
+    {
+        _lastStoresSignature = 0;
+        _hasStoresSignature = false;
+        _lastStoresBoxTick = -1000;
+    }
+
+    ulong ComputeStoreSignature(World world)
+    {
+        ulong sig = 14695981039346656037UL;
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.Dead || !squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
+            sig ^= (ulong)squad.Id * 1099511628211UL ^ Rng.StableHash(tag);
+            sig *= 1099511628211UL;
+        }
+        foreach (var (slaveId, rec) in _slaves)
+        {
+            sig ^= slaveId ^ Rng.StableHash(rec.Town);
+            sig *= 1099511628211UL;
+        }
+        foreach (var def in _customJobs.Values)
+            foreach (var d in def.Duties)
+                if (d.Kind == CustomDutyKind.HaulStorage && d.Site.Length > 0)
+                    sig = (sig ^ Rng.StableHash(d.Site)) * 1099511628211UL;
+        return sig;
+    }
+
+    bool StoresBoxesDue(World world) =>
+        !_hasStoresSignature
+        || world.Tick < _lastStoresBoxTick
+        || world.Tick - _lastStoresBoxTick >= SettlerEvery * 5
+        || ComputeStoreSignature(world) != _lastStoresSignature;
+
     /// <summary>
-    /// Refreshes lock-free character sets every second, and rebuilds the town squad/box snapshot when buildings, rules, marks, squad counts, or the
-    /// periodic safety interval require it.
+    /// Refreshes lock-free character sets every second, and rebuilds the town squad/box snapshot when buildings, rules, marks, squads, slaves,
+    /// custom hauling duties, or the periodic safety interval require it.
     /// </summary>
     void BuildStores(World world, bool rebuildBoxes = true)
     {
-        if (_traders.Count == 0 && _traderTrips.Count == 0 && _rounds.Count == 0 && _jailorRounds.Count == 0 && _handlerRounds.Count == 0)
+        if (_traders.Count == 0 && _traderTrips.Count == 0 && _rounds.Count == 0 && _jailorRounds.Count == 0 && _handlerRounds.Count == 0 && _unloadRounds.Count == 0)
         {
             if (_keepDitch.Count > 0) _keepDitch = [];
         }
@@ -224,6 +258,8 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
             foreach (ulong id in _jailorRounds.Keys)
                 if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) keep.Add(c);
             foreach (ulong id in _handlerRounds.Keys)
+                if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) keep.Add(c);
+            foreach (ulong id in _unloadRounds.Keys)
                 if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) keep.Add(c);
             _keepDitch = keep;
         }
@@ -273,8 +309,8 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
 
         if (!rebuildBoxes) return;
 
-        _lastStoresSquadCount = (world.Squads.All as IReadOnlyCollection<Meitou.Simulation.Factions.Squad>)?.Count ?? -1;
-        _lastStoresSlaveCount = _slaves.Count;
+        _lastStoresSignature = ComputeStoreSignature(world);
+        _hasStoresSignature = true;
         _lastStoresBoxTick = world.Tick;
 
         var squads = SquadTowns(world);

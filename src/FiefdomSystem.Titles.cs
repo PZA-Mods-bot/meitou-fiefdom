@@ -334,13 +334,27 @@ public sealed partial class FiefdomSystem
         return kind is not null && (!string.IsNullOrWhiteSpace(kind.DefaultTitleBefore) || !string.IsNullOrWhiteSpace(kind.DefaultTitleAfter));
     }
 
+    string NormalizeTitleKey(string rawKey)
+    {
+        string key = rawKey.Trim();
+        if (key.StartsWith("custom:", StringComparison.Ordinal))
+        {
+            string id = key["custom:".Length..];
+            if (_customJobs.ContainsKey(id) && FiefdomApi.FindJobKind(id) is null)
+                return CustomJobTitleKey(id);
+        }
+        return key;
+    }
+
     /// <summary>
     /// Applies a <see cref="SetJobTitle"/> command and immediately refreshes shown names.
     /// </summary>
     internal void Apply(World world, SetJobTitle command)
     {
         if (string.IsNullOrWhiteSpace(command.TitleKey)) return;
-        string key = command.TitleKey.Trim();
+        string key = NormalizeTitleKey(command.TitleKey);
+        if (key.StartsWith(CustomJobLine, StringComparison.Ordinal))
+            _titles.Remove("custom:" + key[CustomJobLine.Length..]);
         var title = new JobTitle(JobTitle.Clean(command.Before), JobTitle.Clean(command.After));
         if (title.IsEmpty && !HasCustomDefault(key)) _titles.Remove(key);
         else _titles[key] = title;
@@ -361,8 +375,9 @@ public sealed partial class FiefdomSystem
             var def = new JobTitle(JobTitle.Clean(kind.DefaultTitleBefore), JobTitle.Clean(kind.DefaultTitleAfter));
             if (!def.IsEmpty) map[key] = def;
         }
-        foreach (var (key, title) in _titles)
+        foreach (var (rawKey, title) in _titles)
         {
+            string key = NormalizeTitleKey(rawKey);
             if (title.IsEmpty) map.Remove(key);
             else map[key] = title;
         }

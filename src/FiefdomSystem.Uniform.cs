@@ -184,7 +184,18 @@ public sealed partial class FiefdomSystem
 
         if (clear)
         {
-            if (!state.JobUniforms.Remove(jobKey)) return;
+            if (!state.JobUniforms.Remove(jobKey, out var clearedEntries)) return;
+            if (jobKey == GateGuardUniformKey && clearedEntries.Count > 0)
+            {
+                var gTable = world.Characters;
+                foreach (var (gid, gInfo) in _gateGuards)
+                {
+                    if (gInfo.Town != state.Key) continue;
+                    var gc = world.LastingIds.Find(new LastingId(gid));
+                    if (!gc.IsNone && gTable.TryResolveNext(gc, out int gSlot) && gTable.Cold(gSlot) is { } gCold && _residents.TryGetValue(gid, out var gRes))
+                        HandInUniform(world, town, state, gCold, world.Buildings.Find(gRes.Home), clearedEntries);
+                }
+            }
             state.Tell(now, $"cleared the {UniformLabel(jobKey)} uniform");
             Log($"{town.Name}: cleared {jobKey} uniform");
             _dirty = true;
@@ -250,9 +261,17 @@ public sealed partial class FiefdomSystem
     /// Effective guard uniform entries for guard <paramref name="id"/>: gate-specific uniform when they are a gate guard and one is set, else
     /// the town's main guard uniform.
     /// </summary>
-    IReadOnlyList<string> EffectiveGuardUniformEntries(TownState state, ulong id) =>
-        id != 0 && IsGateGuard(id) && state.JobUniforms.TryGetValue(GateGuardUniformKey, out var gateEntries) && gateEntries.Count > 0
-            ? gateEntries : state.Uniform;
+    IReadOnlyList<string> AllGuardUniformEntries(TownState state)
+    {
+        if (!state.JobUniforms.TryGetValue(GateGuardUniformKey, out var gateEntries) || gateEntries.Count == 0)
+            return state.Uniform;
+        if (state.Uniform.Count == 0) return gateEntries;
+        var combined = new List<string>(state.Uniform.Count + gateEntries.Count);
+        combined.AddRange(state.Uniform);
+        foreach (string e in gateEntries)
+            if (!combined.Contains(e)) combined.Add(e);
+        return combined;
+    }
 
     /// <summary>
     /// The weapon a character carries ready (on the back or hip), or null.
@@ -342,10 +361,11 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         foreach (var (town, state) in LiveTowns(world))
         {
-            bool hasGateUniform = state.JobUniforms.TryGetValue(GateGuardUniformKey, out var gateEntries) && gateEntries.Count > 0;
-            if (state.Uniform.Count == 0 && !hasGateUniform) continue;
             var townUniform = UniformOf(state).ToList();
-            var gateUniform = hasGateUniform ? UniformEntries(gateEntries).ToList() : townUniform;
+            var gateUniform = state.JobUniforms.TryGetValue(GateGuardUniformKey, out var gateEntries) && gateEntries.Count > 0
+                ? UniformEntries(gateEntries).ToList() : [];
+            bool useGateUniform = gateUniform.Count > 0;
+            if (townUniform.Count == 0 && !useGateUniform) continue;
             var lacking = new SortedDictionary<string, int>(StringComparer.Ordinal);
             bool touched = false;
             var townArmories = Guardhouses(world, town).SelectMany(h => ArmoriesOf(world, h.Site)).ToList();
@@ -368,7 +388,7 @@ public sealed partial class FiefdomSystem
                     // If this guard-class custom job holder has their own custom job uniform configured, let StepJobUniforms dress them instead.
                     if (_customJobHolders.TryGetValue(id, out var cjId) && state.JobUniforms.TryGetValue(CustomJobLine + cjId, out var cjU) && cjU.Count > 0)
                         continue;
-                    var memberUniform = hasGateUniform && IsGateGuard(id) ? gateUniform : townUniform;
+                    var memberUniform = useGateUniform && IsGateGuard(id) ? gateUniform : townUniform;
                     if (memberUniform.Count == 0) continue;
                     foreach (var (slotName, record) in memberUniform)
                     {
@@ -461,14 +481,17 @@ public sealed partial class FiefdomSystem
         int oldX = old?.X ?? 0, oldY = old?.Y ?? 0;
         if (old is not null)
         {
-            // The guard's own piece is theirs: into their pack, else into town stock; never the armory.
+            // Store replaced clothes/gear in non-armory town stock first so guards do not clog their inventory; fall back to their pack only if no box has room.
             inv.Remove(old);
-            if (inv.HasRoomIn(Carried, old) && inv.AddTo(Carried, old)) putOld = "their pack";
-            else if (FindTidyBox(world, town.Number, old) is { } boxId && !armories.Any(a => a.Id == boxId)
+            if (FindTidyBox(world, town.Number, old) is { } boxId && !armories.Any(a => a.Id == boxId)
                 && world.Machines.Find(boxId)?.Storage is { } box && box.AddTo(Carried, old))
             {
                 putOld = $"town stock {boxId}";
                 oldBox = box;
+            }
+            else if (inv.HasRoomIn(Carried, old) && inv.AddTo(Carried, old))
+            {
+                putOld = "their pack";
             }
             if (putOld is null)
             {
@@ -515,8 +538,7 @@ public sealed partial class FiefdomSystem
     void HandInGuardUniform(World world, CharacterCold cold, string houseId, string townKey)
     {
         var state = TownOf(townKey);
-        ulong id = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
-        var entries = EffectiveGuardUniformEntries(state, id);
+        var entries = AllGuardUniformEntries(state);
         if (entries.Count == 0) return;
         foreach (var (town, s) in LiveTowns(world))
             if (s.Key == townKey)
@@ -562,13 +584,14 @@ public sealed partial class FiefdomSystem
     /// </summary>
     (string From, string To, string Record)? ArmoryNeed(World world, PlayerTown town, TownState state, Inventory porter)
     {
-        bool hasGateUniform = state.JobUniforms.TryGetValue(GateGuardUniformKey, out var gateEntries) && gateEntries.Count > 0;
-        if (state.Uniform.Count == 0 && !hasGateUniform) return null;
-        var table = world.Characters;
         var townUniform = UniformOf(state).ToList();
-        var gateUniform = hasGateUniform ? UniformEntries(gateEntries).ToList() : townUniform;
+        var gateUniform = state.JobUniforms.TryGetValue(GateGuardUniformKey, out var gateEntries) && gateEntries.Count > 0
+            ? UniformEntries(gateEntries).ToList() : [];
+        bool useGateUniform = gateUniform.Count > 0;
+        if (townUniform.Count == 0 && !useGateUniform) return null;
+        var table = world.Characters;
         var allPieces = new List<(string Slot, string Record)>(townUniform);
-        if (hasGateUniform)
+        if (useGateUniform)
         {
             foreach (var p in gateUniform)
                 if (!allPieces.Contains(p)) allPieces.Add(p);
@@ -590,7 +613,7 @@ public sealed partial class FiefdomSystem
                     if (!table.TryResolveNext(member, out int slot) || !table.Next[slot].Alive) continue;
                     if (table.Cold(slot) is not { Medical.Dead: false, LastingId.IsNone: false, Inventory: { } inv } c) continue;
                     ulong mid = c.LastingId.Value;
-                    var memberUniform = hasGateUniform && IsGateGuard(mid) ? gateUniform : townUniform;
+                    var memberUniform = useGateUniform && IsGateGuard(mid) ? gateUniform : townUniform;
                     if (!memberUniform.Contains((slotName, record))) continue;
                     if (UniformPieceOn(inv, slotName, record) is not null || _unfit.Contains((mid, record))) continue;
                     missing++;
@@ -772,13 +795,17 @@ public sealed partial class FiefdomSystem
         int oldX = old?.X ?? 0, oldY = old?.Y ?? 0;
         if (old is not null)
         {
+            // Store replaced clothes/gear in non-armory town stock first so workers keep free inventory space for water, crops, and crafted gear.
             inv.Remove(old);
-            if (keepOldInPack && inv.HasRoomIn(Carried, old) && inv.AddTo(Carried, old)) putOld = "their pack";
-            else if (FindTidyBox(world, town.Number, old) is { } boxId && !allArmories.Contains(boxId)
+            if (FindTidyBox(world, town.Number, old) is { } boxId && !allArmories.Contains(boxId)
                 && world.Machines.Find(boxId)?.Storage is { } box && box.AddTo(Carried, old))
             {
                 putOld = $"town stock {boxId}";
                 oldBox = box;
+            }
+            else if (keepOldInPack && inv.HasRoomIn(Carried, old) && inv.AddTo(Carried, old))
+            {
+                putOld = "their pack";
             }
             if (putOld is null)
             {

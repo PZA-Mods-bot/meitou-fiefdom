@@ -91,7 +91,10 @@ static class JobOffers
             bool forPeople = (offer.Takers & ModJobTakers.People) != 0;
             bool forAnimals = (offer.Takers & ModJobTakers.Animals) != 0;
             if (!forPeople && !forAnimals) continue;
-            offers.Add(new OfferedJob((int)offer.Type, new HashSet<string>(offer.Buildings, StringComparer.Ordinal), offer.Caption, forPeople, forAnimals));
+            var buildings = offer.Buildings is null
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : new HashSet<string>(offer.Buildings, StringComparer.Ordinal);
+            offers.Add(new OfferedJob((int)offer.Type, buildings, offer.Caption ?? "", forPeople, forAnimals));
         }
         return offers;
     }

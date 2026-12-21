@@ -77,8 +77,9 @@ sealed class FiefdomUi : IUiExtension
         get => s_openWindow;
         set
         {
-            if (value is not null && s_openWindow is null) FiefdomSystem.RequestViewRefresh();
+            bool opening = value is not null && s_openWindow is null;
             s_openWindow = value;
+            if (opening) FiefdomSystem.RequestViewRefresh();
         }
     }
     internal static bool IsWindowOpen => s_openWindow is not null;

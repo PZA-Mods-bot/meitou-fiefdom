@@ -1500,11 +1500,14 @@ public sealed partial class FiefdomSystem
                             TaskStart.End(world, slot, TaskEnd.Stopped);
                         cold.Jobs.Insert(0, new PermaJob((TaskType)GateGuardRow, gate.Id));
                         jobIdx = 0;
-                        if (!woke) DecisionSystem.Request(world, slot);
-                    }
-                    else if ((jobsOff || newlyActive) && !woke)
-                    {
                         DecisionSystem.Request(world, slot);
+                    }
+                    else
+                    {
+                        if (cold.Jobs[jobIdx].Site != gate.Id)
+                            cold.Jobs[jobIdx] = new PermaJob((TaskType)GateGuardRow, gate.Id);
+                        if ((jobsOff || newlyActive) && !woke)
+                            DecisionSystem.Request(world, slot);
                     }
 
                     if (cold.Running is not { Row: (TaskType)GateGuardRow }) continue;

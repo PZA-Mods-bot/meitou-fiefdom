@@ -235,7 +235,8 @@ public sealed record ResidentSummary(
 }
 
 /// <summary>
-/// Read-only snapshot of a staffed or configured Fiefdom shop counter exposed to external economy and trade mods (such as TradeJobs).
+/// Immutable snapshot of a staffed or configured Fiefdom shop counter exposed to external economy and trade mods. Query on the simulation
+/// thread via <see cref="FiefdomApi.GetTownShops"/>.
 /// </summary>
 public sealed record ShopSummary(
     string CounterSiteId,
@@ -533,6 +534,61 @@ public static partial class FiefdomApi
     {
         ArgumentNullException.ThrowIfNull(world);
         return SystemOf(world) is { } sys ? sys.GetShopSummaries(world, townKey) : [];
+    }
+
+    static readonly List<(string Id, Func<string?, string?, bool, ulong, IReadOnlySet<string>, string?> Generator)> s_nameGenerators = [];
+    static volatile bool s_hasNameGenerators;
+
+    /// <summary>
+    /// Registers an optional deterministic personal-name generator for newly admitted settlers who lack a personal name or collide with an
+    /// existing living character's name. Receives (raceName, factionName, female, deterministicSeed, usedNames) and returns a chosen name
+    /// or null to fall through.
+    /// </summary>
+    public static void RegisterNameGenerator(string id, Func<string?, string?, bool, ulong, IReadOnlySet<string>, string?> generator)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Generator id is required.", nameof(id));
+        ArgumentNullException.ThrowIfNull(generator);
+        lock (s_gate)
+        {
+            s_nameGenerators.RemoveAll(g => string.Equals(g.Id, id, StringComparison.Ordinal));
+            s_nameGenerators.Add((id, generator));
+            s_nameGenerators.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
+            s_hasNameGenerators = s_nameGenerators.Count > 0;
+        }
+    }
+
+    /// <summary>
+    /// Unregisters a previously registered settler name generator.
+    /// </summary>
+    public static bool UnregisterNameGenerator(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return false;
+        lock (s_gate)
+        {
+            int removed = s_nameGenerators.RemoveAll(g => string.Equals(g.Id, id, StringComparison.Ordinal));
+            s_hasNameGenerators = s_nameGenerators.Count > 0;
+            return removed > 0;
+        }
+    }
+
+    internal static string? TryGenerateSettlerName(string? raceName, string? factionName, bool female, ulong seed, HashSet<string> usedNames)
+    {
+        if (!s_hasNameGenerators) return null;
+        (string Id, Func<string?, string?, bool, ulong, IReadOnlySet<string>, string?> Generator)[] snapshot;
+        lock (s_gate) snapshot = [.. s_nameGenerators];
+        foreach (var (id, gen) in snapshot)
+        {
+            try
+            {
+                if (gen(raceName, factionName, female, seed, usedNames) is { Length: > 0 } picked && !usedNames.Contains(picked))
+                    return picked;
+            }
+            catch (Exception ex)
+            {
+                FiefdomSystem.Log($"name generator {id} threw: {ex.Message}");
+            }
+        }
+        return null;
     }
 
 

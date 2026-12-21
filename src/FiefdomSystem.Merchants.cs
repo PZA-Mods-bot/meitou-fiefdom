@@ -557,10 +557,20 @@ public sealed partial class FiefdomSystem : IChooserOwner
         // The guard uniform and per-job/slave uniforms: keep one of each piece per active holder back, so merchants never buy what uniforms need.
         if (TownOf(key) is { } state)
         {
+            var gateUniform = state.JobUniforms.TryGetValue(GateGuardUniformKey, out var gateEntries) && gateEntries.Count > 0
+                ? UniformEntries(gateEntries).ToList() : [];
+            bool useGateUniform = gateUniform.Count > 0;
             if (state.Uniform.Count > 0)
             {
-                int guards = _residents.Count(r => r.Value.Town == key && IsGuard(r.Key));
-                foreach (var (_, record) in UniformOf(state)) needs[record] = needs.GetValueOrDefault(record) + guards;
+                int guards = _residents.Count(r => r.Value.Town == key && IsGuard(r.Key) && (!useGateUniform || !IsGateGuard(r.Key)));
+                if (guards > 0)
+                    foreach (var (_, record) in UniformOf(state)) needs[record] = needs.GetValueOrDefault(record) + guards;
+            }
+            if (useGateUniform)
+            {
+                int gateGuards = _residents.Count(r => r.Value.Town == key && IsGateGuard(r.Key));
+                if (gateGuards > 0)
+                    foreach (var (_, record) in gateUniform) needs[record] = needs.GetValueOrDefault(record) + gateGuards;
             }
             if (state.JobUniforms.Count > 0)
             {
@@ -668,6 +678,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
         chooser.Jobs((TaskType)StandPostRow, new StandPostJob(this));
         chooser.Jobs((TaskType)ExecutionRow, new ExecutionJobSource(this));
         chooser.Jobs((TaskType)RestRow, new RestJobSource(this));
+        chooser.Jobs((TaskType)UnloadRow, new UnloadJobSource(this));
         foreach (var kind in FiefdomApi.JobKinds)
             if (kind.JobSource is { } source) chooser.Jobs(kind.Task, source);
     }

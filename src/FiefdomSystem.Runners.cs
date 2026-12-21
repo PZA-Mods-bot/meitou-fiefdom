@@ -410,14 +410,33 @@ public sealed partial class FiefdomSystem
         }
         if (_runnerStepScratch.Count == 0) return;
 
+        IReadOnlySet<LastingId>? kept = null;
         foreach (var (id, key, isCustom, canMeals, canTidy) in _runnerStepScratch)
         {
-            var c = world.LastingIds.Find(new LastingId(id));
-            if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold
-                || !_residents.ContainsKey(id) || !live.TryGetValue(key, out var town))
+            if (!_residents.ContainsKey(id))
             {
-                if (!c.IsNone && table.TryResolveNext(c, out int s2) && table.Cold(s2) is { } gone) DropRunnerJob(world, c, s2, gone);
                 if (!isCustom) _runners.Remove(id);
+                _rounds.Remove(id);
+                continue;
+            }
+            var c = world.LastingIds.Find(new LastingId(id));
+            if (c.IsNone)
+            {
+                kept ??= world.LastingIds.KeptIds();
+                _rounds.Remove(id);
+                if (kept.Contains(new LastingId(id))) continue;
+                if (!isCustom) _runners.Remove(id);
+                continue;
+            }
+            if (!table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold)
+            {
+                if (table.TryResolveNext(c, out int s2) && table.Cold(s2) is { } gone) DropRunnerJob(world, c, s2, gone);
+                if (!isCustom) _runners.Remove(id);
+                _rounds.Remove(id);
+                continue;
+            }
+            if (!live.TryGetValue(key, out var town))
+            {
                 _rounds.Remove(id);
                 continue;
             }

@@ -71,21 +71,23 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     const int SaveVersion = 39;
 
     /// <summary>
-    /// How often, in ticks, the view is rebuilt while the Town window is open (or in multiplayer) when nothing the system knows of has changed.
+    /// How often, in ticks, simulation pruning runs and the view is rebuilt while the Town window is open (or in multiplayer).
     /// </summary>
     const int RefreshEvery = 100;
 
     /// <summary>
-    /// How often, in ticks, the view is rebuilt in single-player while the Town window is closed and nothing changed.
+    /// How often, in ticks, the UI view is rebuilt in single-player while the Town window is closed and nothing changed.
     /// </summary>
     const int ClosedWindowRefreshEvery = 300;
 
-    static volatile bool s_viewRequested;
+    static int s_viewRequested;
+    long _lastViewBuildTick = -1000;
 
     /// <summary>
     /// Requests a fresh <see cref="View"/> snapshot on the next slow step (for example, when the player opens the Town window).
+    /// Never mutates simulation state.
     /// </summary>
-    internal static void RequestViewRefresh() => s_viewRequested = true;
+    internal static void RequestViewRefresh() => Interlocked.Exchange(ref s_viewRequested, 1);
 
     /// <summary>
     /// The latest view, for the interface's thread.
@@ -497,18 +499,17 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         }
 
         bool built = world.Buildings.Revision != _seenRevision;
-        bool requested = s_viewRequested;
-        if (requested) s_viewRequested = false;
-        int refreshEvery = FiefdomUi.IsWindowOpen || MpBridge.SeatCount(world) > 1 ? RefreshEvery : ClosedWindowRefreshEvery;
-        if (!_dirty && !built && !requested && world.Tick % refreshEvery != 0)
+        bool dirtyOrBuilt = _dirty || built;
+        bool simRefresh = dirtyOrBuilt || world.Tick % RefreshEvery == 0;
+        bool viewRequested = Interlocked.Exchange(ref s_viewRequested, 0) != 0;
+
+        if (!simRefresh)
         {
-            if (settle)
+            if (settle) BuildStores(world, rebuildBoxes: StoresBoxesDue(world));
+            if (viewRequested && ReferenceEquals(_hookWorld, world))
             {
-                int squadCount = (world.Squads.All as IReadOnlyCollection<Meitou.Simulation.Factions.Squad>)?.Count ?? -1;
-                bool boxesDue = _lastStoresSquadCount != squadCount
-                    || _lastStoresSlaveCount != _slaves.Count
-                    || world.Tick - _lastStoresBoxTick >= SettlerEvery * 5;
-                BuildStores(world, rebuildBoxes: boxesDue);
+                _lastViewBuildTick = world.Tick;
+                View = Build(world);
             }
             return;
         }
@@ -518,7 +519,18 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         Forget(world);
         BuildStores(world, rebuildBoxes: true);
         RebuildBedFilter();
-        View = Build(world);
+
+        bool viewDue = dirtyOrBuilt
+            || viewRequested
+            || FiefdomUi.IsWindowOpen
+            || MpBridge.SeatCount(world) > 1
+            || world.Tick < _lastViewBuildTick
+            || world.Tick - _lastViewBuildTick >= ClosedWindowRefreshEvery;
+        if (viewDue)
+        {
+            _lastViewBuildTick = world.Tick;
+            View = Build(world);
+        }
     }
 
     /// <summary>
@@ -578,6 +590,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _trips.Clear();
         ClearRunnersRuntime();
         _idleSince.Clear();
+        ClearUnloadRuntime();
+        _squadOptionsSent.Clear();
         _cosmeticWalking.Clear();
         _jailorRounds.Clear();
         _captiveJobs.Clear();
@@ -603,10 +617,17 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _hireTalkBySeat.Clear();
         _caravanLook = 0;
         _reattach = true;
+        Interlocked.Exchange(ref s_viewRequested, 0);
+        ResetStoreCache();
         ReattachLent(world);
-        if (fromSave) AdoptReloadedBedHealers(world, clearPending: false);
-        BuildStores(world);
+        if (fromSave)
+        {
+            AdoptReloadedBedHealers(world, clearPending: false);
+            RecoverOrphanedTownAnimals(world);
+        }
+        BuildStores(world, rebuildBoxes: true);
         RebuildBedFilter();
+        _lastViewBuildTick = world.Tick;
         View = Build(world);
     }
 
