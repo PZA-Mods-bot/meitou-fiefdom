@@ -270,13 +270,13 @@ public sealed partial class FiefdomSystem
 
             // Per-character town commands: check the resident's / animal's / slave's town.
             case EvictResident er:
-                return ResidentManageableBySeat(world, er.Character, seat);
+                return ResidentManageableBySeat(world, er.Character, seat, er.LastingId);
             case ReclaimResident rr:
                 return ResidentManageableBySeat(world, rr.Character, seat);
             case ReleaseGuard rg:
-                return ResidentManageableBySeat(world, rg.Character, seat);
+                return ResidentManageableBySeat(world, rg.Character, seat, rg.LastingId);
             case ClearPost cp:
-                return ResidentManageableBySeat(world, cp.Character, seat);
+                return ResidentManageableBySeat(world, cp.Character, seat, cp.LastingId);
             case SetShift sh:
                 return ResidentManageableBySeat(world, sh.Character, seat);
             case ReclaimAnimal ra:
@@ -413,10 +413,10 @@ public sealed partial class FiefdomSystem
         return _residents.TryGetValue(cold.LastingId.Value, out var res) && TownOwnerIndex(world, res.Town) == seat.FactionIndex;
     }
 
-    bool ResidentManageableBySeat(World world, CharacterId character, MpBridge.SeatInfo seat)
+    bool ResidentManageableBySeat(World world, CharacterId character, MpBridge.SeatInfo seat, ulong fallbackId = 0)
     {
-        if (!world.Characters.TryResolveNext(character, out int slot) || world.Characters.Cold(slot) is not { LastingId.IsNone: false } cold) return false;
-        return _residents.TryGetValue(cold.LastingId.Value, out var res) && TownKeyManageableBySeat(world, res.Town, seat);
+        ulong id = ResidentLasting(world, character, fallbackId);
+        return id != 0 && _residents.TryGetValue(id, out var res) && TownKeyManageableBySeat(world, res.Town, seat);
     }
 
     bool AnimalManageableBySeat(World world, CharacterId animal, MpBridge.SeatInfo seat)

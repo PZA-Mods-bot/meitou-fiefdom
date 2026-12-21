@@ -256,6 +256,12 @@ public sealed partial class FiefdomSystem
                 def.Duties.Add(new CustomDuty(CustomDutyKind.DeliverMeals));
                 def.Duties.Add(new CustomDuty(CustomDutyKind.TidyItems));
                 def.Duties.Add(new CustomDuty(CustomDutyKind.FillWorkstations));
+                def.Duties.Add(new CustomDuty(CustomDutyKind.HaulAllStorage));
+                return;
+            case "butcher":
+                def.Duties.Add(new CustomDuty(CustomDutyKind.Butcher));
+                def.Duties.Add(new CustomDuty(CustomDutyKind.TidyItems));
+                def.Duties.Add(new CustomDuty(CustomDutyKind.HaulAllStorage));
                 return;
             case "jailor":
                 def.Duties.Add(new CustomDuty(CustomDutyKind.Jailor));
@@ -427,7 +433,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     static readonly CustomDutyKind[] s_rowDuties =
     [
-        CustomDutyKind.BeastHandler, CustomDutyKind.DeliverMeals, CustomDutyKind.Jailor, CustomDutyKind.GuardGate,
+        CustomDutyKind.BeastHandler, CustomDutyKind.DeliverMeals, CustomDutyKind.Butcher, CustomDutyKind.Jailor, CustomDutyKind.GuardGate,
         CustomDutyKind.StewardDuties, CustomDutyKind.StandPost,
     ];
 
@@ -451,6 +457,9 @@ public sealed partial class FiefdomSystem
             case CustomDutyKind.DeliverMeals or CustomDutyKind.TidyItems:
                 _rounds.Remove(rid);
                 if (cold is not null) DropRunnerJob(world, c, slot, cold);
+                break;
+            case CustomDutyKind.Butcher:
+                CancelButcherRound(world, rid, slot, cold, dropRow: true);
                 break;
             case CustomDutyKind.Jailor:
                 _jailorRounds.Remove(rid);
@@ -669,7 +678,11 @@ public sealed partial class FiefdomSystem
         _customStaleScratch.Clear();
         foreach (var (rid, jid) in _customJobHolders)
             if (!_residents.ContainsKey(rid) || !_customJobs.ContainsKey(jid)) _customStaleScratch.Add(rid);
-        foreach (ulong rid in _customStaleScratch) _customJobHolders.Remove(rid);
+        foreach (ulong rid in _customStaleScratch)
+        {
+            _customJobHolders.Remove(rid);
+            ClearCustomDutyTracking(world, rid);
+        }
         _customBedCache.Clear();
         var (townMinePicks, townMines) = PlanTownMining(world, table, now);
         var (townFarms, townFarmers) = PlanTownFarming(world, table, now);
@@ -682,6 +695,14 @@ public sealed partial class FiefdomSystem
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
             if (table.Cold(slot) is not { } cold) continue;
+            if (IsResidentAwayCaptured(world, id, res.Town))
+            {
+                _wanted.Clear();
+                KeepJobs(world, id, c, cold);
+                _customOnShift.Remove(id);
+                _gatePostActive.Remove(id);
+                continue;
+            }
 
             var shift = CustomJobShiftOf(def, id);
             var pay = PayOf(id);
@@ -789,6 +810,7 @@ public sealed partial class FiefdomSystem
     static int DutyRowOf(CustomDutyKind kind) => kind switch
     {
         CustomDutyKind.DeliverMeals or CustomDutyKind.TidyItems => RunnerRow,
+        CustomDutyKind.Butcher => ButcherRow,
         CustomDutyKind.Jailor => JailorRow,
         CustomDutyKind.BeastHandler => BeastHandlerRow,
         CustomDutyKind.StewardDuties => StewardRow,
@@ -962,6 +984,7 @@ public sealed partial class FiefdomSystem
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
             if (table.Cold(slot) is not { } cold) continue;
+            if (IsResidentAwayCaptured(world, id, res.Town)) continue;
 
             var shift = CustomJobShiftOf(def, id);
             var pay = PayOf(id);
@@ -1159,7 +1182,7 @@ public sealed partial class FiefdomSystem
             if (table.Cold(slot) is not { LastingId.IsNone: false, Medical: { Incapacitated: false, Crawling: false }, IsImprisoned: false, InCombat: false, Fleeing: false } cold)
                 return DecisionCheck.No("unavailable");
             ulong lid = cold.LastingId.Value;
-            if (!owner._unloadRounds.TryGetValue(lid, out var round))
+            if (!owner._residents.ContainsKey(lid) || !owner._unloadRounds.TryGetValue(lid, out var round))
                 return DecisionCheck.No("nothing to unload");
             if (world.Buildings.Find(round.BoxId) is not { Complete: true, Destroyed: false })
                 return DecisionCheck.No("box gone");
@@ -1192,7 +1215,7 @@ public sealed partial class FiefdomSystem
     readonly Dictionary<ulong, WorkerUnloadRound> _unloadRounds = [];
     readonly Dictionary<(ulong Id, string BoxId), long> _unloadBoxSkip = [];
     readonly Dictionary<ulong, long> _unloadDropLog = [];
-    readonly List<ItemInstance> _clutterScratch = [];
+    readonly List<(Inventory Container, ItemInstance Item)> _clutterScratch = [];
     readonly HashSet<string> _neededInputsScratch = new(StringComparer.Ordinal);
     readonly HashSet<string> _ammoScratch = new(StringComparer.Ordinal);
 
@@ -1374,12 +1397,13 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Populates <paramref name="clutter"/> with loose items in <paramref name="inv"/>'s main grid that resident <paramref name="id"/> does not
-    /// need on their person: keeps 1 best meal (organics only), 1 best first aid kit, 1 robot repair kit (robots/robotics duty), 1 splint kit
-    /// (combat/guard roles), ammo for an equipped crossbow, and (unless <paramref name="includeJobInputs"/> is true) inputs of machines on their
-    /// job list. Worn equipment, locked items, containers with contents, and backpack contents are never touched.
+    /// Populates <paramref name="clutter"/> with loose items in <paramref name="inv"/>'s main grid and worn backpack that resident <paramref name="id"/>
+    /// does not need on their person: keeps 1 best cooked meal (organics only), 1 best first aid kit, 1 robot repair kit (robots/robotics duty),
+    /// 1 splint kit (combat/guard roles), ammo for an equipped crossbow, items actively tracked as town cargo in <see cref="_carrying"/>, and
+    /// (unless <paramref name="includeJobInputs"/> is true) inputs of active machines on their job list. Worn equipment, locked items, and
+    /// containers with contents are never touched.
     /// </summary>
-    void CollectWorkerClutter(World world, ulong id, CharacterCold cold, Inventory inv, PlayerTown town, List<ItemInstance> clutter, bool includeJobInputs)
+    void CollectWorkerClutter(World world, ulong id, CharacterCold cold, Inventory inv, PlayerTown town, List<(Inventory Container, ItemInstance Item)> clutter, bool includeJobInputs)
     {
         clutter.Clear();
         _neededInputsScratch.Clear();
@@ -1393,21 +1417,12 @@ public sealed partial class FiefdomSystem
                 var job = cold.Jobs[k];
                 if (job.Type == TaskType.JobBuilder) { isBuilder = true; continue; }
                 if (string.IsNullOrEmpty(job.Site) || world.Machines.Find(job.Site) is not { } m) continue;
-                if (job.Type == TaskType.OperateMachinery || (job.Type == TaskType.OperateStorage && !m.Data.IsStorageBuilding))
+                if (job.Type == TaskType.OperateMachinery || (job.Type == TaskType.OperateStorage && IsFillableWorkstation(m)))
                 {
+                    if (m.Craft is { Queue.Count: 0 }) continue;
                     foreach (var input in m.Inputs)
                         if (input.Rate > 0 && !string.IsNullOrEmpty(input.Item))
                             _neededInputsScratch.Add(input.Item);
-                }
-                else if (job.Type == TaskType.OperateAutomaticMachinery)
-                {
-                    if (m.Output is { Recipe.Item.Length: > 0 } ao)
-                        _neededInputsScratch.Add(ao.Recipe.Item);
-                }
-                else if (job.Type == TaskType.OperateStorage && m.Data.IsStorageBuilding)
-                {
-                    foreach (string rec in m.Data.StorageLimit)
-                        _neededInputsScratch.Add(rec);
                 }
             }
             if (isBuilder)
@@ -1432,7 +1447,7 @@ public sealed partial class FiefdomSystem
         }
 
         bool isRobot = IsRobot(cold);
-        bool keepRobotKitFlag = isRobot || HasCustomDuty(id, CustomDutyKind.Robotics);
+        bool keepRobotKitFlag = isRobot || HasCustomDuty(id, CustomDutyKind.Robotics) || cold.Jobs.Any(j => j.Type == TaskType.JobRepairRobot);
         bool keepSplintFlag = CarriesKitOnDuty(id);
 
         ItemInstance? keepFood = null;
@@ -1440,9 +1455,9 @@ public sealed partial class FiefdomSystem
         ItemInstance? keepRobotKit = null;
         ItemInstance? keepSplint = null;
 
-        foreach (var item in inv.Items)
+        foreach (var (_, item) in CarriedItems(inv))
         {
-            if (item.Section != Carried || item.LockedOn || item.Contents is not null) continue;
+            if (item.LockedOn || item.Contents is not null) continue;
             if (!isRobot && item.IsFood)
             {
                 if (keepFood is null || item.MaxCharges > keepFood.MaxCharges
@@ -1463,15 +1478,16 @@ public sealed partial class FiefdomSystem
             }
         }
 
-        foreach (var item in inv.Items)
+        foreach (var (container, item) in CarriedItems(inv))
         {
-            if (item.Section != Carried || item.LockedOn || item.Contents is not null) continue;
+            if (item.LockedOn || item.Contents is not null) continue;
             if (ReferenceEquals(item, keepFood) || ReferenceEquals(item, keepMed)
                 || ReferenceEquals(item, keepRobotKit) || ReferenceEquals(item, keepSplint))
                 continue;
+            if (CarriedUnits(id, item.Record) > 0) continue;
             if (_ammoScratch.Count > 0 && _ammoScratch.Contains(item.Record)) continue;
             if (_neededInputsScratch.Count > 0 && _neededInputsScratch.Contains(item.Record)) continue;
-            clutter.Add(item);
+            clutter.Add((container, item));
         }
     }
 
@@ -1484,7 +1500,7 @@ public sealed partial class FiefdomSystem
         foreach (var m in world.Machines.All)
         {
             if (!m.Data.IsStorage || m.Closed || m.Storage is not { } stock) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || !IsHumanFaction(world, site.Owner)) continue;
+            if (world.Buildings.Find(m.Site) is not { Complete: true, Destroyed: false } site || !IsHumanFaction(world, site.Owner)) continue;
             if (TownOf(world, site) != town || !IsTownStock(site) || IsArmory(site)) continue;
             if (_unloadBoxSkip.TryGetValue((residentId, site.Id), out long skipUntil) && skipUntil > world.Tick) continue;
 
@@ -1516,19 +1532,18 @@ public sealed partial class FiefdomSystem
         return ok && stock.HasRoomIn(Carried, item);
     }
 
-    bool IsEligibleForWorkerUnload(World world, ulong id, CharacterCold cold, int slot, PlayerTown town, CharacterTask task)
+    bool IsEligibleForWorkerUnload(World world, ulong id, CharacterId c, CharacterCold cold, int slot, PlayerTown town, CharacterTask task)
     {
         if (cold.InCombat || cold.Fleeing || cold.IsImprisoned || cold.SlaveState != 0) return false;
         if (!cold.Carrying.IsNone || !cold.CarriedBy.IsNone || Orders.Holding(cold)) return false;
         if (cold.InSomething == Meitou.Simulation.Locks.HeldState.Bed || task == CharacterTask.Sleep) return false;
         if (PlayerOrders.Holds(world, slot) || InLentSquad(cold) || _mustered.ContainsKey(TownKeyOf(town))) return false;
-        if (_traders.ContainsKey(id) || _traderTrips.ContainsKey(id) || _rounds.ContainsKey(id)) return false;
+        if (_hunts.ContainsKey(c) || OnErrand(id)) return false;
+        if (_traders.ContainsKey(id) || _traderTrips.ContainsKey(id) || _trips.ContainsKey(id) || _rounds.ContainsKey(id) || _butcherRounds.ContainsKey(id)) return false;
         if (_jailorRounds.ContainsKey(id) || _handlerRounds.ContainsKey(id) || _caravanGuards.ContainsKey(id)) return false;
-        if (_patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id) || _carrying.ContainsKey(id)) return false;
+        if (_patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id)) return false;
         if (_corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id)) return false;
         if (_treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _stewardDuty.ContainsKey(id)) return false;
-        if (IsGuard(id)) return false;
-        if (_holders.TryGetValue(id, out var h) && IsMerchant(world, h)) return false;
         if (!InTown(world.Characters.Next[slot].Position, town)) return false;
         return true;
     }
@@ -1542,7 +1557,21 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void StepWorkerUnload(World world)
     {
-        if (_production is null || _residents.Count == 0) return;
+        if (_production is null) return;
+
+        var table = world.Characters;
+        if (_unloadRounds.Count > 0)
+        {
+            foreach (ulong staleId in _unloadRounds.Keys.ToList())
+            {
+                if (_residents.ContainsKey(staleId)) continue;
+                _unloadRounds.Remove(staleId);
+                var sc = world.LastingIds.Find(new LastingId(staleId));
+                if (!sc.IsNone && table.TryResolveNext(sc, out int sslot) && table.Cold(sslot) is { } scold)
+                    DropRow(world, sslot, scold, UnloadRow);
+            }
+        }
+        if (_residents.Count == 0) return;
 
         if (_unloadBoxSkip.Count > 0)
             foreach (var (k, until) in _unloadBoxSkip.ToList())
@@ -1551,7 +1580,6 @@ public sealed partial class FiefdomSystem
             foreach (var (k, until) in _unloadDropLog.ToList())
                 if (until <= world.Tick) _unloadDropLog.Remove(k);
 
-        var table = world.Characters;
         foreach (var (id, res) in _residents)
         {
             var c = world.LastingIds.Find(new LastingId(id));
@@ -1564,7 +1592,7 @@ public sealed partial class FiefdomSystem
             }
 
             var task = (CharacterTask)table.Next[slot].Task;
-            if (!IsEligibleForWorkerUnload(world, id, cold, slot, town, task))
+            if (!IsEligibleForWorkerUnload(world, id, c, cold, slot, town, task))
             {
                 if (_unloadRounds.Remove(id) || cold.Jobs.Any(j => j.Type == (TaskType)UnloadRow))
                     DropRow(world, slot, cold, UnloadRow);
@@ -1592,9 +1620,9 @@ public sealed partial class FiefdomSystem
                     int moved = 0;
                     for (int i = 0; i < _clutterScratch.Count; i++)
                     {
-                        var item = _clutterScratch[i];
+                        var (container, item) = _clutterScratch[i];
                         if (!BoxAcceptsWorkerItem(box, item)) continue;
-                        moved += ItemMoves.Move(inv, item, item.Quantity, stock, Carried);
+                        moved += ItemMoves.Move(container, item, item.Quantity, stock, Carried);
                     }
                     if (moved > 0)
                     {
@@ -1608,16 +1636,20 @@ public sealed partial class FiefdomSystem
                     continue;
                 }
 
-                if (cold.Running is { Row: (TaskType)UnloadRow })
+                bool runningUnload = cold.Running is { Row: (TaskType)UnloadRow };
+                if (runningUnload)
+                {
                     round.LastActiveTick = world.Tick;
-                else if (world.Tick - round.LastActiveTick > 180)
+                    if (task != CharacterTask.GoTo) DecisionSystem.Request(world, slot);
+                }
+                else if (world.Tick - round.LastActiveTick > PreemptedRoundTicks)
                 {
                     _unloadRounds.Remove(id);
                     DropRow(world, slot, cold, UnloadRow);
                     continue;
                 }
 
-                if (cold.PathFailed || (round.WalkStarted > 0 && world.Tick - round.WalkStarted > round.WalkLimit))
+                if ((runningUnload && cold.PathFailed) || (round.WalkStarted > 0 && world.Tick - round.WalkStarted > round.WalkLimit))
                 {
                     _unloadBoxSkip[(id, round.BoxId)] = world.Tick + TidySkipTicks;
                     _unloadRounds.Remove(id);
@@ -1627,25 +1659,28 @@ public sealed partial class FiefdomSystem
                 }
 
                 if (!cold.Jobs.Any(j => j.Type == (TaskType)UnloadRow))
-                    EnsureUnloadJobInList(cold);
+                    EnsureUnloadJobInList(world, c, cold);
                 continue;
             }
 
             if (cold.Jobs.Any(j => j.Type == (TaskType)UnloadRow))
                 DropRow(world, slot, cold, UnloadRow);
 
-            // Never interrupt active hauling, operating a real machine, or treating someone (idle/explicit rest chairs always yield to unloading).
+            // Never interrupt active hauling, medical/robotics treatment, or non-routine role/external-mod jobs.
+            // Routine work (operating machines, resting, standing post, gate duty) yields so unneeded clutter is offloaded into town stock first.
+            if (task == CharacterTask.Haul || cold.HaulSite is not null
+                || task is CharacterTask.Treat or CharacterTask.Loot or CharacterTask.PickUp or CharacterTask.PutDown
+                    or CharacterTask.DeliverMaterials or CharacterTask.Attack)
+                continue;
             bool onIdleRest = cold.Running is { Row: (TaskType)IdleRestRow or (TaskType)RestRow };
-            if (!onIdleRest)
+            if (!onIdleRest && cold.Running is { } activeRun && activeRun.Row != TaskType.Idle)
             {
-                if (task != CharacterTask.Idle || cold.HaulSite is not null) continue;
-                if (cold.Running is { } activeRun && activeRun.Row != TaskType.Idle)
-                {
-                    bool modListJob = activeRun.Source == TaskSource.Job
-                        && activeRun.Job >= 0 && activeRun.Job < cold.Jobs.Count
-                        && (int)activeRun.Row >= SimulationExtensions.FirstModCode;
-                    if (activeRun.Runs(task) || modListJob) continue;
-                }
+                bool yieldableModRow = activeRun.Row is (TaskType)StandPostRow or (TaskType)GateGuardRow or (TaskType)MerchantRow;
+                bool modListJob = activeRun.Source == TaskSource.Job
+                    && activeRun.Job >= 0 && activeRun.Job < cold.Jobs.Count
+                    && (int)activeRun.Row >= SimulationExtensions.FirstModCode;
+                if (modListJob && !yieldableModRow) continue;
+                if (IsHigherPriorityThanUnload(activeRun.Row) && activeRun.Runs(task)) continue;
             }
 
             bool hasJobs = cold.Jobs.Count > 0 && (cold.Orders & CharacterOrders.Jobs) != 0;
@@ -1674,7 +1709,7 @@ public sealed partial class FiefdomSystem
             string? targetBox = null;
             for (int i = 0; i < _clutterScratch.Count; i++)
             {
-                if (FindTidyBoxForWorker(world, town.Number, id, _clutterScratch[i]) is { } foundBox)
+                if (FindTidyBoxForWorker(world, town.Number, id, _clutterScratch[i].Item) is { } foundBox)
                 {
                     targetBox = foundBox;
                     break;
@@ -1694,12 +1729,12 @@ public sealed partial class FiefdomSystem
                     WalkLimit = TidyWalkTimeoutTicks + (long)(dist * TidyTicksPerUnit),
                     IncludeJobInputs = includeInputs,
                 };
-                EnsureUnloadJobInList(cold);
+                EnsureUnloadJobInList(world, c, cold);
                 continue;
             }
 
-            // No Town Stock container accepts or has room for the unneeded items: drop clutter for workers (or space-blocked residents) so they can work.
-            if (!hasJobs && !spaceBlocked) continue;
+            // No Town Stock container accepts or has room for the unneeded items: only drop main-grid clutter when a worker is genuinely space-blocked.
+            if (!spaceBlocked || IsGuard(id)) continue;
 
             if (onIdleRest) TaskStart.End(world, slot, TaskEnd.Done);
             var dropPos = table.Next[slot].Position;
@@ -1707,8 +1742,8 @@ public sealed partial class FiefdomSystem
             List<string>? droppedNames = null;
             for (int i = 0; i < _clutterScratch.Count; i++)
             {
-                var item = _clutterScratch[i];
-                if (!inv.Items.Contains(item)) continue;
+                var (container, item) = _clutterScratch[i];
+                if (!ReferenceEquals(container, inv) || !inv.Items.Contains(item)) continue;
                 inv.Remove(item);
                 world.GroundItems.Place(item, dropPos, 0f, null, town.Owner);
                 dropped++;
@@ -1740,17 +1775,30 @@ public sealed partial class FiefdomSystem
     const float EatBeforeRestBelow = 2.4f;
 
     /// <summary>
-    /// Ensures <see cref="UnloadRow"/> sits in <paramref name="cold"/>'s job list ahead of any <see cref="RestRow"/> so clutter unloading always
-    /// beats resting while yielding to higher-priority work jobs that can run immediately.
+    /// Urgent medical, rescue, and active town-service rows that stay ahead of <see cref="UnloadRow"/>. Routine work (machines, hauling,
+    /// turrets, building, standing post, gate duty, resting) runs after <see cref="UnloadRow"/> so unneeded clutter is offloaded first.
     /// </summary>
-    static void EnsureUnloadJobInList(CharacterCold cold)
+    static bool IsHigherPriorityThanUnload(TaskType type) => type is
+        TaskType.JobMedic or TaskType.JobRepairRobot or TaskType.FindAndRescueIfTheresBeds or TaskType.FindBedAndPutIn
+        or (TaskType)RunnerRow or (TaskType)JailorRow or (TaskType)BeastHandlerRow or (TaskType)ButcherRow or (TaskType)StewardRow;
+
+    /// <summary>
+    /// Ensures <see cref="UnloadRow"/> sits in <paramref name="cold"/>'s job list ahead of routine work (after urgent/service duties only),
+    /// moving it with <see cref="MoveJob"/> so any currently running job index stays valid.
+    /// </summary>
+    void EnsureUnloadJobInList(World world, CharacterId c, CharacterCold cold)
     {
-        if (!cold.Jobs.Any(j => j.Type == (TaskType)UnloadRow))
+        int idx = 0;
+        while (idx < cold.Jobs.Count && IsHigherPriorityThanUnload(cold.Jobs[idx].Type)) idx++;
+
+        int cur = cold.Jobs.FindIndex(j => j.Type == (TaskType)UnloadRow);
+        if (cur < 0)
         {
-            int restIdx = cold.Jobs.FindIndex(j => j.Type == (TaskType)RestRow);
-            if (restIdx >= 0) cold.Jobs.Insert(restIdx, new PermaJob((TaskType)UnloadRow, ""));
-            else cold.Jobs.Add(new PermaJob((TaskType)UnloadRow, ""));
+            cold.Jobs.Add(new PermaJob((TaskType)UnloadRow, ""));
+            cur = cold.Jobs.Count - 1;
         }
+        if (cur > idx)
+            SendProductionForChar(world, c, new MoveJob(c, cur, idx) { Tick = world.Tick });
         cold.Orders |= CharacterOrders.Jobs;
         DecisionSystem.Request(cold);
     }
@@ -1772,16 +1820,16 @@ public sealed partial class FiefdomSystem
     /// </summary>
     bool ShouldLeaveIdleForWork(World world, int slot, ulong id, CharacterCold cold, PlayerTown town, CharacterTask task)
     {
-        if (cold.Inventory is { } inv && IsEligibleForWorkerUnload(world, id, cold, slot, town, task))
+        var c = world.Characters.IdOf(slot);
+        if (cold.Inventory is { } inv && IsEligibleForWorkerUnload(world, id, c, cold, slot, town, task))
         {
             bool hasJobs = cold.Jobs.Count > 0 && (cold.Orders & CharacterOrders.Jobs) != 0;
             if (hasJobs && NeedsWorkRoom(world, cold, inv)) return true;
             CollectWorkerClutter(world, id, cold, inv, town, _clutterScratch, includeJobInputs: false);
             if (_clutterScratch.Count > 0)
             {
-                if (hasJobs) return true;
                 for (int i = 0; i < _clutterScratch.Count; i++)
-                    if (FindTidyBoxForWorker(world, town.Number, id, _clutterScratch[i]) is not null)
+                    if (FindTidyBoxForWorker(world, town.Number, id, _clutterScratch[i].Item) is not null)
                         return true;
             }
         }
@@ -2004,7 +2052,7 @@ public sealed partial class FiefdomSystem
                 || table.Next[slot].Task == (byte)CharacterTask.Sleep
                 || PlayerOrders.Holds(world, slot)
                 || InLentSquad(cold)
-                || _rounds.ContainsKey(id) || _jailorRounds.ContainsKey(id) || _handlerRounds.ContainsKey(id) || _unloadRounds.ContainsKey(id)
+                || _rounds.ContainsKey(id) || _butcherRounds.ContainsKey(id) || _jailorRounds.ContainsKey(id) || _handlerRounds.ContainsKey(id) || _unloadRounds.ContainsKey(id)
                 || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id)
                 || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id)
                 || _stewardDuty.ContainsKey(id) || _patrolWalks.ContainsKey(id) || _gatePostActive.ContainsKey(id)
@@ -2173,7 +2221,7 @@ public sealed partial class FiefdomSystem
         if (!hasGate && !hasPatrol && !def.EffectiveGuardClass) return;
 
         bool busy = cold.InCombat || cold.Medical is { Incapacitated: true } || cold.IsImprisoned || _mustered.ContainsKey(res.Town)
-            || _jailorRounds.ContainsKey(id) || _rounds.ContainsKey(id) || _handlerRounds.ContainsKey(id)
+            || _jailorRounds.ContainsKey(id) || _rounds.ContainsKey(id) || _butcherRounds.ContainsKey(id) || _handlerRounds.ContainsKey(id)
             || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _treating.ContainsKey(id)
             || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id);
 
@@ -2260,7 +2308,7 @@ public sealed partial class FiefdomSystem
         foreach (var (id, jobId) in _customJobHolders.ToList())
         {
             if (!_customJobs.TryGetValue(jobId, out var def) || !_residents.TryGetValue(id, out var res)) continue;
-            if (!ShouldFiefdomPay(world, id)) continue;
+            if (!ShouldFiefdomPay(world, id) || IsResidentAwayCaptured(world, id, res.Town)) continue;
 
             if (!_pay.TryGetValue(id, out var pay)) _pay[id] = pay = new PayState();
             long baseWage;

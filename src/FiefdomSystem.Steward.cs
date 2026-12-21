@@ -641,7 +641,7 @@ public sealed partial class FiefdomSystem
             bool wasUnpaid = pay.Unpaid > 0;
             if (TryPayRoleWage(world, id, key, wage, pay, squad, out _, out bool shouldLeave))
             {
-                if (wasUnpaid) state.Tell(world.GameHours, $"steward {r.Name} was paid and is back at work");
+                if (wasUnpaid && pay.Unpaid == 0) state.Tell(world.GameHours, $"steward {r.Name} was paid and is back at work");
                 continue;
             }
             if (shouldLeave)

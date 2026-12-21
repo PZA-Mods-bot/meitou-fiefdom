@@ -411,6 +411,7 @@ public sealed partial class FiefdomSystem
         foreach (var (id, r) in _residents.ToList())
         {
             if (r.FromPlayer || !_towns.TryGetValue(r.Town, out var state)) continue;
+            if (IsResidentAwayCaptured(world, id, r.Town)) continue;
             var role = RoleOf(id);
             if (role == TownRole.None) continue;
             if (role == TownRole.Post && _holders.TryGetValue(id, out var ph)

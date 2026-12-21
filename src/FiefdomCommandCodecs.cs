@@ -43,10 +43,10 @@ static class FiefdomCommandCodecs
         Reg<AppointSteward>(ctx, "appoint-steward", (w, c) => { w.Write(c.Town); WriteC(w, c.Character); }, (r, t) => new AppointSteward(r.ReadInt32(), ReadC(r)) { Tick = t });
         Reg<AppointCaptain>(ctx, "appoint-captain", (w, c) => { w.Write(c.Town); WriteC(w, c.Character); }, (r, t) => new AppointCaptain(r.ReadInt32(), ReadC(r)) { Tick = t });
         Reg<AnswerGroup>(ctx, "answer-group", (w, c) => { w.Write(c.Serial); w.Write(c.Accept); }, (r, t) => new AnswerGroup(r.ReadInt32(), r.ReadBoolean()) { Tick = t });
-        Reg<EvictResident>(ctx, "evict-resident", (w, c) => WriteC(w, c.Character), (r, t) => new EvictResident(ReadC(r)) { Tick = t });
+        Reg<EvictResident>(ctx, "evict-resident", (w, c) => { WriteC(w, c.Character); w.Write(c.LastingId); }, (r, t) => new EvictResident(ReadC(r)) { Tick = t, LastingId = r.ReadUInt64() });
         Reg<SettleMember>(ctx, "settle-member", (w, c) => { w.Write(c.Town); WriteC(w, c.Character); }, (r, t) => new SettleMember(r.ReadInt32(), ReadC(r)) { Tick = t });
         Reg<ReclaimResident>(ctx, "reclaim-resident", (w, c) => WriteC(w, c.Character), (r, t) => new ReclaimResident(ReadC(r)) { Tick = t });
-        Reg<ReleaseGuard>(ctx, "release-guard", (w, c) => WriteC(w, c.Character), (r, t) => new ReleaseGuard(ReadC(r)) { Tick = t });
+        Reg<ReleaseGuard>(ctx, "release-guard", (w, c) => { WriteC(w, c.Character); w.Write(c.LastingId); }, (r, t) => new ReleaseGuard(ReadC(r)) { Tick = t, LastingId = r.ReadUInt64() });
         Reg<StartHireTalk>(ctx, "start-hire-talk", (w, c) => { WriteC(w, c.Talker); WriteC(w, c.Resident); }, (r, t) => new StartHireTalk(ReadC(r), ReadC(r)) { Tick = t });
         Reg<HireResident>(ctx, "hire-resident", (w, c) => WriteC(w, c.Resident), (r, t) => new HireResident(ReadC(r)) { Tick = t });
         Reg<CloseHireTalk>(ctx, "close-hire-talk", (_, _) => { }, (_, t) => new CloseHireTalk { Tick = t });
@@ -58,7 +58,7 @@ static class FiefdomCommandCodecs
         Reg<SetLinePlaces>(ctx, "set-line-places", (w, c) => { w.Write(c.Town); w.Write(c.Line); w.Write(c.Places); }, (r, t) => new SetLinePlaces(r.ReadInt32(), r.ReadString(), r.ReadInt32()) { Tick = t });
         Reg<PutIdleToWork>(ctx, "put-idle-to-work", (w, c) => w.Write(c.Town), (r, t) => new PutIdleToWork(r.ReadInt32()) { Tick = t });
         Reg<AssignPost>(ctx, "assign-post", (w, c) => { w.Write(c.Town); WriteC(w, c.Character); w.Write(c.Site); w.Write(c.Offer); }, (r, t) => new AssignPost(r.ReadInt32(), ReadC(r), r.ReadString(), r.ReadInt32()) { Tick = t });
-        Reg<ClearPost>(ctx, "clear-post", (w, c) => WriteC(w, c.Character), (r, t) => new ClearPost(ReadC(r)) { Tick = t });
+        Reg<ClearPost>(ctx, "clear-post", (w, c) => { WriteC(w, c.Character); w.Write(c.LastingId); }, (r, t) => new ClearPost(ReadC(r)) { Tick = t, LastingId = r.ReadUInt64() });
         Reg<SetShift>(ctx, "set-shift", (w, c) => { WriteC(w, c.Character); w.Write((byte)c.Shift); }, (r, t) => new SetShift(ReadC(r), (Shift)r.ReadByte()) { Tick = t });
         Reg<SetJobTitle>(ctx, "set-job-title",
             (w, c) => { w.Write(c.TitleKey ?? ""); w.Write(c.Before ?? ""); w.Write(c.After ?? ""); w.Write(c.Replace ?? ""); w.Write((byte)c.Dialogue); w.Write((byte)c.Places); },

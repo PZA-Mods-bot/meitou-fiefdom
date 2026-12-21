@@ -47,7 +47,11 @@ public sealed record SetDuty(string Site, bool Gate) : SettlerCommand;
 /// <summary>
 /// Sends one guard back to live as a resident (in a home with a free bed).
 /// </summary>
-public sealed record ReleaseGuard(CharacterId Character) : SettlerCommand;
+public sealed record ReleaseGuard(CharacterId Character) : SettlerCommand
+{
+    /// <summary>Optional lasting id fallback when taking an unloaded/missing guard off duty.</summary>
+    public ulong LastingId { get; init; }
+}
 
 /// <summary>
 /// Appoints <paramref name="Character"/> as the guard captain of <paramref name="Town"/> (or clears the captain when <see cref="CharacterId.None"/>).
@@ -730,7 +734,7 @@ public sealed partial class FiefdomSystem
                 SetGuardDuty(world, duty);
                 return true;
             case ReleaseGuard release:
-                if (ResidentLasting(world, release.Character) is var rid and not 0 && IsGuard(rid) && FindTown(world, _residents[rid].Town) is { } rtown)
+                if (ResidentLasting(world, release.Character, release.LastingId) is var rid and not 0 && IsGuard(rid) && FindTown(world, _residents[rid].Town) is { } rtown)
                     Release(world, rtown, rid);
                 return true;
             case AddWorker add when add.Line.StartsWith(PatrolGuardLine, StringComparison.Ordinal):
@@ -899,7 +903,15 @@ public sealed partial class FiefdomSystem
         if (_player is null || !CanLeaveOrEvict(world, id)) return false;
         var r = _residents[id];
         var c = world.LastingIds.Find(new LastingId(id));
-        if (c.IsNone) return false;
+        if (c.IsNone || IsResidentAwayCaptured(world, id, r.Town))
+        {
+            ClearGuardTracking(world, id);
+            _pay.Remove(id);
+            if (tell) TownOf(r.Town).Tell(world.GameHours, $"{r.Name} was unassigned from the guards");
+            Log($"{town.Name}: {r.Name} unassigned from guards while away/captured");
+            _dirty = true;
+            return true;
+        }
         bool robot = world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold && IsRobot(cold);
         var homes = Homes(world, town);
         var home = homes.Find(h => h.Site.Id == r.Home)
@@ -961,7 +973,7 @@ public sealed partial class FiefdomSystem
             bool wasUnpaid = pay.Unpaid > 0;
             if (TryPayRoleWage(world, id, r.Town, wage, pay, world.Squads.Find(cold.SquadId), out _, out bool shouldLeave))
             {
-                if (wasUnpaid) TownOf(r.Town).Tell(world.GameHours, $"{r.Name} was paid and the guards are content");
+                if (wasUnpaid && pay.Unpaid == 0) TownOf(r.Town).Tell(world.GameHours, $"{r.Name} was paid and the guards are content");
                 continue;
             }
             if (shouldLeave)
@@ -1409,7 +1421,7 @@ public sealed partial class FiefdomSystem
                 var m = world.LastingIds.Find(new LastingId(id));
                 if (m.IsNone || !table.TryResolveNext(m, out int slot) || !table.Next[slot].Alive) continue;
                 if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold) continue;
-                if (cold.InCombat || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _hunts.ContainsKey(m)
+                if (cold.InCombat || IsResidentAwayCaptured(world, id, state.Key) || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _hunts.ContainsKey(m)
                     || (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0))
                 {
                     _patrolWalks.Remove(id);
@@ -1461,6 +1473,11 @@ public sealed partial class FiefdomSystem
                     if (!_residents.TryGetValue(id, out var res)) continue;
                     var m = world.LastingIds.Find(new LastingId(id));
                     if (m.IsNone || !table.TryResolveNext(m, out int slot) || !table.Next[slot].Alive) continue;
+                    if (IsResidentAwayCaptured(world, id, state.Key))
+                    {
+                        _gatePostActive.Remove(id);
+                        continue;
+                    }
                     if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold) continue;
                     if (cold.InCombat || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _hunts.ContainsKey(m)
                         || (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0))

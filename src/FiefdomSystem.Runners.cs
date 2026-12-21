@@ -125,7 +125,28 @@ public sealed partial class FiefdomSystem
     readonly Dictionary<string, long> _foodBoxSkip = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Clears runtime-only porter skip caches on world load or reset.
+    /// Horizontal reach outside any finished wall gate for tidying loose ground items (such as animal skins piled outside the front gate) and
+    /// butchering fallen animals.
+    /// </summary>
+    const float GateOuterReach = 240f;
+
+    /// <summary>
+    /// Modest perimeter buffer past <see cref="PlayerTown.Radius"/> for items or animals lying just outside unwalled town borders.
+    /// </summary>
+    const float TownEdgeBuffer = 120f;
+
+    /// <summary>
+    /// Horizontal safety margin around an outside-town ground item or animal: porters and butchers wait if an awake hostile stands within this range.
+    /// </summary>
+    const float OutsideThreatRange = 150f;
+
+    /// <summary>
+    /// Horizontal radius for scooping additional loose ground items of the same record from the same pile on one tidy trip.
+    /// </summary>
+    const float PileScoopRadius = 35f;
+
+    /// <summary>
+    /// Clears runtime-only porter and butcher skip caches on world load or reset.
     /// </summary>
     void ClearRunnersRuntime()
     {
@@ -133,6 +154,55 @@ public sealed partial class FiefdomSystem
         _supplySkip.Clear();
         _mealSkip.Clear();
         _foodBoxSkip.Clear();
+        ClearButcherRuntime();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="at"/> lies inside <paramref name="town"/>'s radius, within <see cref="GateOuterReach"/> of any finished wall gate of
+    /// <paramref name="town"/>, or within <see cref="TownEdgeBuffer"/> past its perimeter.
+    /// </summary>
+    bool InTownOrNearGate(World world, Vector3 at, PlayerTown town)
+    {
+        if (InTown(at, town)) return true;
+        var pos2 = new Vector2(at.X, at.Z);
+        float edgeR = town.Radius + TownEdgeBuffer;
+        if (Vector2.DistanceSquared(pos2, Centre(town)) <= edgeR * edgeR) return true;
+        float gateR2 = GateOuterReach * GateOuterReach;
+        foreach (var gate in FinishedGates(world, town))
+            if (Vector2.DistanceSquared(pos2, new(gate.Position.X, gate.Position.Z)) <= gateR2)
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="at"/> is safe for an unarmed townsperson (porter or butcher) to walk to: always true inside <paramref name="town"/>;
+    /// outside the town radius, requires the town not be mustered, any recent fight to have settled, and no awake hostile within
+    /// <see cref="OutsideThreatRange"/> of <paramref name="at"/>.
+    /// </summary>
+    bool OutsideSpotSafe(World world, PlayerTown town, string key, Vector3 at)
+    {
+        if (InTown(at, town)) return true;
+        if (_mustered.ContainsKey(key)) return false;
+        if (_lastFight.TryGetValue(key, out long last) && world.Tick - last < FightOverTicks) return false;
+        if (_aggro is null) return true;
+
+        var rels = _aggro.Relations;
+        var table = world.Characters;
+        var pos2 = new Vector2(at.X, at.Z);
+        float r2 = OutsideThreatRange * OutsideThreatRange;
+        var state = TownOf(key);
+        for (int s = 0; s < table.HighWater; s++)
+        {
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: false, Medical: { Dead: false, Incapacitated: false } } other)
+                continue;
+            var op = table.Next[s].Position;
+            if (Vector2.DistanceSquared(pos2, new(op.X, op.Z)) > r2) continue;
+            if (Meitou.Simulation.Aggro.AggroSystem.IsEnemy(rels, town.Owner, other.Faction)
+                || MarkedOnSight(state, other)
+                || _foughtTown.ContainsKey(table.IdOf(s)))
+                return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -168,7 +238,7 @@ public sealed partial class FiefdomSystem
                 var last = _runners.Where(r => r.Value == rkey).Select(r => r.Key).DefaultIfEmpty(0UL).Last();
                 if (last != 0) StopRunner(world, last);
                 return true;
-            case ClearPost clear when ResidentLasting(world, clear.Character) is var cid and not 0 && _runners.ContainsKey(cid):
+            case ClearPost clear when ResidentLasting(world, clear.Character, clear.LastingId) is var cid and not 0 && _runners.ContainsKey(cid):
                 StopRunner(world, cid);
                 return true;
         }
@@ -329,8 +399,8 @@ public sealed partial class FiefdomSystem
         string? bestSpec = null, bestGen = null;
         foreach (var m in world.Machines.All)
         {
-            if (!m.Data.IsStorage || m.Storage is not { } stock) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || !IsHumanFaction(world, site.Owner)) continue;
+            if (!m.Data.IsStorage || m.Closed || m.Storage is not { } stock) continue;
+            if (world.Buildings.Find(m.Site) is not { Complete: true, Destroyed: false } site || !IsHumanFaction(world, site.Owner)) continue;
             if (TownOf(world, site) != town || !IsTownStock(site)) continue;
             if (IsArmory(site)) continue;   // a guardhouse's armory holds the guard uniform only
 
@@ -355,21 +425,31 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Picks the first loose ground item in <paramref name="town"/> that a porter with inventory <paramref name="inv"/> can pick up and store in
-    /// town stock, skipping junk, claimed items, and items on retry cooldown.
+    /// Picks the nearest loose ground item in <paramref name="town"/> (or safely outside its gates) that a porter at <paramref name="from"/> with
+    /// inventory <paramref name="inv"/> can pick up and store in town stock, skipping junk, claimed items, and items on retry cooldown.
     /// </summary>
-    (int GroundId, string BoxId)? FindGroundItem(World world, PlayerTown town, Inventory inv, HashSet<int> claimed)
+    (int GroundId, string BoxId)? FindGroundItem(World world, PlayerTown town, string key, Vector3 from, Inventory inv, HashSet<int> claimed)
     {
         int playerFaction = town.Owner;
+        var from2 = new Vector2(from.X, from.Z);
+        int bestId = -1;
+        string? bestBox = null;
+        float bestDist2 = float.MaxValue;
+
         foreach (var g in world.GroundItems.All)
         {
             if (claimed.Contains(g.Id)) continue;
             if (_tidySkip.TryGetValue(g.Id, out long until) && until > world.Tick) continue;
-            if (IsTidyJunk(g, playerFaction) || !InTown(g.Position, town)) continue;
+            if (IsTidyJunk(g, playerFaction) || !InTownOrNearGate(world, g.Position, town) || !OutsideSpotSafe(world, town, key, g.Position)) continue;
             if (!HasRoomForItem(inv, g.Item)) continue;
-            if (FindTidyBox(world, town.Number, g.Item) is { } boxId) return (g.Id, boxId);
+            float d2 = Vector2.DistanceSquared(from2, new(g.Position.X, g.Position.Z));
+            if (bestId >= 0 && (d2 > bestDist2 || (d2 == bestDist2 && g.Id >= bestId))) continue;
+            if (FindTidyBox(world, town.Number, g.Item) is not { } boxId) continue;
+            bestId = g.Id;
+            bestBox = boxId;
+            bestDist2 = d2;
         }
-        return null;
+        return bestId >= 0 && bestBox is not null ? (bestId, bestBox) : null;
     }
 
     /// <summary>
@@ -436,9 +516,13 @@ public sealed partial class FiefdomSystem
                 _rounds.Remove(id);
                 continue;
             }
-            if (!live.TryGetValue(key, out var town))
+            if (!live.TryGetValue(key, out var town) || IsResidentAwayCaptured(world, id, key))
             {
-                if (!isCustom) DropGiven(world, id);
+                if (!isCustom)
+                {
+                    DropRunnerJob(world, c, slot, cold);
+                    DropGiven(world, id);
+                }
                 _rounds.Remove(id);
                 continue;
             }
@@ -464,7 +548,11 @@ public sealed partial class FiefdomSystem
                 _rowRanks.Clear();
                 _rowRanks.Add((RunnerRow, 0));
                 if (!rhungry && !StoppedUnpaid(id, rpay.Unpaid) && !_mustered.ContainsKey(key))
+                {
                     AppendTownFillWorkstations(world, town);
+                    AppendTownHaulStorage(world, town);
+                    OrderMachineFillsBeforeStorage(world);
+                }
                 KeepJobs(world, id, c, cold, keepOrder: true);
                 _rowRanks.Clear();
             }
@@ -521,7 +609,7 @@ public sealed partial class FiefdomSystem
                     if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(world, slot);
                     continue;
                 }
-                if (FindGroundItem(world, town, inv, claimedGround) is { } pick)
+                if (FindGroundItem(world, town, key, table.Next[slot].Position, inv, claimedGround) is { } pick)
                 {
                     round = new Round { GroundId = pick.GroundId, TidyBox = pick.BoxId, LastActiveTick = world.Tick };
                     _rounds[id] = round;
@@ -550,7 +638,7 @@ public sealed partial class FiefdomSystem
             if (round.GroundId > 0)
             {
                 var g = world.GroundItems.Find(round.GroundId);
-                if (g is null || IsTidyJunk(g, town.Owner) || !InTown(g.Position, town))
+                if (g is null || IsTidyJunk(g, town.Owner) || !InTownOrNearGate(world, g.Position, town) || !OutsideSpotSafe(world, town, key, g.Position))
                 {
                     _rounds.Remove(id);
                 }
@@ -596,12 +684,58 @@ public sealed partial class FiefdomSystem
                             world.GroundItems.Place(item, taken.Position, yaw, null, taken.OwnedBy);
                         }
                         if (took > 0) Carry(id, item.Record, took);
+                        if (all && took > 0)
+                        {
+                            // Scoop up additional loose items of the same record from the same pile (such as animal skins outside a gate)
+                            // so one trip clears an entire pack-load instead of walking back after a single item.
+                            var pilePos = taken.Position;
+                            string pileRec = item.Record;
+                            float pileR2 = PileScoopRadius * PileScoopRadius;
+                            List<int>? extras = null;
+                            foreach (var other in world.GroundItems.All)
+                            {
+                                if (claimedGround.Contains(other.Id) || other.Item.Record != pileRec) continue;
+                                if (_tidySkip.TryGetValue(other.Id, out long skipUntil) && skipUntil > world.Tick) continue;
+                                if (IsTidyJunk(other, town.Owner)) continue;
+                                if (Vector2.DistanceSquared(new(other.Position.X, other.Position.Z), new(pilePos.X, pilePos.Z)) > pileR2) continue;
+                                (extras ??= []).Add(other.Id);
+                            }
+                            if (extras is not null)
+                            {
+                                extras.Sort();
+                                for (int ei = 0; ei < extras.Count; ei++)
+                                {
+                                    var extra = world.GroundItems.Find(extras[ei]);
+                                    if (extra is null || !HasRoomForItem(inv, extra.Item)) break;
+                                    var extraTaken = world.GroundItems.Take(extras[ei]);
+                                    if (extraTaken is null) continue;
+                                    var eitem = extraTaken.Item;
+                                    int eBefore = eitem.Quantity;
+                                    bool eAll = inv.AddTo(Carried, eitem);
+                                    if (!eAll && eitem.Quantity > 0 && eitem.Contents is null && inv.Backpack?.Contents is { } ebag)
+                                        eAll = ebag.AddTo("backpack_content", eitem);
+                                    int eTook = eAll ? eBefore : eBefore - eitem.Quantity;
+                                    if (!eAll && eitem.Quantity > 0)
+                                    {
+                                        var er = extraTaken.Rotation;
+                                        float eyaw = 2 * MathF.Atan2(er.Y, er.W);
+                                        world.GroundItems.Place(eitem, extraTaken.Position, eyaw, null, extraTaken.OwnedBy);
+                                    }
+                                    if (eTook > 0)
+                                    {
+                                        Carry(id, eitem.Record, eTook);
+                                        took += eTook;
+                                    }
+                                    if (!eAll) break;
+                                }
+                            }
+                        }
                         round.TidyRecord = item.Record;
                         round.GroundId = 0;
                         round.WalkStarted = 0;
                         var carriedNow = CarriedItems(inv).FirstOrDefault(p => p.Item.Record == item.Record).Item;
                         if (carriedNow is not null) round.TidyBox = FindTidyBox(world, town.Number, carriedNow) ?? round.TidyBox;
-                        Log($"{cold.Name}: picked up {item.Name} x{took} of {before} from ground -> {round.TidyBox}");
+                        Log($"{cold.Name}: picked up {item.Name} x{took} from ground -> {round.TidyBox}");
                         if (took == 0) _rounds.Remove(id);   // the item lies again under a new id; the next round finds it
                     }
                     else _rounds.Remove(id);
@@ -911,7 +1045,7 @@ public sealed partial class FiefdomSystem
             bool wasUnpaid = pay.Unpaid > 0;
             if (TryPayRoleWage(world, id, key, wage, pay, world.Squads.Find(cold.SquadId), out _, out bool shouldLeave))
             {
-                if (wasUnpaid) TownOf(key).Tell(world.GameHours, $"{name} was paid and works as a porter again");
+                if (wasUnpaid && pay.Unpaid == 0) TownOf(key).Tell(world.GameHours, $"{name} was paid and works as a porter again");
                 continue;
             }
             if (shouldLeave)

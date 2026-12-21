@@ -19,7 +19,7 @@ public sealed class FiefdomMod : IMod
     {
         FiefdomSystem.Context = context;
         FiefdomSystem.RollPurpose = context.RngPurpose;
-        context.AddSettings(FiefdomSettings.Current);
+        FiefdomSettings.Group = context.AddSettings(FiefdomSettings.Current);
         Placement.Register(context);
         context.Log(GuardOptions.Available
             ? "town squads get their own squad options"
@@ -43,6 +43,7 @@ public sealed class FiefdomMod : IMod
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.RestRow, "Resting");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.IdleRestRow, "Resting in town");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.UnloadRow, "Clearing excess items");
+        context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.ButcherRow, "Butchering animals");
         context.AddSystem(FiefdomSystem.ModId, FiefdomSystem.Create, SystemAnchor.End);
         var viewCodec = new FiefdomViewCodec();
         if (MpBridge.Available)

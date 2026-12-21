@@ -138,7 +138,11 @@ public sealed record AssignPost(int Town, CharacterId Character, string Site, in
 /// <summary>
 /// Takes a resident off their post.
 /// </summary>
-public sealed record ClearPost(CharacterId Character) : SettlerCommand;
+public sealed record ClearPost(CharacterId Character) : SettlerCommand
+{
+    /// <summary>Optional lasting id fallback when unassigning an unloaded/missing resident.</summary>
+    public ulong LastingId { get; init; }
+}
 
 /// <summary>
 /// Changes the shift of a resident's post.
@@ -226,6 +230,7 @@ public sealed partial class FiefdomSystem
         _lastBill.Clear();
         foreach (var (id, holder) in _holders.ToList())
         {
+            if (IsResidentAwayCaptured(world, id, holder.Town)) continue;
             var pay = PayOf(id);
             int shifts = (pay.Worked & 1) + (pay.Worked >> 1 & 1);
             pay.Worked = 0;
@@ -304,8 +309,11 @@ public sealed partial class FiefdomSystem
     /// </summary>
     bool TryPayRoleWage(World world, ulong id, string townKey, long baseWage, PayState pay, Meitou.Simulation.Factions.Squad? squad, out long owed, out bool shouldLeave)
     {
-        owed = TownWage(id, baseWage, world, townKey);
+        owed = 0;
         shouldLeave = false;
+        if (IsResidentAwayCaptured(world, id, townKey)) return true;
+
+        owed = TownWage(id, baseWage, world, townKey);
         if (owed <= 0) { pay.Unpaid = 0; return true; }
 
         var bill = _lastBill.GetValueOrDefault(townKey);
@@ -444,7 +452,7 @@ public sealed partial class FiefdomSystem
 
     /// <summary>Whether resident <paramref name="residentId"/> is eligible to hold <paramref name="line"/> in town <paramref name="townKey"/>.</summary>
     bool EligibleForLine(World world, string townKey, string line, ulong residentId) =>
-        MatchesWorkSexRule(world, residentId, LineSexRuleOf(townKey, line));
+        !IsResidentAwayCaptured(world, residentId, townKey) && MatchesWorkSexRule(world, residentId, LineSexRuleOf(townKey, line));
 
     /// <summary>The first idle resident of <paramref name="townKey"/> eligible for <paramref name="line"/>, or 0 when none qualifies.</summary>
     ulong FirstEligibleIdle(World world, string townKey, string line)
@@ -683,7 +691,8 @@ public sealed partial class FiefdomSystem
     /// The residents of a town without a post, in lasting-id order (a lasting id of a living character).
     /// </summary>
     IEnumerable<ulong> IdleResidents(World world, string key) =>
-        _residents.Where(p => p.Value.Town == key && !HasRole(p.Key) && !world.LastingIds.Find(new LastingId(p.Key)).IsNone).Select(p => p.Key);
+        _residents.Where(p => p.Value.Town == key && !HasRole(p.Key) && !world.LastingIds.Find(new LastingId(p.Key)).IsNone
+            && !IsResidentAwayCaptured(world, p.Key, key)).Select(p => p.Key);
 
     /// <summary>
     /// The one role a resident holds. Every list that names roles (the Residents tab's post, job titles, job uniforms, the hiring talk's label,
@@ -1064,12 +1073,13 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// The lasting id of a living resident of the player's, or 0.
     /// </summary>
-    ulong ResidentLasting(World world, CharacterId character)
+    ulong ResidentLasting(World world, CharacterId character, ulong fallbackId = 0)
     {
         var table = world.Characters;
-        if (!table.TryResolveNext(character, out int slot) || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false, LastingId.IsNone: false } cold)
-            return 0;
-        return _residents.ContainsKey(cold.LastingId.Value) ? cold.LastingId.Value : 0;
+        if (!character.IsNone && table.TryResolveNext(character, out int slot)
+            && table.Cold(slot) is { IsPlayer: true, Medical.Dead: false, LastingId.IsNone: false } cold)
+            return _residents.ContainsKey(cold.LastingId.Value) ? cold.LastingId.Value : 0;
+        return fallbackId != 0 && _residents.ContainsKey(fallbackId) ? fallbackId : 0;
     }
 
     /// <summary>
@@ -1082,7 +1092,17 @@ public sealed partial class FiefdomSystem
             case AssignPost assign:
                 Assign(world, assign);
                 return true;
-            case ClearPost clear when ResidentLasting(world, clear.Character) is var id and not 0:
+            case ClearPost clear when ResidentLasting(world, clear.Character, clear.LastingId) is var id and not 0:
+                if (IsGuard(id) && FindTown(world, _residents[id].Town) is { } gtown)
+                {
+                    Release(world, gtown, id);
+                    return true;
+                }
+                if (TownOf(_residents[id].Town).Steward == id)
+                {
+                    StopSteward(world, id);
+                    return true;
+                }
                 if (_customJobHolders.TryGetValue(id, out var cjid))
                 {
                     string cjName = _customJobs.TryGetValue(cjid, out var cjdef) ? cjdef.Name : "custom job";
@@ -1092,12 +1112,14 @@ public sealed partial class FiefdomSystem
                 }
                 if (_holders.TryGetValue(id, out var was))
                 {
-                    if (world.Characters.TryResolveNext(clear.Character, out int pslot) && world.Characters.Cold(pslot) is { } pcold)
+                    var hc = clear.Character.IsNone ? world.LastingIds.Find(new LastingId(id)) : clear.Character;
+                    if (!hc.IsNone && world.Characters.TryResolveNext(hc, out int pslot) && world.Characters.Cold(pslot) is { } pcold)
                         HandInJobUniform(world, pcold, was.Town, JobUniformKeyOf(world, id));
                     _holders.Remove(id);
                     var r = _residents[id];
                     TownOf(was.Town).Tell(world.GameHours, $"{r.Name} left the post at the {NameOfPost(world, was)}");
                     DropGiven(world, id);
+                    _dirty = true;
                 }
                 return true;
             case SetShift set:
@@ -1324,13 +1346,27 @@ public sealed partial class FiefdomSystem
     {
         var table = world.Characters;
         var c = world.LastingIds.Find(new LastingId(id));
+        if (c.IsNone)
+        {
+            if (_residents.TryGetValue(id, out var unloaded) && unloaded.Town == holder.Town
+                && world.LastingIds.KeptIds().Contains(new LastingId(id)))
+                return;
+            LosePost(world, id, holder, null, live.GetValueOrDefault(holder.Town));
+            return;
+        }
         int slot = -1;
-        var cold = !c.IsNone && table.TryResolveNext(c, out slot) ? table.Cold(slot) : null;
+        var cold = table.TryResolveNext(c, out slot) ? table.Cold(slot) : null;
         bool resident = _residents.TryGetValue(id, out var r) && r.Town == holder.Town && cold is { IsPlayer: true, Medical.Dead: false };
         var town = live.GetValueOrDefault(holder.Town);
         if (!resident || town is null)
         {
             LosePost(world, id, holder, resident ? r : null, town);
+            return;
+        }
+        if (IsResidentAwayCaptured(world, id, holder.Town))
+        {
+            _wanted.Clear();
+            KeepJobs(world, id, c, cold!);
             return;
         }
 
@@ -1695,9 +1731,9 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// The rows a custom job's duties share with a town role: porter, jailor, beast handler, steward and gate guard.
+    /// The rows a custom job's duties share with a town role (or custom-only duty rows): porter, jailor, beast handler, steward, gate guard, and butcher.
     /// </summary>
-    static readonly int[] s_dutyRows = [RunnerRow, JailorRow, BeastHandlerRow, StewardRow, GateGuardRow];
+    static readonly int[] s_dutyRows = [RunnerRow, JailorRow, BeastHandlerRow, StewardRow, GateGuardRow, ButcherRow];
 
     /// <summary>
     /// Whether the job list holds one of Fiefdom's rows.
@@ -1719,6 +1755,7 @@ public sealed partial class FiefdomSystem
         BeastHandlerRow => _handlers.ContainsKey(id),
         StewardRow => IsSteward(id),
         GateGuardRow => _gateGuards.ContainsKey(id),
+        ButcherRow => false,
         _ => true,
     };
 

@@ -418,7 +418,7 @@ public sealed partial class FiefdomSystem
                 if (last != 0) StopPatrolLeader(world, last);
                 return true;
             }
-            case ClearPost clear when ResidentLasting(world, clear.Character) is var lid and not 0 && _patrolLeaders.ContainsKey(lid):
+            case ClearPost clear when ResidentLasting(world, clear.Character, clear.LastingId) is var lid and not 0 && _patrolLeaders.ContainsKey(lid):
                 StopPatrolLeader(world, lid);
                 return true;
 
@@ -446,7 +446,7 @@ public sealed partial class FiefdomSystem
                 if (last != 0) StopRoadGuard(world, last);
                 return true;
             }
-            case ClearPost clear when ResidentLasting(world, clear.Character) is var gid and not 0 && _roadGuards.ContainsKey(gid):
+            case ClearPost clear when ResidentLasting(world, clear.Character, clear.LastingId) is var gid and not 0 && _roadGuards.ContainsKey(gid):
                 StopRoadGuard(world, gid);
                 return true;
 

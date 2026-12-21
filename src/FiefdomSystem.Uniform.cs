@@ -399,9 +399,11 @@ public sealed partial class FiefdomSystem
                         bool near = isBarracks
                             ? Vector2.Distance(new(pos.X, pos.Z), housePos) <= ArmoryReach
                             : InTown(pos, town);
-                        // Awake and free: never changed while fighting, down, asleep, in a bed or held.
+                        // Awake and free: never changed while fighting, down, asleep, in a bed, held, or captured/unassigned from guards.
                         bool free = !cold.InCombat && cold.Medical is { Incapacitated: false } && cold.InSomething == HeldState.None
-                            && table.Next[slot].Task != (byte)CharacterTask.Sleep;
+                            && table.Next[slot].Task != (byte)CharacterTask.Sleep
+                            && (IsGuard(id) || IsGuardClassCustomHolder(id))
+                            && !IsResidentAwayCaptured(world, id, state.Key);
                         if (near && free && TryIssue(world, town, state, cold, inv, slotName, record, armories, whereName, id))
                         {
                             touched = true;
@@ -537,6 +539,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void HandInGuardUniform(World world, CharacterCold cold, string houseId, string townKey)
     {
+        if (!cold.LastingId.IsNone && IsResidentAwayCaptured(world, cold.LastingId.Value, townKey)) return;
         var state = TownOf(townKey);
         var entries = AllGuardUniformEntries(state);
         if (entries.Count == 0) return;
@@ -673,7 +676,8 @@ public sealed partial class FiefdomSystem
                 if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
                 if (table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false, Inventory: { } inv } cold) continue;
                 if (cold.InCombat || cold.Medical.Incapacitated || cold.InSomething != HeldState.None
-                    || table.Next[slot].Task == (byte)CharacterTask.Sleep) continue;
+                    || table.Next[slot].Task == (byte)CharacterTask.Sleep
+                    || IsResidentAwayCaptured(world, id, state.Key)) continue;
                 if (!InTown(table.Next[slot].Position, town)) continue;
 
                 foreach (var (slotName, record) in UniformEntries(entries))
@@ -860,6 +864,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void HandInJobUniform(World world, CharacterCold cold, string townKey, string? jobKey)
     {
+        if (!cold.LastingId.IsNone && IsResidentAwayCaptured(world, cold.LastingId.Value, townKey)) return;
         if (string.IsNullOrEmpty(jobKey) || cold.Inventory is not { } inv) return;
         var state = TownOf(townKey);
         if (!state.JobUniforms.TryGetValue(jobKey, out var entries) || entries.Count == 0) return;

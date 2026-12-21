@@ -33,6 +33,7 @@ public enum CustomDutyKind : byte
     TownMining = 22,
     TownFarming = 23,
     Rest = 24,
+    Butcher = 25,
 }
 
 /// <summary>
@@ -84,6 +85,7 @@ public sealed record CustomDuty(CustomDutyKind Kind, string Site = "", int Offer
         CustomDutyKind.TownMining => "Mine resources (best yield)",
         CustomDutyKind.TownFarming => "Farm crops (all farms)",
         CustomDutyKind.Rest => "Rest (sit on chair)",
+        CustomDutyKind.Butcher => "Butcher (loot animals)",
         _ => kind.ToString(),
     };
 
@@ -103,6 +105,7 @@ public sealed record CustomDuty(CustomDutyKind Kind, string Site = "", int Offer
         CustomDutyKind.TownFarming,
         CustomDutyKind.DeliverMeals,
         CustomDutyKind.TidyItems,
+        CustomDutyKind.Butcher,
         CustomDutyKind.Jailor,
         CustomDutyKind.CorpseDisposal,
         CustomDutyKind.TownPatrol,

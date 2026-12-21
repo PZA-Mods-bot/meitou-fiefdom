@@ -335,7 +335,7 @@ public sealed partial class FiefdomSystem
                 if (last != 0) StopTrader(world, last);
                 return true;
 
-            case ClearPost clear when ResidentLasting(world, clear.Character) is var cid and not 0 && _traders.ContainsKey(cid):
+            case ClearPost clear when ResidentLasting(world, clear.Character, clear.LastingId) is var cid and not 0 && _traders.ContainsKey(cid):
                 StopTrader(world, cid);
                 return true;
 
@@ -361,7 +361,7 @@ public sealed partial class FiefdomSystem
                 if (clast != 0) StopCaravanGuard(world, clast);
                 return true;
 
-            case ClearPost clear when ResidentLasting(world, clear.Character) is var cgid2 and not 0 && _caravanGuards.ContainsKey(cgid2):
+            case ClearPost clear when ResidentLasting(world, clear.Character, clear.LastingId) is var cgid2 and not 0 && _caravanGuards.ContainsKey(cgid2):
                 StopCaravanGuard(world, cgid2);
                 return true;
         }
@@ -628,7 +628,7 @@ public sealed partial class FiefdomSystem
 
             var pay = PayOf(id);
             bool hungry = TooHungry(cold, pay, r.Name);
-            bool on = (!hungry || _traderTrips.ContainsKey(id)) && pay.Unpaid == 0;
+            bool on = (!hungry || _traderTrips.ContainsKey(id)) && pay.Unpaid == 0 && !IsResidentAwayCaptured(world, id, key);
             bool hasJob = cold.Jobs.Any(j => j.Type == (TaskType)TraderRow);
 
             if (on && !hasJob)

@@ -12,7 +12,7 @@ public sealed class FiefdomViewCodec
 {
     public const string ExtraName = "view";
     public const string ExtraKey = FiefdomSystem.ModId + ":" + ExtraName;
-    const byte WireVersion = 4;
+    const byte WireVersion = 5;
 
     readonly object _encodeLock = new();
     FiefdomView? _lastEncodedView;
@@ -22,6 +22,7 @@ public sealed class FiefdomViewCodec
     static byte[]? s_lastDecodedPayload;
     static FiefdomView? s_lastDecodedView;
     static FiefdomView? s_lastSyncedView;
+    static int s_lastSyncedSeat = int.MinValue;
 
     /// <summary>
     /// Syncs the local viewer standing and, on replica clients, syncs <see cref="FiefdomSystem.View"/>, display job titles, and map-hidden
@@ -57,12 +58,14 @@ public sealed class FiefdomViewCodec
         }
 
         if (replicated is null) return;
-        if (ReferenceEquals(replicated, s_lastSyncedView)) return;
-        s_lastSyncedView = replicated;
+        if (ReferenceEquals(replicated, s_lastSyncedView) && seatId == s_lastSyncedSeat) return;
 
         // Only overwrite the static view on replica clients (SeatId > 0) or when no local FiefdomSystem has published one.
+        // Never stamp s_lastSyncedView before the sync actually runs, or a pre-seat frame could suppress syncing once SeatId arrives.
         if (seatId > 0 || ReferenceEquals(FiefdomSystem.View, FiefdomView.Empty))
         {
+            s_lastSyncedView = replicated;
+            s_lastSyncedSeat = seatId;
             FiefdomSystem.View = replicated;
             FiefdomSystem.SyncReplicaTitles(replicated.CharTitles);
             FiefdomSystem.MapHiddenCharacters = replicated.MapHidden is HashSet<CharacterId> hs ? hs : [.. replicated.MapHidden];
@@ -515,6 +518,7 @@ public sealed class FiefdomViewCodec
         {
             WriteCharId(w, h.Id); w.Write(h.Name); w.Write((byte)h.Shift); w.Write(h.Eating); w.Write(h.Unpaid);
             w.Write(h.Group); w.Write(h.Pinned); w.Write(h.Approved); w.Write(h.GroupSize);
+            w.Write(h.LastingId); w.Write((byte)h.Status);
         }
     }
 
@@ -523,20 +527,20 @@ public sealed class FiefdomViewCodec
         int n = r.ReadInt32(); var list = new List<HolderLine>(n);
         for (int i = 0; i < n; i++)
             list.Add(new HolderLine(ReadCharId(r), r.ReadString(), (Shift)r.ReadByte(), r.ReadBoolean(), r.ReadBoolean())
-            { Group = r.ReadInt32(), Pinned = r.ReadBoolean(), Approved = r.ReadBoolean(), GroupSize = r.ReadInt32() });
+            { Group = r.ReadInt32(), Pinned = r.ReadBoolean(), Approved = r.ReadBoolean(), GroupSize = r.ReadInt32(), LastingId = r.ReadUInt64(), Status = (ResidentStatus)r.ReadByte() });
         return list;
     }
 
     static void WritePeople(BinaryWriter w, IReadOnlyList<PersonLine> people)
     {
         w.Write(people.Count);
-        foreach (var p in people) { WriteCharId(w, p.Id); w.Write(p.Name); w.Write(p.Post); w.Write(p.FromPlayer); w.Write(p.Tag); w.Write(p.TwoSexes); w.Write(p.Female); }
+        foreach (var p in people) { WriteCharId(w, p.Id); w.Write(p.Name); w.Write(p.Post); w.Write(p.FromPlayer); w.Write(p.Tag); w.Write(p.TwoSexes); w.Write(p.Female); w.Write(p.LastingId); w.Write((byte)p.Status); }
     }
 
     static List<PersonLine> ReadPeople(BinaryReader r)
     {
         int n = r.ReadInt32(); var list = new List<PersonLine>(n);
-        for (int i = 0; i < n; i++) list.Add(new PersonLine(ReadCharId(r), r.ReadString(), r.ReadString(), r.ReadBoolean(), r.ReadString(), r.ReadBoolean(), r.ReadBoolean()));
+        for (int i = 0; i < n; i++) list.Add(new PersonLine(ReadCharId(r), r.ReadString(), r.ReadString(), r.ReadBoolean(), r.ReadString(), r.ReadBoolean(), r.ReadBoolean(), r.ReadUInt64(), (ResidentStatus)r.ReadByte()));
         return list;
     }
 

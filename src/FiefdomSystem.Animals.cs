@@ -236,7 +236,7 @@ public sealed partial class FiefdomSystem
                 }
                 return true;
 
-            case ClearPost clear when ResidentLasting(world, clear.Character) is var hid and not 0 && _handlers.ContainsKey(hid):
+            case ClearPost clear when ResidentLasting(world, clear.Character, clear.LastingId) is var hid and not 0 && _handlers.ContainsKey(hid):
                 StopHandler(world, hid);
                 return true;
 
@@ -1221,9 +1221,9 @@ public sealed partial class FiefdomSystem
                 _handlerRounds.Remove(id);
                 continue;
             }
-            if (_pay.GetValueOrDefault(id)?.Unpaid > 0 || (isCustom && !CustomDutyActive(world, id, CustomDutyKind.BeastHandler)))
+            if (_pay.GetValueOrDefault(id)?.Unpaid > 0 || IsResidentAwayCaptured(world, id, key) || (isCustom && !CustomDutyActive(world, id, CustomDutyKind.BeastHandler)))
             {
-                // Unpaid or off shift: stop now, mid-round too, rather than stand frozen in the job.
+                // Unpaid, captured, or off shift: stop now, mid-round too, rather than stand frozen in the job.
                 if (_handlerRounds.ContainsKey(id)) EndHandlerRound(world, id, slot, cold);
                 if (isCustom) DropRow(world, slot, cold, BeastHandlerRow);
                 continue;

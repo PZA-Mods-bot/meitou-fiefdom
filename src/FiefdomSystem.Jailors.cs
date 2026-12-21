@@ -205,7 +205,7 @@ public sealed partial class FiefdomSystem
                 if (last != 0) StopJailor(world, last);
                 return true;
 
-            case ClearPost clear when ResidentLasting(world, clear.Character) is var cid and not 0 && _jailors.ContainsKey(cid):
+            case ClearPost clear when ResidentLasting(world, clear.Character, clear.LastingId) is var cid and not 0 && _jailors.ContainsKey(cid):
                 StopJailor(world, cid);
                 return true;
         }
@@ -408,7 +408,7 @@ public sealed partial class FiefdomSystem
 
         var pay = PayOf(id);
         bool hungry = TooHungry(cold, pay, r.Name);
-        bool on = !hungry && pay.Unpaid == 0 && TownCageCount(world, town.Number) > 0
+        bool on = !hungry && pay.Unpaid == 0 && !IsResidentAwayCaptured(world, id, key) && TownCageCount(world, town.Number) > 0
             && (!isCustom || CustomDutyActive(world, id, CustomDutyKind.Jailor));
         bool hasJob = cold.Jobs.Any(j => j.Type == (TaskType)JailorRow);
 

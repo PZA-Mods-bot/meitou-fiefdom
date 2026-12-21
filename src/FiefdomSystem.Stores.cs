@@ -242,7 +242,7 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     /// </summary>
     void BuildStores(World world, bool rebuildBoxes = true)
     {
-        if (_traders.Count == 0 && _traderTrips.Count == 0 && _rounds.Count == 0 && _jailorRounds.Count == 0 && _handlerRounds.Count == 0 && _unloadRounds.Count == 0)
+        if (_traders.Count == 0 && _traderTrips.Count == 0 && _rounds.Count == 0 && _jailorRounds.Count == 0 && _handlerRounds.Count == 0 && _unloadRounds.Count == 0 && _butcherRounds.Count == 0)
         {
             if (_keepDitch.Count > 0) _keepDitch = [];
         }
@@ -260,6 +260,8 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
             foreach (ulong id in _handlerRounds.Keys)
                 if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) keep.Add(c);
             foreach (ulong id in _unloadRounds.Keys)
+                if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) keep.Add(c);
+            foreach (ulong id in _butcherRounds.Keys)
                 if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) keep.Add(c);
             _keepDitch = keep;
         }
@@ -288,22 +290,7 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
             }
             else
             {
-                var hidden = new HashSet<CharacterId>();
-                var chars = world.Characters;
-                foreach (ulong id in _residents.Keys)
-                {
-                    if (world.LastingIds.Find(new LastingId(id)) is not { IsNone: false } c) continue;
-                    // Keep enslaved, imprisoned, or kidnapped residents visible on the world map so the player can find and rescue them.
-                    if (chars.TryResolveNext(c, out int rslot) && chars.Cold(rslot) is { } rcold
-                        && (rcold.SlaveState > 0 || rcold.IsImprisoned || !rcold.CarriedBy.IsNone))
-                        continue;
-                    hidden.Add(c);
-                }
-                foreach (ulong id in _animals.Keys)
-                    if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) hidden.Add(c);
-                foreach (ulong id in _slaves.Keys)
-                    if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) hidden.Add(c);
-                MapHiddenCharacters = hidden;
+                MapHiddenCharacters = BuildMapHiddenSet(world);
             }
         }
 
@@ -324,6 +311,32 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
         var (boxes, specialized) = BoxTowns(world);
         _stores = new TownStores(squads, slaves, boxes, specialized);
         TellNoStock(world, squads, boxes);
+    }
+
+    /// <summary>
+    /// Builds the current set of living, non-captive Fiefdom town residents, town animals, and town slaves whose map pins hide when
+    /// <see cref="FiefdomSettings.HideSettlersOnMap"/> is enabled. Enslaved, imprisoned, or carried residents stay visible so the player can find
+    /// and rescue them.
+    /// </summary>
+    internal HashSet<CharacterId> BuildMapHiddenSet(World world)
+    {
+        if (_residents.Count == 0 && _animals.Count == 0 && _slaves.Count == 0) return [];
+
+        var hidden = new HashSet<CharacterId>(_residents.Count + _animals.Count + _slaves.Count);
+        var chars = world.Characters;
+        foreach (ulong id in _residents.Keys)
+        {
+            if (world.LastingIds.Find(new LastingId(id)) is not { IsNone: false } c) continue;
+            if (chars.TryResolveNext(c, out int rslot) && chars.Cold(rslot) is { } rcold
+                && (rcold.SlaveState > 0 || rcold.IsImprisoned || !rcold.CarriedBy.IsNone))
+                continue;
+            hidden.Add(c);
+        }
+        foreach (ulong id in _animals.Keys)
+            if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) hidden.Add(c);
+        foreach (ulong id in _slaves.Keys)
+            if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) hidden.Add(c);
+        return hidden;
     }
 
     /// <summary>

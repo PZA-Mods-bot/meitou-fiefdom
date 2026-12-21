@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// The save data's format number. Each format adds to the one before and older ones still load; FEATURES.md "How it is built" lists what
     /// each adds.
     /// </summary>
-    const int SaveVersion = 40;
+    const int SaveVersion = 41;
 
     /// <summary>
     /// How often, in ticks, simulation pruning runs and the view is rebuilt while the Town window is open (or in multiplayer).
@@ -552,12 +552,12 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// </summary>
     void ClearOtherRoles(World world, ulong id)
     {
-        if (_residents.TryGetValue(id, out var res) && JobUniformKeyOf(world, id) is { } oldKey)
-        {
-            var c = world.LastingIds.Find(new LastingId(id));
-            if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
-                HandInJobUniform(world, cold, res.Town, oldKey);
-        }
+        var c = world.LastingIds.Find(new LastingId(id));
+        int slot = -1;
+        var cold = !c.IsNone && world.Characters.TryResolveNext(c, out slot) ? world.Characters.Cold(slot) : null;
+        if (_residents.TryGetValue(id, out var res) && JobUniformKeyOf(world, id) is { } oldKey && cold is not null)
+            HandInJobUniform(world, cold, res.Town, oldKey);
+        if (_unloadRounds.Remove(id) && cold is not null) DropRow(world, slot, cold, UnloadRow);
         if (_holders.Remove(id)) DropGiven(world, id);
         StopRoles(world, id);
     }
@@ -581,6 +581,9 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _testingThieves.Clear();
         FiefdomApi.UnregisterCrime(TestingCrimeId);
         _reportedRoles.Clear();
+        _lastResidentStatus.Clear();
+        foreach (var (rid, rrec) in _residents)
+            _lastResidentStatus[rid] = ResidentStatusOf(world, rid, rrec.Town);
         FiefdomApi.Bind(world, this);
         _dirty = true;
         _platoons.Clear();
@@ -854,6 +857,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             w.Write(line);
             w.Write((byte)rule);
         }
+        w.Write(_pendingDismiss.Count);
+        foreach (ulong pid in _pendingDismiss) w.Write(pid);
     }
 
     /// <summary>
@@ -869,6 +874,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _groups.Clear();
         _residents.Clear();
         _starvingSince.Clear();
+        _pendingDismiss.Clear();
+        _lastResidentStatus.Clear();
         _holders.Clear();
         _sells.Clear();
         _carrying.Clear();
@@ -1091,6 +1098,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
                 var rule = (WorkSexRule)r.ReadByte();
                 if (rule is WorkSexRule.MenOnly or WorkSexRule.WomenOnly) _lineSexRules[line] = rule;
             }
+        if (version >= 41)
+            for (int n = r.ReadInt32(); n > 0; n--) _pendingDismiss.Add(r.ReadUInt64());
         _dirty = true;
     }
 
@@ -1125,6 +1134,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             hasher.Add(Rng.StableHash(line));
             hasher.Add((int)rule + 1250);
         }
+        foreach (ulong pid in _pendingDismiss) hasher.Add(pid ^ 0x51A7E000UL);
         HashGuards(ref hasher);
         HashCrimes(ref hasher);
         HashBeds(ref hasher);

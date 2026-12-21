@@ -14,6 +14,24 @@ public sealed class FiefdomSettings
     public static FiefdomSettings Current { get; set; } = new();
 
     /// <summary>
+    /// The registered <see cref="ModSettingsGroup"/> for Fiefdom (set during <see cref="FiefdomMod.Initialize"/>), used so in-window toggles stay
+    /// in sync with <c>Settings -&gt; Mods -&gt; Fiefdom</c> and persist to <c>meitou.user.json</c>.
+    /// </summary>
+    internal static ModSettingsGroup? Group { get; set; }
+
+    /// <summary>
+    /// Sets <see cref="HideSettlersOnMap"/> through the registered <see cref="ModSetting"/> when available so the Settings screen updates and
+    /// MeitouClient saves the preference to <c>meitou.user.json</c>.
+    /// </summary>
+    internal static void SetHideSettlersOnMap(bool hide)
+    {
+        if (Group?.Settings.FirstOrDefault(s => s.Key == nameof(HideSettlersOnMap)) is { } setting)
+            setting.Set(hide);
+        else
+            Current.HideSettlersOnMap = hide;
+    }
+
+    /// <summary>
     /// What each resident earns a game day from odd jobs outside the town, into their home's purse.
     /// </summary>
     [Setting("Residents' outside income (cats a day)", Hint = "What each resident earns a day from odd jobs outside the town. Keep it below a day's food, or nobody takes a job.", Min = 0, Max = 200, Step = 5)]

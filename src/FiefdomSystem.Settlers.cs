@@ -60,7 +60,11 @@ public sealed record AnswerGroup(int Serial, bool Accept) : SettlerCommand;
 /// <summary>
 /// Sends a resident away from their town.
 /// </summary>
-public sealed record EvictResident(CharacterId Character) : SettlerCommand;
+public sealed record EvictResident(CharacterId Character) : SettlerCommand
+{
+    /// <summary>Optional lasting id fallback when evicting an unloaded/missing resident from the Residents tab.</summary>
+    public ulong LastingId { get; init; }
+}
 
 /// <summary>
 /// Settles one of the player's squad members into a Fiefdom town as a townsperson (marked so the player may take them back later).
@@ -276,7 +280,8 @@ public sealed partial class FiefdomSystem
                 Answer(world, answer);
                 break;
             case EvictResident evict:
-                Evict(world, evict.Character, source: evict);
+                if (ResidentLasting(world, evict.Character, evict.LastingId) is var eid and not 0)
+                    EvictById(world, eid, source: evict);
                 break;
             case ReclaimResident reclaim:
                 Reclaim(world, reclaim.Character, reclaim);
@@ -559,12 +564,72 @@ public sealed partial class FiefdomSystem
         DismissMember(world, character, ownerFaction, source is not null ? MpBridge.CommandSeat(source) : -1);
         if (cold.IsPlayer) return;
 
-        _residents.Remove(cold.LastingId.Value);
-        ClearGuardTracking(world, cold.LastingId.Value);
+        ulong lid = cold.LastingId.Value;
+        ClearOtherRoles(world, lid);
+        _residents.Remove(lid);
+        ClearGuardTracking(world, lid);
+        ClearResidentLeftovers(lid, resident.Town);
         string actor = source is not null ? ActorPrefix(world, source) : "";
         TownOf(resident.Town).Tell(world.GameHours, reason.Length > 0 ? $"{cold.Name} left the town: {reason}" : $"{actor}{cold.Name} was evicted");
-        EmitTownEvent(world, eventKind, resident.Town, FindTown(world, resident.Town)?.Name ?? resident.Town, actorLastingId: cold.LastingId.Value,
+        EmitTownEvent(world, eventKind, resident.Town, FindTown(world, resident.Town)?.Name ?? resident.Town, actorLastingId: lid,
             detail: reason.Length > 0 ? reason : cold.Name);
+        _dirty = true;
+    }
+
+    /// <summary>
+    /// Evicts a resident by lasting id, supporting residents who were hauled off-screen/unloaded: if currently loaded, delegates to
+    /// <see cref="Evict"/>; otherwise strips all town roles, beds, and residency immediately and queues dismissal for when they reload.
+    /// </summary>
+    void EvictById(World world, ulong id, FiefdomTownEventKind eventKind = FiefdomTownEventKind.ResidentEvicted, string reason = "",
+        SimCommand? source = null)
+    {
+        if (id == 0 || !_residents.TryGetValue(id, out var resident)) return;
+        var c = world.LastingIds.Find(new LastingId(id));
+        if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { IsPlayer: true })
+        {
+            Evict(world, c, eventKind, reason, source);
+            return;
+        }
+        int ownerFaction = TownOwnerIndex(world, resident.Town);
+        if (!CanLeaveOrEvict(world, id))
+        {
+            PostFactionMessage(world, ownerFaction, $"{resident.Name} is on loan from another mod and cannot be evicted.");
+            return;
+        }
+
+        ClearOtherRoles(world, id);
+        ClearGuardTracking(world, id);
+        _residents.Remove(id);
+        ClearResidentLeftovers(id, resident.Town);
+        _pendingDismiss.Add(id);
+        string actor = source is not null ? ActorPrefix(world, source) : "";
+        TownOf(resident.Town).Tell(world.GameHours, reason.Length > 0 ? $"{resident.Name} left the town: {reason}" : $"{actor}{resident.Name} was evicted");
+        EmitTownEvent(world, eventKind, resident.Town, FindTown(world, resident.Town)?.Name ?? resident.Town, actorLastingId: id,
+            detail: reason.Length > 0 ? reason : resident.Name);
+        _dirty = true;
+    }
+
+    /// <summary>
+    /// Removes a departed or evicted resident's pay, hunger, steward/captain, status, and bed-ownership records.
+    /// </summary>
+    void ClearResidentLeftovers(ulong id, string townKey)
+    {
+        _pay.Remove(id);
+        _starvingSince.Remove(id);
+        _lastResidentStatus.Remove(id);
+        var state = TownOf(townKey);
+        if (state.Steward == id) state.Steward = 0;
+        if (state.Captain == id) state.Captain = 0;
+        bool bedsChanged = false;
+        foreach (string bedId in _bedOwners.Keys.ToList())
+        {
+            if (_bedOwners[bedId].Remove(id))
+            {
+                bedsChanged = true;
+                if (_bedOwners[bedId].Count == 0) _bedOwners.Remove(bedId);
+            }
+        }
+        if (bedsChanged) RebuildBedFilter();
     }
 
     /// <summary>
@@ -726,6 +791,7 @@ public sealed partial class FiefdomSystem
         StepPosts(world);
         StepMerchants(world);
         StepRunners(world);
+        StepButchers(world);
         StepMedics(world);
         StepTownBedHealing(world);
         StepGuardPatrols(world);
@@ -735,6 +801,7 @@ public sealed partial class FiefdomSystem
         StepErrands(world);
         StepWorkerUnload(world);
         StepIdleLife(world);
+        StepResidentCaptivity(world);
         if (world.Tick % (SettlerEvery * 30) == 0)
         {
             CheckHunger(world);
