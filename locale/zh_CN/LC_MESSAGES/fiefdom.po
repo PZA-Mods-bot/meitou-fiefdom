@@ -133,6 +133,9 @@ msgstr "清理多余物品"
 msgid "Butchering animals"
 msgstr "屠宰动物"
 
+msgid "Holding muster post"
+msgstr "坚守集合岗位"
+
 msgid "Residents' outside income (cats a day)"
 msgstr "居民外部收入 (每天开币)"
 

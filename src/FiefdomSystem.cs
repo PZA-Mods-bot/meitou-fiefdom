@@ -310,6 +310,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         town.ModTags[ModId] = (command.On ? OnPrefix : OffPrefix) + key;
         if (!command.On && was)
         {
+            if (_mustered.TryGetValue(key, out var activeMuster))
+                StandDownMuster(world, town, key, activeMuster);
             ReturnLentForTown(world, key, "town turned off");
             var table = world.Characters;
             foreach (var (rid, res) in _residents)
@@ -605,6 +607,10 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _cageFails.Clear();
         _patrolWalks.Clear();
         _gatePostActive.Clear();
+        _gateRetry.Clear();
+        _mustered.Clear();
+        _musterActive.Clear();
+        _musterRetry.Clear();
         _foughtTown.Clear();
         _nearSince.Clear();
         _haulHeldLogged.Clear();
@@ -625,6 +631,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         ReattachLent(world);
         if (fromSave)
         {
+            ClearMusterRowsOnLoad(world);
             AdoptReloadedBedHealers(world, clearPending: false);
             RecoverOrphanedTownAnimals(world);
         }
@@ -906,6 +913,10 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _patrolGuards.Clear();
         _gateGuards.Clear();
         _gatePostActive.Clear();
+        _gateRetry.Clear();
+        _mustered.Clear();
+        _musterActive.Clear();
+        _musterRetry.Clear();
         _foughtTown.Clear();
         _nearSince.Clear();
         _haulHeldLogged.Clear();

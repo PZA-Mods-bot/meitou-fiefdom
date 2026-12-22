@@ -42,6 +42,7 @@ Resting ¦ Отдыхает ¦ Se repose ¦ Descansando ¦ 休息中
 Resting in town ¦ Отдыхает в городе ¦ Se repose en ville ¦ Descansando en el pueblo ¦ 在城镇休息
 Clearing excess items ¦ Убирает лишние вещи ¦ Retire les objets en trop ¦ Retira objetos sobrantes ¦ 清理多余物品
 Butchering animals ¦ Разделывает животных ¦ Dépèce des animaux ¦ Despieza animales ¦ 屠宰动物
+Holding muster post ¦ Держит пост сбора ¦ Tient le poste de rassemblement ¦ Mantiene el puesto de reunión ¦ 坚守集合岗位
 Residents' outside income (cats a day) ¦ Доход жителей на стороне (катов в день) ¦ Revenu extérieur des résidents (cats par jour) ¦ Ingresos externos de los residentes (cats al día) ¦ 居民外部收入 (每天开币)
 What each resident earns a day from odd jobs outside the town. Keep it below a day's food, or nobody takes a job. ¦ Сколько каждый житель зарабатывает в день подработками за пределами города. Держите это ниже стоимости дневной еды, иначе никто не пойдёт на работу. ¦ Ce que chaque résident gagne par jour en petits boulots hors de la ville. Gardez-le sous le prix d'une journée de nourriture, sinon personne ne prend de travail. ¦ Lo que cada residente gana al día con trabajos sueltos fuera del pueblo. Mantenlo por debajo de un día de comida, o nadie aceptará un trabajo. ¦ 每位居民每天在城外打零工的收入。请保持在一天的伙食花费以下，否则没人会接工作。
 Wage per shift worked (cats) ¦ Плата за отработанную смену (каты) ¦ Salaire par quart travaillé (cats) ¦ Salario por turno trabajado (cats) ¦ 每班工资 (开币)

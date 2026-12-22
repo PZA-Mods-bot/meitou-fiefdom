@@ -61,7 +61,7 @@ patrol.Ints["unloaded func"] = 5;
 patrol.References["Leader AI Goals"] =
 [
     new("957-gamedata.base", 0, 100, 0),
-    new("965-gamedata.base", 8, 20, 0),
+    new("965-gamedata.base", 0, 24, 0),
     new("1360-gamedata.base", 0, 100, 0),
     new("2826-gamedata.base", 0, 100, 0),
     new("959-gamedata.base", 0, 0, 0),

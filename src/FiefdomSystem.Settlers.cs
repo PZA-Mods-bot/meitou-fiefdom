@@ -2556,6 +2556,7 @@ public sealed partial class FiefdomSystem
             else if (table.TryResolveNext(c, out int slot) && table.Cold(slot) is { IsPlayer: false } leftCold)
             {
                 leftCold.Orders &= ~CharacterOrders.Passive;
+                ReleaseFromMuster(world, c);
                 _residents.Remove(id);
                 _patrolGuards.Remove(id);
                 _gateGuards.Remove(id);

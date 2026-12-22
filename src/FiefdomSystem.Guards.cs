@@ -125,6 +125,11 @@ public sealed partial class FiefdomSystem
     readonly Dictionary<ulong, (Vector3 Spot, float OutYaw)> _gatePostActive = [];
 
     /// <summary>
+    /// Short retry backoff (world tick) after a gate-post walk fails pathfinding, by lasting id. Not saved.
+    /// </summary>
+    readonly Dictionary<ulong, long> _gateRetry = [];
+
+    /// <summary>
     /// Patrol guards by lasting id -> town key (saved from format 29).
     /// </summary>
     readonly SortedDictionary<ulong, string> _patrolGuards = [];
@@ -929,6 +934,7 @@ public sealed partial class FiefdomSystem
         _gateGuards.Remove(id);
         _gatePostActive.Remove(id);
         _patrolWalks.Remove(id);
+        ReleaseFromMuster(world, c);
         if (world.Characters.TryResolveNext(c, out int rslot) && world.Characters.Cold(rslot) is { } rcold)
             DropGateGuardJob(world, rslot, rcold);
         _residents[id] = r with { Home = home.Site.Id };
@@ -1372,7 +1378,8 @@ public sealed partial class FiefdomSystem
                 }
             }
         }
-        if (world.Buildings.Find(homeId) is { } homeSite
+        if (!AiSystem.WeighsGoal(world, slot, TaskType.PatrolTown)
+            && world.Buildings.Find(homeId) is { } homeSite
             && Vector2.Distance(new(table.Next[slot].Position.X, table.Next[slot].Position.Z),
                                 new(homeSite.Position.X, homeSite.Position.Z)) > 80)
         {
@@ -1397,13 +1404,15 @@ public sealed partial class FiefdomSystem
             var bedCache = new Dictionary<string, List<Fixture>>(StringComparer.Ordinal);
 
             // Collect patrol waypoints across all complete buildings and gates in town, sorted deterministically by building id.
+            // Gates use GateRallyPoint (clear ground inside the gate), never site.Position (the doorway, blocked while shut).
             var waypoints = new List<(string Id, Vector3 Pos)>();
             foreach (var site in world.Buildings.All)
             {
                 if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != town.Owner) continue;
-                if (!RuleRecords.Contains(site.Record) && !GateRecords.Contains(site.Record)) continue;
+                bool isGate = GateRecords.Contains(site.Record);
+                if (!RuleRecords.Contains(site.Record) && !isGate) continue;
                 if (TownOf(world, site) != town.Number) continue;
-                waypoints.Add((site.Id, site.Position));
+                waypoints.Add((site.Id, isGate ? GateRallyPoint(world, town, site) : site.Position));
             }
             waypoints.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
 
@@ -1439,8 +1448,11 @@ public sealed partial class FiefdomSystem
                     continue;
                 }
 
-                if (waypoints.Count == 0) continue;
                 WakeForDuty(world, m, slot, cold, id, clearPatrolWalk: false);
+                // When the guard's AI package weighs PatrolTown (4-Fiefdom.mod), let Patrol hometown walk them smoothly rather than competing with
+                // running MoveCusOrdered legs. Fall back to building waypoints only when no PatrolTown goal is active.
+                if (AiSystem.WeighsGoal(world, slot, TaskType.PatrolTown)) continue;
+                if (waypoints.Count == 0) continue;
                 byte task = table.Next[slot].Task;
                 if (task == (byte)CharacterTask.GoTo || PlayerOrders.Holds(world, slot)) continue;
 
@@ -1528,24 +1540,14 @@ public sealed partial class FiefdomSystem
                     var pos = table.Next[slot].Position;
                     float dist = Vector2.Distance(new(pos.X, pos.Z), new(target.X, target.Z));
                     byte task = table.Next[slot].Task;
-                    if (dist <= 12f)
+                    if (dist <= 16f && task == (byte)CharacterTask.Idle)
                     {
-                        if (task == (byte)CharacterTask.GoTo)
-                            TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Idle, (TaskType)GateGuardRow, TaskSource.Job)
-                            {
-                                Job = jobIdx,
-                                Mode = SpeedMode.Walk,
-                            });
                         table.Next[slot].Yaw = outYaw;
                     }
-                    else if (task != (byte)CharacterTask.GoTo)
+                    else if (dist > 16f && task == (byte)CharacterTask.Idle
+                        && (!_gateRetry.TryGetValue(id, out long retryUntil) || world.Tick >= retryUntil))
                     {
-                        TaskStart.Start(world, slot, new TaskRequest(CharacterTask.GoTo, (TaskType)GateGuardRow, TaskSource.Job)
-                        {
-                            Job = jobIdx,
-                            Point = target,
-                            Mode = SpeedMode.Walk,
-                        });
+                        DecisionSystem.Request(world, slot);
                     }
                 }
             }
@@ -1561,7 +1563,9 @@ public sealed partial class FiefdomSystem
         _gateGuards.Remove(id);
         _patrolWalks.Remove(id);
         _gatePostActive.Remove(id);
+        _gateRetry.Remove(id);
         var c = world.LastingIds.Find(new LastingId(id));
+        if (!c.IsNone) ReleaseFromMuster(world, c);
         if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
             DropGateGuardJob(world, slot, cold);
     }
@@ -1575,27 +1579,56 @@ public sealed partial class FiefdomSystem
     {
         public DecisionCheck CanRun(World world, int slot, int jobIndex)
         {
-            if (world.Characters.Cold(slot) is not { Medical.Incapacitated: false, IsImprisoned: false, LastingId.IsNone: false } cold)
+            var table = world.Characters;
+            if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, InCombat: false, LastingId.IsNone: false } cold)
                 return DecisionCheck.No("unavailable");
-            if ((!system._gateGuards.ContainsKey(cold.LastingId.Value) && !system.HasCustomDuty(cold.LastingId.Value, CustomDutyKind.GuardGate))
-                || !system._gatePostActive.ContainsKey(cold.LastingId.Value))
+            if (!cold.CarriedBy.IsNone || table.Next[slot].Task == (byte)CharacterTask.Treat)
+                return DecisionCheck.No("busy");
+            ulong lid = cold.LastingId.Value;
+            if (system._bedHealing.ContainsKey(lid) || system._hunts.ContainsKey(table.IdOf(slot)))
+                return DecisionCheck.No("busy");
+            if ((!system._gateGuards.ContainsKey(lid) && !system.HasCustomDuty(lid, CustomDutyKind.GuardGate))
+                || !system._gatePostActive.TryGetValue(lid, out var post))
                 return DecisionCheck.No("off gate duty");
-            if (cold.Running is { Row: (TaskType)GateGuardRow, Source: TaskSource.Job } run && run.Job == jobIndex) return DecisionCheck.Runs;
+            var task = (CharacterTask)table.Next[slot].Task;
+            if (cold.Running is { Row: (TaskType)GateGuardRow, Source: TaskSource.Job } run && run.Job == jobIndex && run.Runs(task))
+            {
+                if (task == CharacterTask.GoTo) return DecisionCheck.Runs;
+                if (task == CharacterTask.Idle)
+                {
+                    var pos = table.Next[slot].Position;
+                    float dist = Vector2.Distance(new(pos.X, pos.Z), new(post.Spot.X, post.Spot.Z));
+                    if (dist <= 16f || (system._gateRetry.TryGetValue(lid, out long until) && world.Tick < until))
+                        return DecisionCheck.Runs;
+                }
+            }
             return DecisionCheck.Run;
         }
 
         public void Start(World world, int slot, int jobIndex)
         {
-            if (world.Characters.Cold(slot) is not { LastingId.IsNone: false } cold
+            var table = world.Characters;
+            if (table.Cold(slot) is not { LastingId.IsNone: false } cold
                 || !system._gatePostActive.TryGetValue(cold.LastingId.Value, out var post)) return;
-            var pos = world.Characters.Next[slot].Position;
+            ulong lid = cold.LastingId.Value;
+            bool justFailed = cold.PathFailed && cold.Running is { Row: (TaskType)GateGuardRow, Task: CharacterTask.GoTo };
+            if (justFailed)
+            {
+                system._gateRetry[lid] = world.Tick + 150;
+                cold.PathFailed = false;
+            }
+            var pos = table.Next[slot].Position;
             float dist = Vector2.Distance(new(pos.X, pos.Z), new(post.Spot.X, post.Spot.Z));
-            TaskStart.Start(world, slot, new TaskRequest(dist > 12f ? CharacterTask.GoTo : CharacterTask.Idle, (TaskType)GateGuardRow, TaskSource.Job)
+            bool inRetry = system._gateRetry.TryGetValue(lid, out long retryUntil) && world.Tick < retryUntil;
+            bool walk = dist > 12f && !inRetry;
+            if (walk) cold.PathFailed = false;
+            TaskStart.Start(world, slot, new TaskRequest(walk ? CharacterTask.GoTo : CharacterTask.Idle, (TaskType)GateGuardRow, TaskSource.Job)
             {
                 Job = jobIndex,
                 Point = post.Spot,
                 Mode = SpeedMode.Walk,
             });
+            if (!walk) table.Next[slot].Yaw = post.OutYaw;
         }
     }
 

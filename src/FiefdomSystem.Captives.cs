@@ -398,7 +398,7 @@ public sealed partial class FiefdomSystem
                     }
                     else if (_foughtTown.ContainsKey(id)
                         || (_aggro is not null && AggroSystem.IsEnemy(_aggro.Relations, playerFaction, cold.Faction)
-                            && (d2 <= r2 || NewlyNear(world, id))))
+                            && IsEnemyThreatening(world, state.Key, id, d2, r2)))
                     {
                         fighting = true;   // an enemy on its feet in town, or just arrived beside it: not over yet
                         heldBy ??= $"{cold.Name} {(_foughtTown.ContainsKey(id) ? "fought the town lately" : d2 <= r2 ? "in town" : "just arrived beside the town")}";

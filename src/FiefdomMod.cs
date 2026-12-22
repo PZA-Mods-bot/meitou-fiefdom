@@ -46,6 +46,7 @@ public sealed class FiefdomMod : IMod
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.IdleRestRow, "Resting in town");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.UnloadRow, "Clearing excess items");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.ButcherRow, "Butchering animals");
+        context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.MusterRow, "Holding muster post");
         context.AddSystem(FiefdomSystem.ModId, FiefdomSystem.Create, SystemAnchor.End);
         var viewCodec = new FiefdomViewCodec();
         if (MpBridge.Available)

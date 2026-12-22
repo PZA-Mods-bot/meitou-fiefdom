@@ -1711,9 +1711,15 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         foreach (var (id, _) in _residents)
         {
-            if (_customJobHolders.ContainsKey(id)) continue;
             var c = world.LastingIds.Find(new LastingId(id));
-            if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold || InLentSquad(cold)) continue;
+            if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) continue;
+            if (!_musterActive.ContainsKey(c) && HasRow(cold, MusterRow))
+            {
+                DropRow(world, slot, cold, MusterRow);
+                if (cold.Running is { Row: (TaskType)MusterRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
+                Log($"{cold.Name}: took off leftover muster row {MusterRow}");
+            }
+            if (_customJobHolders.ContainsKey(id) || InLentSquad(cold)) continue;
             foreach (int row in s_dutyRows)
             {
                 if (RunsRow(id, row) || !HasRow(cold, row)) continue;

@@ -580,6 +580,7 @@ public sealed partial class FiefdomSystem
         if (wasGuardClass && _residents.TryGetValue(id, out var res))
         {
             var c = world.LastingIds.Find(new LastingId(id));
+            if (!c.IsNone) ReleaseFromMuster(world, c);
             if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
                 HandInGuardUniform(world, cold, res.Home, res.Town);
             if (FindTown(world, res.Town) is { } town)
@@ -612,6 +613,7 @@ public sealed partial class FiefdomSystem
                 if (_residents.TryGetValue(rid, out var res))
                 {
                     var c = world.LastingIds.Find(new LastingId(rid));
+                    if (!c.IsNone) ReleaseFromMuster(world, c);
                     if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
                         HandInGuardUniform(world, cold, res.Home, res.Town);
                 }
@@ -1537,7 +1539,7 @@ public sealed partial class FiefdomSystem
         if (cold.InCombat || cold.Fleeing || cold.IsImprisoned || cold.SlaveState != 0) return false;
         if (!cold.Carrying.IsNone || !cold.CarriedBy.IsNone || Orders.Holding(cold)) return false;
         if (cold.InSomething == Meitou.Simulation.Locks.HeldState.Bed || task == CharacterTask.Sleep) return false;
-        if (PlayerOrders.Holds(world, slot) || InLentSquad(cold) || _mustered.ContainsKey(TownKeyOf(town))) return false;
+        if (PlayerOrders.Holds(world, slot) || InLentSquad(cold) || _mustered.ContainsKey(TownKeyOf(town)) || _musterActive.ContainsKey(c)) return false;
         if (_hunts.ContainsKey(c) || OnErrand(id)) return false;
         if (_traders.ContainsKey(id) || _traderTrips.ContainsKey(id) || _trips.ContainsKey(id) || _rounds.ContainsKey(id) || _butcherRounds.ContainsKey(id)) return false;
         if (_jailorRounds.ContainsKey(id) || _handlerRounds.ContainsKey(id) || _caravanGuards.ContainsKey(id)) return false;
@@ -2055,7 +2057,7 @@ public sealed partial class FiefdomSystem
                 || _rounds.ContainsKey(id) || _butcherRounds.ContainsKey(id) || _jailorRounds.ContainsKey(id) || _handlerRounds.ContainsKey(id) || _unloadRounds.ContainsKey(id)
                 || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id)
                 || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id)
-                || _stewardDuty.ContainsKey(id) || _patrolWalks.ContainsKey(id) || _gatePostActive.ContainsKey(id)
+                || _stewardDuty.ContainsKey(id) || _patrolWalks.ContainsKey(id) || _gatePostActive.ContainsKey(id) || _musterActive.ContainsKey(c)
                 || IsGateGuard(id) || _patrolGuards.ContainsKey(id)
                 || _traders.ContainsKey(id) || _caravanGuards.ContainsKey(id)
                 || _patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id)
@@ -2281,17 +2283,22 @@ public sealed partial class FiefdomSystem
         }
 
         if (hasPatrol && on && !busy && world.Tick % 120 == 0
+            && !AiSystem.WeighsGoal(world, slot, TaskType.PatrolTown)
             && world.Characters.Next[slot].Task == (byte)CharacterTask.Idle && !PlayerOrders.Holds(world, slot))
         {
-            var stops = new List<Vector3>();
+            var stops = new List<(string Id, Vector3 Pos)>();
             foreach (var site in world.Buildings.All)
-                if (site.Owner == town.Owner && site.Complete && !site.Destroyed && TownOf(world, site) == town.Number
-                    && (RuleRecords.Contains(site.Record) || GateRecords.Contains(site.Record)))
-                    stops.Add(site.Position);
+            {
+                if (site.Owner != town.Owner || !site.Complete || site.Destroyed || site.Ruined || TownOf(world, site) != town.Number) continue;
+                bool isGate = GateRecords.Contains(site.Record);
+                if (!RuleRecords.Contains(site.Record) && !isGate) continue;
+                stops.Add((site.Id, isGate ? GateRallyPoint(world, town, site) : site.Position));
+            }
             if (stops.Count > 0)
             {
+                stops.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
                 int idx = (int)((world.Tick / 120 + (long)(id % 97)) % stops.Count);
-                var goal = stops[idx];
+                var goal = stops[idx].Pos;
                 _patrolWalks[id] = goal;
                 world.GiveOrder(c, TaskType.MoveCusOrdered, point: goal);
             }

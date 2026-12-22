@@ -680,6 +680,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
         chooser.Jobs((TaskType)RestRow, new RestJobSource(this));
         chooser.Jobs((TaskType)UnloadRow, new UnloadJobSource(this));
         chooser.Jobs((TaskType)ButcherRow, new ButcherJobSource(this));
+        chooser.Jobs((TaskType)MusterRow, new MusterJob(this));
         foreach (var kind in FiefdomApi.JobKinds)
             if (kind.JobSource is { } source) chooser.Jobs(kind.Task, source);
     }

@@ -186,6 +186,7 @@ public sealed partial class FiefdomSystem
         {
             foreach (var m in squad.Members)
             {
+                ReleaseFromMuster(world, m);
                 if (!table.TryResolveNext(m, out int slot) || table.Cold(slot) is not { LastingId.IsNone: false } cold) continue;
                 ulong id = cold.LastingId.Value;
                 if (lent.Role == LendRole.Guards) HandInGuardUniform(world, cold, lent.HomeSite, lent.TownKey);

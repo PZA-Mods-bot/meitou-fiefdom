@@ -133,6 +133,9 @@ msgstr "Убирает лишние вещи"
 msgid "Butchering animals"
 msgstr "Разделывает животных"
 
+msgid "Holding muster post"
+msgstr "Держит пост сбора"
+
 msgid "Residents' outside income (cats a day)"
 msgstr "Доход жителей на стороне (катов в день)"
 
