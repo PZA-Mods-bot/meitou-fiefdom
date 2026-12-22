@@ -801,6 +801,7 @@ public sealed partial class FiefdomSystem
         if (_population is null) return;
         if (_reattach) Reattach(world);
         if (_bedHealingReloadPending) AdoptReloadedBedHealers(world, clearPending: true);
+        ClearStrayRestOrders(world);
 
         foreach (var group in _groups.Values.ToList()) StepGroup(world, group);
         foreach (var (town, state) in LiveTowns(world))
@@ -838,6 +839,100 @@ public sealed partial class FiefdomSystem
             CheckResidents(world);
             CheckGuards(world);
         }
+    }
+
+    /// <summary>
+    /// Clears stray player <see cref="TaskType.Rest"/> orders from autonomous Fiefdom townspeople, town animals, and lent autonomous squads
+    /// (for example after a multiplayer faction disconnect where the engine's away-rest order hits every living faction member, including
+    /// non-controllable <see cref="Squad.Independent"/> squads that players cannot select to cancel, or on reload from <see cref="CharacterCold.SavedOrders"/>
+    /// and <see cref="CharacterCold.SecondList"/>).
+    /// </summary>
+    void ClearStrayRestOrders(World world)
+    {
+        if (_residents.Count == 0 && _animals.Count == 0 && _lent.Count == 0) return;
+
+        int cleared = 0;
+        var table = world.Characters;
+        foreach (ulong id in _residents.Keys)
+            if (ClearStrayRestOrderFor(world, table, id)) cleared++;
+        foreach (ulong id in _animals.Keys)
+            if (ClearStrayRestOrderFor(world, table, id)) cleared++;
+        foreach (int squadId in _lent.Keys)
+        {
+            if (world.Squads.Find(squadId) is not { Independent: true } squad) continue;
+            foreach (var member in squad.Members)
+                if (ClearStrayRestOrderForChar(world, table, member)) cleared++;
+        }
+
+        if (cleared > 0)
+            Log($"cleared stray Rest order on {cleared} autonomous town character(s)");
+    }
+
+    static bool ClearStrayRestOrderFor(World world, CharacterTable table, ulong lastingId)
+    {
+        var c = world.LastingIds.Find(new LastingId(lastingId));
+        return !c.IsNone && ClearStrayRestOrderForChar(world, table, c);
+    }
+
+    static bool ClearStrayRestOrderForChar(World world, CharacterTable table, CharacterId c)
+    {
+        if (!table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) return false;
+        if (table.Cold(slot) is not { } cold || cold.Medical is { Dead: true }) return false;
+
+        bool hasQueueRest = cold.OrderQueue.Front is { Row: TaskType.Rest };
+        bool hasSecondRest = HasSecondListRest(cold);
+        bool hasSavedRest = HasSavedOrderRest(cold);
+        bool runningRestOrder = table.Next[slot].Task == (byte)CharacterTask.Rest
+            && cold.Running is { Row: TaskType.Rest, Source: TaskSource.Order };
+        if (!hasQueueRest && !hasSecondRest && !hasSavedRest && !runningRestOrder) return false;
+
+        if (world.Squads.Find(cold.SquadId) is not { Independent: true }) return false;
+
+        bool stuckResting = runningRestOrder
+            || ((hasQueueRest || hasSecondRest || hasSavedRest)
+                && table.Next[slot].Task == (byte)CharacterTask.Rest
+                && cold.InSomething != HeldState.Bed
+                && cold.Ai?.SitClip is null
+                && cold.Ai?.Behaviour != AiBehaviour.Sleep);
+        if (stuckResting)
+            TaskStart.End(world, slot, TaskEnd.Stopped);
+        if (cold.OrderQueue.Front is { Row: TaskType.Rest })
+            cold.OrderQueue.Clear();
+        if (hasSecondRest)
+            cold.SecondList.RemoveAll(static e => e.Row == TaskType.Rest);
+        if (hasSavedRest)
+            StripSavedRestOrders(cold);
+        DecisionSystem.Request(cold);
+        return true;
+    }
+
+    static bool HasSecondListRest(CharacterCold cold)
+    {
+        var list = cold.SecondList;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Row == TaskType.Rest) return true;
+        return false;
+    }
+
+    static bool HasSavedOrderRest(CharacterCold cold)
+    {
+        if (cold.SavedOrders is not { Count: > 0 } saved) return false;
+        for (int i = 0; i < saved.Count; i++)
+            if (saved[i].Row == TaskType.Rest) return true;
+        return false;
+    }
+
+    static void StripSavedRestOrders(CharacterCold cold)
+    {
+        if (cold.SavedOrders is not { Count: > 0 } saved) return;
+        List<Meitou.Simulation.Saving.SavedOrder>? kept = null;
+        for (int i = 0; i < saved.Count; i++)
+        {
+            if (saved[i].Row == TaskType.Rest) continue;
+            kept ??= new List<Meitou.Simulation.Saving.SavedOrder>(saved.Count - 1);
+            kept.Add(saved[i]);
+        }
+        cold.SavedOrders = kept;
     }
 
     /// <summary>

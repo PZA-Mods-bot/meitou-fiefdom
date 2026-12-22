@@ -657,6 +657,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             ClearMusterRowsOnLoad(world);
             AdoptReloadedBedHealers(world, clearPending: false);
             RecoverOrphanedTownAnimals(world);
+            ClearStrayRestOrders(world);
         }
         BuildStores(world, rebuildBoxes: true);
         RebuildBedFilter();
