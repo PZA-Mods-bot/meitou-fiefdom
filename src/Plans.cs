@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Numerics;
 using System.Reflection;
 using Meitou.Simulation.Construction;
@@ -5,57 +6,63 @@ using Meitou.Simulation.Construction;
 namespace Fiefdom;
 
 /// <summary>
-/// Building plans made so they hold across game releases: <see cref="PlannedBuilding"/> gains optional constructor parameters between releases
-/// (MeitouClient 0.22.2-nightly.20261122.2 added one), and a mod compiled against an older release calls a constructor the newer game no longer
-/// has, which stops the mod (<c>MissingMethodException</c>). So the plan is made through whichever constructor the running game has, its
-/// parameters matched by name and the ones this mod does not know left at their defaults.
+/// Building plans made so they hold across game releases: <see cref="PlannedBuilding"/> gains optional constructor parameters between releases,
+/// and a mod compiled against an older release could call a constructor signature a newer game replaced. Compiles a zero-allocation invoker for
+/// the running game's widest <see cref="PlannedBuilding"/> constructor once at startup, matching parameters by name and filling unknowns with defaults.
 /// </summary>
 static class Plans
 {
-    /// <summary>
-    /// The running game's widest <see cref="PlannedBuilding"/> constructor and its parameters.
-    /// </summary>
-    static readonly (ConstructorInfo Ctor, ParameterInfo[] Parameters) Widest = Find();
+    delegate PlannedBuilding PlanFactory(string record, Vector3 position, Quaternion rotation, int floor, string? parent);
+
+    static readonly PlanFactory Factory = BuildFactory();
 
     /// <summary>
     /// A plan for <paramref name="record"/> at <paramref name="position"/>, turned by <paramref name="rotation"/>, on <paramref name="floor"/>,
     /// inside the building <paramref name="parent"/> (null outdoors).
     /// </summary>
-    public static PlannedBuilding Make(string record, Vector3 position, Quaternion rotation, int floor = 0, string? parent = null)
+    public static PlannedBuilding Make(string record, Vector3 position, Quaternion rotation, int floor = 0, string? parent = null) =>
+        Factory(record, position, rotation, floor, parent);
+
+    static PlanFactory BuildFactory()
     {
-        var args = new object?[Widest.Parameters.Length];
-        for (int i = 0; i < args.Length; i++)
+        var ctor = typeof(PlannedBuilding).GetConstructors()
+            .OrderByDescending(c => c.GetParameters().Length)
+            .FirstOrDefault()
+            ?? throw new MissingMethodException(nameof(PlannedBuilding), ".ctor");
+
+        var recParam = Expression.Parameter(typeof(string), "record");
+        var posParam = Expression.Parameter(typeof(Vector3), "position");
+        var rotParam = Expression.Parameter(typeof(Quaternion), "rotation");
+        var floorParam = Expression.Parameter(typeof(int), "floor");
+        var parentParam = Expression.Parameter(typeof(string), "parent");
+
+        var parameters = ctor.GetParameters();
+        var args = new Expression[parameters.Length];
+        for (int i = 0; i < parameters.Length; i++)
         {
-            var p = Widest.Parameters[i];
-            args[i] = p.Name switch
+            var p = parameters[i];
+            args[i] = p.Name?.ToLowerInvariant() switch
             {
-                "Record" => record,
-                "Position" => position,
-                "Rotation" => rotation,
-                "Floor" => floor,
-                "Parent" => parent,
-                _ => Default(p),
+                "record" when p.ParameterType == typeof(string) => recParam,
+                "position" when p.ParameterType == typeof(Vector3) => posParam,
+                "rotation" when p.ParameterType == typeof(Quaternion) => rotParam,
+                "floor" when p.ParameterType == typeof(int) => floorParam,
+                "parent" when p.ParameterType == typeof(string) => parentParam,
+                _ => DefaultExpr(p),
             };
         }
 
-        return (PlannedBuilding)Widest.Ctor.Invoke(args);
+        return Expression.Lambda<PlanFactory>(Expression.New(ctor, args), recParam, posParam, rotParam, floorParam, parentParam).Compile();
     }
 
-    /// <summary>
-    /// The constructor with the most parameters.
-    /// </summary>
-    static (ConstructorInfo, ParameterInfo[]) Find()
+    static Expression DefaultExpr(ParameterInfo p)
     {
-        var ctor = typeof(PlannedBuilding).GetConstructors().OrderByDescending(c => c.GetParameters().Length).First();
-        return (ctor, ctor.GetParameters());
-    }
-
-    /// <summary>
-    /// A parameter's default: its declared default, else its type's.
-    /// </summary>
-    static object? Default(ParameterInfo p)
-    {
-        if (p.HasDefaultValue) return p.DefaultValue;
-        return p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null;
+        if (p.HasDefaultValue)
+        {
+            object? val = p.DefaultValue;
+            if (val is null or DBNull) return Expression.Default(p.ParameterType);
+            return Expression.Convert(Expression.Constant(val), p.ParameterType);
+        }
+        return Expression.Default(p.ParameterType);
     }
 }

@@ -271,9 +271,10 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: true, InWhat: { } cageId } cold) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } cold) continue;
             if (cold.Medical is { Dead: true } || SquadRegistry.IsAnimal(cold)) continue;
-            if (world.Buildings.Find(cageId) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || !CageAllowed(world, cageId)) continue;
+            if (CageBuildingOf(world, cageId) is not { Complete: true, Destroyed: false } site || !IsHumanFaction(world, site.Owner)
+                || cold.Faction == site.Owner || !CageAllowed(world, cageId)) continue;
             int town = TownOf(world, site);
             if (town <= 0) continue;
             _caged.Add((s, town, cageId));
@@ -327,7 +328,36 @@ public sealed partial class FiefdomSystem
                 });
             return;
         }
-        WalkSteward(world, slot, cold, pos, duty, threat);
+        WalkSteward(world, slot, cold, pos, duty, threat, CountStewardDuties(world, town, state));
+    }
+
+    int CountStewardDuties(World world, PlayerTown town, TownState state)
+    {
+        int count = 0;
+        var table = world.Characters;
+        foreach (var group in _groups.Values)
+        {
+            if (group.Town != state.Key || group.Stage != GroupStage.Waiting || group.Accepted || group.Visiting) continue;
+            if (PlatoonOf(world, group) is not { Dead: false, State: PlatoonState.Loaded } p || world.Squads.Find(p.SquadId) is not { } squad) continue;
+            if (LeaderSlot(world, squad) is null) continue;
+            if (++count >= 2) return count;
+        }
+        if (StewardSentencingAllowed)
+            foreach (var (s, townNumber, cageId) in _caged)
+            {
+                if (townNumber != town.Number || table.Cold(s) is not { } pc) continue;
+                if (!pc.LastingId.IsNone && (_sentences.ContainsKey(pc.LastingId.Value) || _slaves.ContainsKey(pc.LastingId.Value))) continue;
+                if (pc.SlaveState != 0 && pc.SlaveOwner == town.Owner) continue;
+                if (CageBuildingOf(world, cageId) is null) continue;
+                if (++count >= 2) return count;
+            }
+        foreach (ulong idle in IdleResidents(world, state.Key))
+        {
+            if (IdleInTown(world, town, idle) is null) continue;
+            if (BestOpenWorkFor(world, town, state, idle) is null) continue;
+            if (++count >= 2) return count;
+        }
+        return count;
     }
 
     /// <summary>
@@ -355,14 +385,14 @@ public sealed partial class FiefdomSystem
             if (townNumber != town.Number || table.Cold(s) is not { } pc) continue;
             if (!pc.LastingId.IsNone && (_sentences.ContainsKey(pc.LastingId.Value) || _slaves.ContainsKey(pc.LastingId.Value))) continue;
             if (pc.SlaveState != 0 && pc.SlaveOwner == town.Owner) continue;
-            if (world.Buildings.Find(cageId) is not { } cage) continue;
-            return Duty(current, id, DutyKind.Prisoner, 0, table.IdOf(s), cage.Position, StewardCageReach);
+            if (CageBuildingOf(world, cageId) is not { } cage) continue;
+            return Duty(current, id, DutyKind.Prisoner, 0, table.IdOf(s), CagePositionOf(world, cageId, cage), StewardCageReach);
         }
 
-        // 3. An idle townsperson in town, while an eligible post or opt-in custom job is open for them.
+        // 3. An idle townsperson in town, while an eligible post, baseline role, or opt-in custom job is open for them.
         if (current is { Kind: DutyKind.Idle } && _residents.ContainsKey(current.Target) && !HasRole(current.Target)
             && IdleInTown(world, town, current.Target) is { } still
-            && (OpenLine(world, town, state.Key, current.Target) is not null || OpenCustomJobFor(world, state.Key, current.Target) is not null))
+            && BestOpenWorkFor(world, town, state, current.Target) is not null)
         {
             current.At = still;
             return current;
@@ -370,7 +400,7 @@ public sealed partial class FiefdomSystem
         foreach (ulong idle in IdleResidents(world, state.Key))
         {
             if (IdleInTown(world, town, idle) is not { } at) continue;
-            if (OpenLine(world, town, state.Key, idle) is null && OpenCustomJobFor(world, state.Key, idle) is null) continue;
+            if (BestOpenWorkFor(world, town, state, idle) is null) continue;
             return Duty(current, id, DutyKind.Idle, idle, CharacterId.None, at, StewardTalkReach);
         }
         return null;
@@ -399,7 +429,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         var c = world.LastingIds.Find(new LastingId(id));
         if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) return null;
-        if (table.Cold(slot) is not { Medical.Incapacitated: false, IsImprisoned: false, IsPlayer: true } cold || IsLentSquad(cold.SquadId)) return null;
+        if (table.Cold(slot) is not { Medical.Incapacitated: false, IsImprisoned: false } cold || cold.Faction != town.Owner || IsLentSquad(cold.SquadId)) return null;
         var at = table.Next[slot].Position;
         return InTown(at, town) ? at : null;
     }
@@ -440,7 +470,7 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Walks the steward toward their duty through the steward job, retrying round an obstacle; runs only while the town is under threat.
     /// </summary>
-    void WalkSteward(World world, int slot, CharacterCold cold, Vector3 pos, StewardDuty duty, bool run)
+    void WalkSteward(World world, int slot, CharacterCold cold, Vector3 pos, StewardDuty duty, bool run, int queuedDuties = 1)
     {
         var table = world.Characters;
         if (cold.Running is not { Row: (TaskType)StewardRow }) return;
@@ -454,11 +484,12 @@ public sealed partial class FiefdomSystem
         int jobIdx = cold.Jobs.FindIndex(j => j.Type == (TaskType)StewardRow);
         if (jobIdx < 0) return;
         var step = duty.PathRetries > 0 && duty.PathRetries % 2 == 1 ? UnstuckStep(pos, duty.At, cold.LastingId.Value, duty.PathRetries) : duty.At;
+        byte speed = run ? SpeedMode.Run : queuedDuties >= 2 ? SpeedMode.Free : SpeedMode.Walk;
         TaskStart.Start(world, slot, new TaskRequest(CharacterTask.GoTo, (TaskType)StewardRow, TaskSource.Job)
         {
             Job = jobIdx,
             Point = step,
-            Mode = run ? SpeedMode.Run : SpeedMode.Walk,
+            Mode = speed,
         });
         duty.LastWalkTick = world.Tick;
         duty.WalkTarget = duty.At;
@@ -483,7 +514,7 @@ public sealed partial class FiefdomSystem
     void SentencePrisoner(World world, PlayerTown town, TownState state, int slot, CharacterCold cold, CharacterId cid)
     {
         var table = world.Characters;
-        if (!table.TryResolveNext(cid, out int ps) || table.Cold(ps) is not { IsImprisoned: true, IsPlayer: false } pc) return;
+        if (!table.TryResolveNext(cid, out int ps) || table.Cold(ps) is not { IsImprisoned: true } pc || pc.Faction == town.Owner) return;
         ulong lid = world.LastingIds.GetOrGive(cid).Value;
         if (_sentences.ContainsKey(lid)) return;
 
@@ -540,22 +571,11 @@ public sealed partial class FiefdomSystem
     {
         if (world.Characters.Cold(slot) is { LastingId.IsNone: false } stewardCold) _stewardDuty.Remove(stewardCold.LastingId.Value);
         if (!_residents.ContainsKey(idle) || HasRole(idle)) return;
-        string? assignedLabel = null;
-        if (OpenLine(world, town, state.Key, idle) is { } line)
-        {
-            if (!AddToLine(world, town, state.Key, line, idle, automatic: true)) return;
-            assignedLabel = line;
-        }
-        else
-        {
-            // Opt-in custom jobs (StewardFills == true) with at least one duty, open capacity, and matching worker sex rule.
-            if (OpenCustomJobFor(world, state.Key, idle) is { } def && AssignToCustomJob(world, town, def, idle, automatic: true))
-                assignedLabel = def.Name;
-            if (assignedLabel is null) return;
-        }
+        if (BestOpenWorkFor(world, town, state, idle) is not { } line) return;
+        if (!TryAssignAutoLine(world, town, state, line, idle, out string? assignedLabel, out _)) return;
         var c = world.LastingIds.Find(new LastingId(idle));
         if (!c.IsNone) world.Bark(world.Characters.IdOf(slot), FiefdomText.T("There's work for you. Get to it."));
-        Log($"{town.Name}: the steward put {_residents[idle].Name} to work on {assignedLabel}");
+        Log($"{town.Name}: the steward put {_residents[idle].Name} to work on {assignedLabel ?? line}");
     }
 
     /// <summary>
@@ -566,9 +586,9 @@ public sealed partial class FiefdomSystem
         if (command is not SetSentence set) return false;
         if (world.Buildings.FindTown(set.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
         var table = world.Characters;
-        if (!table.TryResolveNext(set.Character, out int slot) || table.Cold(slot) is not { IsPlayer: false, IsImprisoned: true, InWhat: { } cageId } cold)
+        if (!table.TryResolveNext(set.Character, out int slot) || table.Cold(slot) is not { IsImprisoned: true, InWhat: { } cageId } cold || cold.Faction == town.Owner)
             return true;
-        if (world.Buildings.Find(cageId) is not { } cage || cage.Owner != town.Owner || TownOf(world, cage) != town.Number) return true;
+        if (CageBuildingOf(world, cageId) is not { } cage || cage.Owner != town.Owner || TownOf(world, cage) != town.Number) return true;
         var state = TownOf(key);
         ulong lid = world.LastingIds.GetOrGive(set.Character).Value;
         switch (set.Sentence)
@@ -617,7 +637,7 @@ public sealed partial class FiefdomSystem
             if (mark.ByPlayer) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { InWhat: { } cageId }) continue;
-            if (world.Buildings.Find(cageId) is { } cage && TownOf(world, cage) == town) (redo ??= []).Add(id);
+            if (CageBuildingOf(world, cageId) is { } cage && TownOf(world, cage) == town) (redo ??= []).Add(id);
         }
         if (redo is null) return;
         foreach (ulong id in redo) _sentences.Remove(id);
@@ -635,11 +655,11 @@ public sealed partial class FiefdomSystem
             if (id == 0 || !_residents.TryGetValue(id, out var r) || r.Town != key) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) continue;
-            if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } squad) continue;
+            if (!ShouldFiefdomPay(world, id)) continue;
             int wage = WorkerShiftWageOf(state) * 2;
             var pay = PayOf(id);
             bool wasUnpaid = pay.Unpaid > 0;
-            if (TryPayRoleWage(world, id, key, wage, pay, squad, out _, out bool shouldLeave))
+            if (TryPayRoleWage(world, id, key, wage, pay, world.Squads.Find(cold.SquadId), out _, out bool shouldLeave))
             {
                 if (wasUnpaid && pay.Unpaid == 0) state.Tell(world.GameHours, $"steward {r.Name} was paid and is back at work");
                 continue;
@@ -675,9 +695,9 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: true, InWhat: { } cageId } cold) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } cold || cold.Faction == town.Owner) continue;
             if (cold.Medical is { Dead: true } || SquadRegistry.IsAnimal(cold)) continue;
-            if (world.Buildings.Find(cageId) is not { Complete: true } site || site.Owner != town.Owner || TownOf(world, site) != town.Number || !CageAllowed(world, cageId))
+            if (CageBuildingOf(world, cageId) is not { Complete: true, Destroyed: false } site || site.Owner != town.Owner || TownOf(world, site) != town.Number || !CageAllowed(world, cageId))
                 continue;
             if (!cold.LastingId.IsNone && _slaves.ContainsKey(cold.LastingId.Value)) continue;
             if (cold.SlaveState != 0 && cold.SlaveOwner == town.Owner) continue;

@@ -3868,3 +3868,99 @@ msgstr "{1} c payés, {2} c retenus sur les salaires futurs"
 
 msgid "{1}c paid"
 msgstr "{1} c payés"
+
+msgid "Town guard patrol"
+msgstr "Patrouille de la garde municipale"
+
+msgid "Paid from your money at each day change to every Road patrol leader and Road patrol guard. Three days unpaid and they leave."
+msgstr "Payé sur votre argent à chaque changement de jour à chaque chef et garde de patrouille routière. Trois jours impayés et ils partent."
+
+msgid "{1} was paid and tends beasts again"
+msgstr "{1} a été payé et s'occupe à nouveau des bêtes"
+
+msgid "{1} was paid and is back on {2}"
+msgstr "{1} a été payé et est de retour à {2}"
+
+msgid "{1} went unpaid and stopped working ({2})"
+msgstr "{1} n'a pas été payé et a cessé de travailler ({2})"
+
+msgid "{1} was paid and works as a jailor again"
+msgstr "{1} a été payé et travaille à nouveau comme geôlier"
+
+msgid "{1} leads Road patrol {2}; pick its road on the Work tab (Road patrol leaders)"
+msgstr "{1} mène la patrouille routière {2} ; choisissez sa route dans l'onglet Travail (Chefs de patrouille routière)"
+
+msgid "{1} is no longer a road patrol leader"
+msgstr "{1} n'est plus chef de patrouille routière"
+
+msgid "{1} is no longer a road patrol guard"
+msgstr "{1} n'est plus garde de patrouille routière"
+
+msgid "{1} is now a road patrol leader"
+msgstr "{1} est désormais chef de patrouille routière"
+
+msgid "{1} is now a road patrol guard"
+msgstr "{1} est désormais garde de patrouille routière"
+
+msgid "road patrol guards rearranged evenly over the road patrols at home"
+msgstr "gardes de patrouille routière répartis équitablement entre les patrouilles au village"
+
+msgid "{1} was paid and is back on road patrol"
+msgstr "{1} a été payé et reprend la patrouille routière"
+
+msgid "caravan traders now trade with {1}"
+msgstr "les marchands de caravane commercent désormais avec {1}"
+
+msgid "{1} is now a caravan trader"
+msgstr "{1} est désormais marchand de caravane"
+
+msgid "{1} was paid and guards caravans again"
+msgstr "{1} a été payé et escorte à nouveau les caravanes"
+
+msgid "{1} is no longer a caravan trader"
+msgstr "{1} n'est plus marchand de caravane"
+
+msgid "{1} was paid and trades by caravan again"
+msgstr "{1} a été payé et commerce à nouveau en caravane"
+
+msgid "Prison Warden (Captain + Jailor + Town Guard)"
+msgstr "Directeur de prison (capitaine + geôlier + garde municipal)"
+
+msgid "Road patrol leaders"
+msgstr "Chefs de patrouille routière"
+
+msgid "Road patrol guards"
+msgstr "Gardes de patrouille routière"
+
+msgid "road patrol leader, Road patrol {1} ({2})"
+msgstr "chef de patrouille routière, patrouille routière {1} ({2})"
+
+msgid "road patrol leader"
+msgstr "chef de patrouille routière"
+
+msgid "road patrol guard, Road patrol {1}"
+msgstr "garde de patrouille routière, patrouille routière {1}"
+
+msgid "road patrol guard, in no patrol"
+msgstr "garde de patrouille routière, sans patrouille"
+
+msgid "{1}c/day (road: {2}c)"
+msgstr "{1} c/jour (route : {2} c)"
+
+msgid "1 road patrol guard"
+msgstr "1 garde de patrouille routière"
+
+msgid "{1} road patrol guards"
+msgstr "{1} gardes de patrouille routière"
+
+msgid "Feeds, heals, repairs, trains town animals up to skill {1}, and butchers fallen wild animals ({2}c/day)."
+msgstr "Nourrit, soigne, répare et entraîne les animaux de la ville jusqu'au niveau {1}, et dépèce les bêtes sauvages tombées ({2} c/jour)."
+
+msgid "No road patrols yet: assign a road patrol leader."
+msgstr "Aucune patrouille routière pour l'instant : assignez un chef de patrouille routière."
+
+msgid "{1} resident enslaved or missing!"
+msgstr "{1} habitant réduit en esclavage ou disparu !"
+
+msgid "{1} residents enslaved or missing!"
+msgstr "{1} habitants réduits en esclavage ou disparus !"

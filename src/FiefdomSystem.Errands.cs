@@ -162,9 +162,8 @@ public sealed partial class FiefdomSystem
             if (waiting.Length == 0)
             {
                 waiting = "no seat in the building";
-                foreach (var seat in world.Buildings.All)
+                foreach (var seat in GetWorldIndex(world).ChildrenOf(errand.Site))
                 {
-                    if (seat.Parent != errand.Site || !seat.Complete || seat.Destroyed) continue;
                     var answer = _production.CanSit(world, slot, seat.Id);
                     if (answer == SeatAnswer.NotASeat) continue;
                     if (answer != SeatAnswer.Seated)

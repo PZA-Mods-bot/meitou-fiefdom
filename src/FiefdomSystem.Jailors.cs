@@ -113,11 +113,32 @@ public sealed partial class FiefdomSystem
         public CharacterId Target;
         public string? CageId;
         public string? FoodBox;
+        public List<CharacterId>? FeedQueue;
+        public readonly Dictionary<string, int> CarriedMeals = new(StringComparer.Ordinal);
         public bool Walking;
         public bool CagingSent;
         public long WalkStarted;
         public long WalkLimit;
         public long LastActiveTick;
+    }
+
+    static int RoundCarriedFood(Dictionary<string, int> carried, Inventory inv)
+    {
+        if (carried.Count == 0) return 0;
+        Dictionary<string, int>? byRec = null;
+        foreach (var (_, item) in CarriedItems(inv))
+        {
+            if (item.IsFood && item.Quantity > 0 && carried.ContainsKey(item.Record))
+            {
+                byRec ??= new Dictionary<string, int>(StringComparer.Ordinal);
+                byRec[item.Record] = byRec.GetValueOrDefault(item.Record) + item.Quantity;
+            }
+        }
+        if (byRec is null) return 0;
+        int total = 0;
+        foreach (var (rec, qty) in byRec)
+            total += Math.Min(qty, carried.GetValueOrDefault(rec));
+        return total;
     }
 
     enum JailorTask : byte
@@ -137,11 +158,7 @@ public sealed partial class FiefdomSystem
     int TownCageCount(World world, int town)
     {
         int count = 0;
-        foreach (var site in world.Buildings.All)
-        {
-            if (!site.Complete || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
-            if (world.Fixtures.Find(site.Id) is { Kind: FixtureKind.Cage }) count++;
-        }
+        foreach (var _ in TownCages(world, town)) count++;
         return count;
     }
 
@@ -152,6 +169,12 @@ public sealed partial class FiefdomSystem
     {
         int cages = TownCageCount(world, town);
         return cages == 0 ? 0 : Math.Max(1, (cages + 3) / 4);
+    }
+
+    int EffectiveJailorPlaces(World world, int town, string key)
+    {
+        int all = JailorPlaces(world, town);
+        return PlacesLimit(key, JailorLine + key) is { } lim ? Math.Min(all, lim) : all;
     }
 
     /// <summary>
@@ -184,14 +207,16 @@ public sealed partial class FiefdomSystem
             case AddWorker add when add.Line.StartsWith(JailorLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
-                if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)) return true;
-                int cap = JailorPlaces(world, town.Number);
+                if (id == 0 || _residents[id].Town != key || _jailors.ContainsKey(id) || (add.Character.IsNone && IsGuard(id))
+                    || !EligibleForLine(world, key, add.Line, id)) return true;
+                int cap = EffectiveJailorPlaces(world, town.Number, key);
                 if (cap <= 0 || _jailors.Count(j => j.Value == key) >= cap) return true;
                 if (RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: false, automatic: false, out string? jailWhy))
                 {
                     if (jailWhy is not null) PostFactionMessage(world, town.Owner, jailWhy);
                     return true;
                 }
+                if (!EnsureOffGuardDuty(world, town, id)) return true;
                 ClearOtherRoles(world, id);
                 _jailors[id] = key;
                 TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} is now a town jailor");
@@ -240,7 +265,7 @@ public sealed partial class FiefdomSystem
 
         ClearSlaveJobs(world, slot, cold);
         if (cold.IsImprisoned && cold.InWhat is { } cageId
-            && world.Buildings.Find(cageId) is { } cageSite && cageSite.Owner == ownerFaction)
+            && CageBuildingOf(world, cageId) is { } cageSite && cageSite.Owner == ownerFaction)
             world.Fixtures.Release(world, cmd.Character, ownerFaction, jailer: true);
         if (ownedByPlayer)
             FixtureRegistry.FreeSlave(world, slot, cold);
@@ -270,7 +295,7 @@ public sealed partial class FiefdomSystem
         float bestD2 = float.MaxValue;
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: false, InSomething: HeldState.None, Medical: { Dead: false, Incapacitated: false, Blood: > 50 } } c) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: false, InSomething: HeldState.None, Medical: { Dead: false, Incapacitated: false, Blood: > 50 } } c || IsHumanMember(world, c)) continue;
             if (!c.CarriedBy.IsNone || !c.Carrying.IsNone) continue;
             if (SquadRegistry.IsAnimal(c) || c.SlaveOwner == town.Owner) continue;
             float d2 = Vector3.DistanceSquared(table.Next[s].Position, cage.Position);
@@ -299,15 +324,22 @@ public sealed partial class FiefdomSystem
     void StopJailor(World world, ulong id)
     {
         if (!_jailors.Remove(id, out string? key)) return;
-        _jailorRounds.Remove(id);
+        _jailorRounds.Remove(id, out var round);
         var c = world.LastingIds.Find(new LastingId(id));
         if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
         {
+            DropJailorCaptiveIfCarried(world, c, slot, cold, round);
             HandInJobUniform(world, cold, key, JailorTitleKey);
             DropRow(world, slot, cold, JailorRow);
         }
         if (_residents.TryGetValue(id, out var r)) TownOf(key).Tell(world.GameHours, $"{r.Name} is no longer a jailor");
         _dirty = true;
+    }
+
+    void DropJailorCaptiveIfCarried(World world, CharacterId c, int slot, CharacterCold? cold, JailorRound? round)
+    {
+        if (cold is null || round is not { Task: JailorTask.CageHostile } || cold.Carrying.IsNone || cold.Carrying != round.Target) return;
+        PutCaptiveDown(world, c, slot, cold.Carrying);
     }
 
     /// <summary>
@@ -327,23 +359,26 @@ public sealed partial class FiefdomSystem
             if (!_residents.TryGetValue(id, out var r)) { _jailors.Remove(id); continue; }
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) continue;
-            if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } squad) continue;
+            if (!ShouldFiefdomPay(world, id)) continue;
 
             int wage = WorkerShiftWageOf(key) * 2;
             var pay = PayOf(id);
-            if (!TryPayRoleWage(world, id, key, wage, pay, squad, out _, out bool shouldLeave))
+            bool wasUnpaid = pay.Unpaid > 0;
+            if (TryPayRoleWage(world, id, key, wage, pay, world.Squads.Find(cold.SquadId), out _, out bool shouldLeave))
             {
-                if (shouldLeave)
-                {
-                    TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
-                    StopJailor(world, id);
-                    _pay.Remove(id);
-                    Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);
-                }
-                else if (StoppedUnpaid(id, pay.Unpaid))
-                {
-                    TownOf(key).Tell(world.GameHours, $"{r.Name} went unpaid and stopped working");
-                }
+                if (wasUnpaid && pay.Unpaid == 0) TownOf(key).Tell(world.GameHours, $"{r.Name} was paid and works as a jailor again");
+                continue;
+            }
+            if (shouldLeave)
+            {
+                TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
+                StopJailor(world, id);
+                _pay.Remove(id);
+                Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);
+            }
+            else if (StoppedUnpaid(id, pay.Unpaid))
+            {
+                TownOf(key).Tell(world.GameHours, $"{r.Name} went unpaid and stopped working");
             }
         }
     }
@@ -365,7 +400,7 @@ public sealed partial class FiefdomSystem
         }
         foreach (var (jid, _) in _customJobHolders)
         {
-            if (!_residents.TryGetValue(jid, out var jr) || jr.Town != townKey || !HasCustomDuty(jid, CustomDutyKind.Jailor)) continue;
+            if (!_residents.TryGetValue(jid, out var jr) || jr.Town != townKey || !CustomDutyActive(world, jid, CustomDutyKind.Jailor)) continue;
             var jc = world.LastingIds.Find(new LastingId(jid));
             if (jc.IsNone || !table.TryResolveNext(jc, out int jslot) || table.Cold(jslot) is not { } jcold) continue;
             if (jcold.Medical is { Dead: true } or { Incapacitated: true } || jcold.IsImprisoned) continue;
@@ -425,18 +460,30 @@ public sealed partial class FiefdomSystem
                 DecisionSystem.Request(cold);
             }
         }
-        else if (!on && hasJob)
+        else if (!on)
         {
-            DropRow(world, slot, cold, JailorRow);
-            _jailorRounds.Remove(id);
+            if (_jailorRounds.Remove(id, out var droppedRound))
+                DropJailorCaptiveIfCarried(world, c, slot, cold, droppedRound);
+            if (hasJob) DropRow(world, slot, cold, JailorRow);
         }
 
         if (on)
         {
             if (!_jailorRounds.TryGetValue(id, out var round))
             {
+                // Orphaned-carry guard: never leave a hostile captive stuck on a jailor's shoulder after an interrupted round.
+                if (!cold.Carrying.IsNone && !_captiveJobs.ContainsKey(id) && !_corpseJobs.ContainsKey(id) && !_executions.ContainsKey(id)
+                    && table.TryResolveNext(cold.Carrying, out int bs) && table.Cold(bs) is { Medical.Dead: false } carriedBody
+                    && carriedBody.Faction != town.Owner && !(carriedBody.SlaveState == 1 && carriedBody.SlaveOwner == town.Owner)
+                    && ((carriedBody.SlaveState == 2 && carriedBody.SlaveOwner == town.Owner)
+                        || IsLiveEnemy(town.Owner, carriedBody.Faction)
+                        || MarkedOnSight(TownOf(key), carriedBody)
+                        || _foughtTown.ContainsKey(cold.Carrying)))
+                {
+                    PutCaptiveDown(world, c, slot, cold.Carrying);
+                }
                 if (!cold.InCombat && cold.Medical is not { Incapacitated: true } && !cold.IsImprisoned
-                    && !_corpseJobs.ContainsKey(id)
+                    && !_captiveJobs.ContainsKey(id) && !_corpseJobs.ContainsKey(id) && !_executions.ContainsKey(id) && !_hunts.ContainsKey(c)
                     && PlanJailorRound(world, town, TownOf(key), id) is { } planned)
                 {
                     planned.LastActiveTick = world.Tick;
@@ -457,6 +504,7 @@ public sealed partial class FiefdomSystem
                 }
                 else if (world.Tick - round.LastActiveTick > PreemptedRoundTicks)
                 {
+                    DropJailorCaptiveIfCarried(world, c, slot, cold, round);
                     FinishJailorRound(world, id, slot);
                 }
             }
@@ -610,8 +658,11 @@ public sealed partial class FiefdomSystem
                 }
             }
 
-            // Off work (nighttime, policy off, hungry, or no open machine): walk back into a town cage.
-            if (rec.WorkSite.Length > 0)
+            // Off work (nighttime, policy off, hungry, or no open machine): keep WorkSite while still outside town.Radius so the escape
+            // check never falsely tags an outer-farm slave as escaped 1 second after sunset.
+            var retPos = table.Next[slot].Position;
+            bool insideRadius = Vector2.DistanceSquared(new(retPos.X, retPos.Z), Centre(town)) <= town.Radius * town.Radius;
+            if (rec.WorkSite.Length > 0 && insideRadius)
             {
                 rec.WorkSite = "";
                 _dirty = true;
@@ -705,11 +756,8 @@ public sealed partial class FiefdomSystem
             bool hasRoom = inv is null || (_data.Items.Create(mat.Item, 1) is { } unit && inv.HasRoomFor(unit));
             if (!hasRoom) continue;
 
-            foreach (var m in world.Machines.All)
+            foreach (var (m, b) in GetWorldIndex(world).ForTown(town.Number).CompleteMachines)
             {
-                if (world.Buildings.Find(m.Site) is not { Complete: true, Destroyed: false } b
-                    || b.Owner != town.Owner || TownOf(world, b) != town.Number)
-                    continue;
                 if (m.Data.IsStorage)
                 {
                     if (m.Closed || m.Storage is not { } st || !IsTownStock(b) || IsArmory(b)) continue;
@@ -734,9 +782,9 @@ public sealed partial class FiefdomSystem
     {
         string? best = null;
         float bestD2 = float.MaxValue;
-        foreach (var site in world.Buildings.All)
+        foreach (var site in GetWorldIndex(world).ForTown(town.Number).AllOwnedSites)
         {
-            if (site.Owner != town.Owner || site.Destroyed || TownOf(world, site) != town.Number) continue;
+            if (site.Destroyed) continue;
             if (site.Complete && !site.NeedsWork) continue;
             if (!CanSlaveBuildSite(world, town, site, slaveCold)) continue;
             float d2 = Vector3.DistanceSquared(site.Position, near);
@@ -781,17 +829,26 @@ public sealed partial class FiefdomSystem
     void DriveSlaveReturnToCage(World world, PlayerTown town, ulong id, CharacterId c, int slot, CharacterCold cold, SlaveRecord rec)
     {
         var table = world.Characters;
+        var pos = table.Next[slot].Position;
         Fixture? cage = rec.CageId.Length > 0 ? world.Fixtures.Find(rec.CageId) : null;
         if (cage is null || cage.Kind != FixtureKind.Cage || !FixtureRegistry.IsFree(table, cage)
             || !CageAllowed(world, cage.Id)
-            || world.Buildings.Find(cage.Id) is not { Complete: true } csite || csite.Owner != town.Owner || TownOf(world, csite) != town.Number)
+            || CageBuildingOf(world, cage.Id) is not { Complete: true, Destroyed: false } csite || csite.Owner != town.Owner || TownOf(world, csite) != town.Number)
         {
-            cage = FreeTownCage(world, town.Number);
+            cage = FreeTownCage(world, town.Number, exceptSlaveId: id);
             if (cage is not null) rec.CageId = cage.Id;
         }
 
         if (cage is null)
         {
+            var centre = Centre(town);
+            if (Vector2.DistanceSquared(new(pos.X, pos.Z), centre) > town.Radius * town.Radius)
+            {
+                if (cold.InCombat || cold.Medical is { Incapacitated: true } || !cold.CarriedBy.IsNone) return;
+                if (cold.OrderQueue.Front is not { IsMove: true } || table.Next[slot].Task != (byte)CharacterTask.GoTo)
+                    world.GiveOrder(c, TaskType.MoveCusOrdered, point: new Vector3(centre.X, pos.Y, centre.Y));
+                return;
+            }
             ClearSlaveJobs(world, slot, cold);
             return;
         }
@@ -799,14 +856,15 @@ public sealed partial class FiefdomSystem
         if (cold.InCombat || cold.Medical is { Incapacitated: true } || !cold.CarriedBy.IsNone)
             return;
 
-        var pos = table.Next[slot].Position;
         float d = Vector2.Distance(new Vector2(pos.X, pos.Z), new Vector2(cage.Position.X, cage.Position.Z));
-        if (d <= 25f)
+        float reach = table.Next[slot].Task != (byte)CharacterTask.GoTo ? 45f : 36f;
+        if (d <= reach)
         {
             ClearSlaveJobs(world, slot, cold);
             TaskStart.Stand(table, slot);
             if (world.Fixtures.Imprison(world, c, cage, prisonTime: 100f))
             {
+                if (rec.WorkSite.Length > 0) rec.WorkSite = "";
                 Log($"{town.Name}: slave {cold.Name} returned to cage {cage.Id}");
                 _dirty = true;
             }
@@ -822,7 +880,7 @@ public sealed partial class FiefdomSystem
     /// Starts a proper <see cref="CharacterTask.GoTo"/> task under the character's existing <paramref name="row"/> job so
     /// <see cref="DecisionSystem"/> keeps the job running while walking.
     /// </summary>
-    static void WalkForJob(World world, int slot, CharacterCold cold, TaskType row, Vector3 point)
+    static void WalkForJob(World world, int slot, CharacterCold cold, TaskType row, Vector3 point, byte mode = SpeedMode.Walk)
     {
         int jobIdx = cold.Jobs.FindIndex(j => j.Type == row);
         if (jobIdx < 0) return;
@@ -830,7 +888,7 @@ public sealed partial class FiefdomSystem
         {
             Job = jobIdx,
             Point = point,
-            Mode = (byte)SpeedMode.Walk,
+            Mode = mode,
         });
     }
 
@@ -848,16 +906,49 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Finds a free player-owned cage inside <paramref name="town"/>.
+    /// Home cages reserved by active non-escaped town slaves (<c>SlaveState == 1</c> or unloaded kept slaves), excluding <paramref name="exceptSlaveId"/>
+    /// so a returning slave can reclaim their own cage. Escaped slaves (<c>SlaveState == 2</c>) never hold a reservation.
     /// </summary>
-    Fixture? FreeTownCage(World world, int town)
+    HashSet<string> ReservedSlaveCages(World world, int town, int townOwner, ulong exceptSlaveId = 0)
+    {
+        var reserved = new HashSet<string>(StringComparer.Ordinal);
+        if (_slaves.Count == 0) return reserved;
+        var table = world.Characters;
+        IReadOnlySet<LastingId>? kept = null;
+        foreach (var (sid, rec) in _slaves)
+        {
+            if (sid == exceptSlaveId || rec.CageId.Length == 0) continue;
+            if (FindTown(world, rec.Town) is not { } st || st.Number != town) continue;
+            var sc = world.LastingIds.Find(new LastingId(sid));
+            if (sc.IsNone)
+            {
+                kept ??= world.LastingIds.KeptIds();
+                if (kept.Contains(new LastingId(sid))) reserved.Add(rec.CageId);
+                continue;
+            }
+            if (!table.TryResolveNext(sc, out int sslot) || table.Cold(sslot) is not { Medical.Dead: false } scold) continue;
+            if (scold.SlaveState == 1 && scold.SlaveOwner == townOwner)
+                reserved.Add(rec.CageId);
+        }
+        return reserved;
+    }
+
+    /// <summary>
+    /// Finds a free player-owned cage inside <paramref name="town"/>, excluding cages claimed by guards or jailors or reserved by active town slaves.
+    /// </summary>
+    Fixture? FreeTownCage(World world, int town, ulong exceptSlaveId = 0)
     {
         var table = world.Characters;
-        foreach (var site in world.Buildings.All)
+        int townOwner = world.Buildings.FindTown(town)?.Owner ?? world.Player.Faction;
+        var reserved = ReservedSlaveCages(world, town, townOwner, exceptSlaveId);
+        foreach (var cage in TownCages(world, town))
         {
-            if (!site.Complete || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
-            if (world.Fixtures.Find(site.Id) is { Kind: FixtureKind.Cage } cage && FixtureRegistry.IsFree(table, cage) && CageAllowed(world, site.Id) && !CageClaimedByGuard(site.Id) && !CageGivenUp(site.Id))
-                return cage;
+            if (!FixtureRegistry.IsFree(table, cage) || !CageAllowed(world, cage.Id)
+                || CageClaimedByGuard(cage.Id) || CageGivenUp(cage.Id) || reserved.Contains(cage.Id)) continue;
+            bool jailorClaimed = false;
+            foreach (var r in _jailorRounds.Values)
+                if (r.Task == JailorTask.CageHostile && r.CageId == cage.Id) { jailorClaimed = true; break; }
+            if (!jailorClaimed) return cage;
         }
         return null;
     }
@@ -876,7 +967,7 @@ public sealed partial class FiefdomSystem
 
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: false } cold) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: false } cold || cold.Faction == playerFaction) continue;
             if (!cold.CarriedBy.IsNone || cold.Race is not { Carriable: true }) continue;
             if (cold.Medical is not { Dead: false, Incapacitated: true }) continue;
             if (SquadRegistry.IsAnimal(cold)) continue;
@@ -888,7 +979,7 @@ public sealed partial class FiefdomSystem
 
             bool escapedSlave = cold.SlaveState == 2 && cold.SlaveOwner == playerFaction;
             bool hostile = escapedSlave
-                || AggroSystem.IsEnemy(_data.Relations, playerFaction, cold.Faction)
+                || IsLiveEnemy(playerFaction, cold.Faction)
                 || MarkedOnSight(state, cold);
             if (!hostile || ExecutedWhenDown(state, cold)) continue;
 
@@ -905,12 +996,15 @@ public sealed partial class FiefdomSystem
     /// </summary>
     (CharacterId Prisoner, string CageId)? FindPrisonerToEnslave(World world, int town)
     {
+        if (world.Buildings.FindTown(town) is not { } pt) return null;
+        int townOwner = pt.Owner;
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: true, InWhat: { } cageId } cold) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } cold) continue;
             if (cold.Medical is { Dead: true } || SquadRegistry.IsAnimal(cold)) continue;
-            if (world.Buildings.Find(cageId) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town || !CageAllowed(world, cageId))
+            if (CageBuildingOf(world, cageId) is not { Complete: true, Destroyed: false } site || site.Owner != townOwner
+                || cold.Faction == townOwner || TownOf(world, site) != town || !CageAllowed(world, cageId))
                 continue;
             bool alreadyTracked = cold.SlaveState == 1 && cold.SlaveOwner == site.Owner
                 && !cold.LastingId.IsNone && _slaves.ContainsKey(cold.LastingId.Value);
@@ -938,7 +1032,7 @@ public sealed partial class FiefdomSystem
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int s) || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } cold) continue;
             if (cold.SlaveState != 1 || cold.SlaveOwner != TownOwnerIndex(world, state.Key)) continue;
-            if (!CageAllowed(world, cageId) || world.Buildings.Find(cageId) is not { Complete: true } cageSite
+            if (!CageAllowed(world, cageId) || CageBuildingOf(world, cageId) is not { Complete: true, Destroyed: false } cageSite
                 || cageSite.Owner != town.Owner || TownOf(world, cageSite) != town.Number) continue;
             if (cold.Medical is not { Dead: false, Incapacitated: false } med || (!IsRobot(cold) && med.Hunger < Hungry)) continue;
             if (IsClaimedByOtherJailor(c)) continue;
@@ -948,56 +1042,105 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Finds a hungry caged prisoner or hungry enslaved town worker in <paramref name="town"/> who carries no food.
+    /// Finds hungry caged prisoners and hungry working town slaves in <paramref name="town"/> who carry no food, hungriest first.
     /// </summary>
-    (CharacterId Prisoner, string? CageId)? FindHungryPrisoner(World world, int town, string townKey, ulong jailorId = 0)
+    List<(CharacterId Prisoner, string? CageId, float Hunger)> FindHungryPrisoners(World world, int town, string townKey, ulong jailorId = 0, float maxHunger = BringFoodBelow)
     {
+        var list = new List<(CharacterId Prisoner, string? CageId, float Hunger)>();
+        int townOwner = world.Buildings.FindTown(town)?.Owner ?? TownOwnerIndex(world, townKey);
         bool asked = jailorId != 0 && FiefdomApi.DecisionHooks.Length > 0;
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } cold) continue;
             if (IsRobot(cold) || cold.Medical is not { Dead: false } med || med.Fed > 0) continue;
-            float hungerLimit = asked && !cold.LastingId.IsNone ? DecidePrisonerCare(world, townKey, jailorId, cold.LastingId.Value, BringFoodBelow) : BringFoodBelow;
+            float baseLimit = asked && !cold.LastingId.IsNone ? DecidePrisonerCare(world, townKey, jailorId, cold.LastingId.Value, BringFoodBelow) : BringFoodBelow;
+            float hungerLimit = MathF.Min(baseLimit, maxHunger);
             if (med.Hunger >= hungerLimit) continue;
-            if (world.Buildings.Find(cageId) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town || !CageAllowed(world, cageId))
+            if (CageBuildingOf(world, cageId) is not { Complete: true, Destroyed: false } site || site.Owner != townOwner || TownOf(world, site) != town || !CageAllowed(world, cageId))
                 continue;
             if (cold.Inventory is null || HasFoodAnywhere(cold.Inventory)) continue;
-
             var cid = table.IdOf(s);
+            if (!cold.LastingId.IsNone && _mealSkip.TryGetValue(cold.LastingId.Value, out long mSkip) && mSkip > world.Tick) continue;
             if (IsClaimedByOtherJailor(cid)) continue;
-            return (cid, cageId);
+            list.Add((cid, cageId, med.Hunger));
         }
 
         // Also feed hungry town slaves who are out working.
         foreach (var (id, rec) in _slaves)
         {
             if (rec.Town != townKey) continue;
+            if (_mealSkip.TryGetValue(id, out long sSkip) && sSkip > world.Tick) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int s) || table.Cold(s) is not { IsImprisoned: false, SlaveState: 1 } cold) continue;
             if (IsRobot(cold) || cold.Medical is not { Dead: false } med || med.Fed > 0) continue;
-            float slaveLimit = asked ? DecidePrisonerCare(world, townKey, jailorId, id, BringFoodBelow) : BringFoodBelow;
+            float baseLimit = asked ? DecidePrisonerCare(world, townKey, jailorId, id, BringFoodBelow) : BringFoodBelow;
+            float slaveLimit = MathF.Min(baseLimit, maxHunger);
             if (med.Hunger >= slaveLimit) continue;
             if (cold.Inventory is null || HasFoodAnywhere(cold.Inventory)) continue;
             if (IsClaimedByOtherJailor(c)) continue;
-            return (c, null);
+            list.Add((c, null, med.Hunger));
         }
-        return null;
+        list.Sort(static (a, b) =>
+        {
+            int cmp = a.Hunger.CompareTo(b.Hunger);
+            return cmp != 0 ? cmp : a.Prisoner.Slot.CompareTo(b.Prisoner.Slot);
+        });
+        return list;
     }
 
     bool IsClaimedByOtherJailor(CharacterId target)
     {
         foreach (var r in _jailorRounds.Values)
+        {
             if (r.Target == target) return true;
+            if (r.FeedQueue is { } q && q.Contains(target)) return true;
+        }
         return CaptiveClaimed(target);
     }
 
+    JailorRound? PlanJailorFeedRound(World world, PlayerTown town, TownState state, ulong jailorId, float maxHunger)
+    {
+        var table = world.Characters;
+        var hungry = FindHungryPrisoners(world, town.Number, state.Key, jailorId, maxHunger);
+        if (hungry.Count == 0) return null;
+
+        Inventory? jInv = null;
+        Vector3 jPos = default;
+        var jc = jailorId != 0 ? world.LastingIds.Find(new LastingId(jailorId)) : CharacterId.None;
+        if (!jc.IsNone && table.TryResolveNext(jc, out int jslot) && table.Cold(jslot) is { Inventory: { } ji })
+        {
+            jInv = ji;
+            jPos = table.Next[jslot].Position;
+        }
+        if (jInv is null) return null;
+
+        int batchCap = jInv.Backpack?.Contents is not null ? 6 : 4;
+        var batch = hungry.Take(batchCap).ToList();
+        var picked = PickMealBox(world, town, jPos, jInv);
+        if (picked is null) return null;
+        string foodBox = picked.Value.Site.Id;
+        var first = batch[0];
+        var queue = batch.Count > 1 ? batch.Skip(1).Select(x => x.Prisoner).ToList() : null;
+        return new JailorRound
+        {
+            Task = JailorTask.FeedPrisoner,
+            Target = first.Prisoner,
+            CageId = first.CageId,
+            FoodBox = foodBox,
+            FeedQueue = queue,
+        };
+    }
+
     /// <summary>
-    /// Plans the next jailor errand: (1) cage downed hostiles / escaped slaves, (2) enslave caged prisoners if policy is on, (3) release enslaved
-    /// workers to open machines by day, (4) feed hungry prisoners and slaves.
+    /// Plans the next jailor errand: (1) critical starvation feeding (&lt; 1.5), (2) cage downed hostiles / escaped slaves, (3) enslave caged
+    /// prisoners if policy is on, (4) release enslaved workers to open machines by day, (5) routine feeding (&lt; BringFoodBelow).
     /// </summary>
     JailorRound? PlanJailorRound(World world, PlayerTown town, TownState state, ulong jailorId = 0)
     {
+        if (PlanJailorFeedRound(world, town, state, jailorId, 1.5f) is { } urgentFeed)
+            return urgentFeed;
+
         if (AutoCagingAllowed(state) && FreeTownCage(world, town.Number) is { } freeCage)
         {
             var hostile = FindDownedHostile(world, town, state);
@@ -1013,17 +1156,9 @@ public sealed partial class FiefdomSystem
         if (FindSlaveToRelease(world, town, state) is { } toRelease)
             return new JailorRound { Task = JailorTask.ReleaseSlaveToWork, Target = toRelease.Slave, CageId = toRelease.CageId };
 
-        if (FindHungryPrisoner(world, town.Number, state.Key, jailorId) is { } hungry && FindFoodStockBox(world, town.Number) is { } foodBox)
-            return new JailorRound { Task = JailorTask.FeedPrisoner, Target = hungry.Prisoner, CageId = hungry.CageId, FoodBox = foodBox };
+        if (PlanJailorFeedRound(world, town, state, jailorId, BringFoodBelow) is { } routineFeed)
+            return routineFeed;
 
-        return null;
-    }
-
-    string? FindFoodStockBox(World world, int town)
-    {
-        foreach (var (site, stock) in TownStock(world, town))
-            foreach (var item in stock.Items)
-                if (item.IsFood) return site.Id;
         return null;
     }
 
@@ -1032,6 +1167,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         if (!table.TryResolveNext(round.Target, out int ts) || table.Cold(ts) is not { Medical.Dead: false } targetCold)
         {
+            DropJailorCaptiveIfCarried(world, c, slot, cold, round);
             FinishJailorRound(world, id, slot);
             return;
         }
@@ -1053,7 +1189,26 @@ public sealed partial class FiefdomSystem
                     if (cage is null || !FixtureRegistry.IsFree(table, cage))
                     {
                         cage = FreeTownCage(world, town.Number);
-                        if (cage is null) { FinishJailorRound(world, id, slot); return; }
+                        if (cage is null)
+                        {
+                            var cat = table.Next[slot].Position;
+                            if (InTown(cat, town) && MayCarryOut(targetCold, town.Owner) && !_noCarryOut.Contains(round.Target)
+                                && DumpPointFor(world, town, cat, LiveTowns(world), out var dump, out bool viaGate))
+                            {
+                                _jailorRounds.Remove(id);
+                                _captiveJobs[id] = new CaptiveJob
+                                {
+                                    Town = state.Key, Target = round.Target, TargetName = targetCold.Name,
+                                    Dump = dump, ViaGate = viaGate, PickedUp = true,
+                                    WalkLimit = world.Tick + WalkTicks(Vector3.Distance(cat, dump)),
+                                };
+                                Log($"{town.Name}: jailor {cold.Name} found cages full for {targetCold.Name}; carrying {(viaGate ? "outside the gate" : "out of town")}");
+                                return;
+                            }
+                            PutCaptiveDown(world, c, slot, round.Target);
+                            FinishJailorRound(world, id, slot);
+                            return;
+                        }
                         round.CageId = cage.Id;
                         round.CagingSent = false;
                     }
@@ -1062,14 +1217,14 @@ public sealed partial class FiefdomSystem
                         world.Defer(new PutInCageOrder([c]) { Tick = world.Tick + 1, Cage = cage.Id });
                         round.CagingSent = true;
                         round.WalkStarted = world.Tick;
-                        round.WalkLimit = world.Tick + 1800;
+                        float cageDist = Vector2.Distance(new(table.Next[slot].Position.X, table.Next[slot].Position.Z), new(cage.Position.X, cage.Position.Z));
+                        round.WalkLimit = world.Tick + TidyWalkTimeoutTicks + (long)(TidyTicksPerUnit * cageDist);
                     }
                     else if (world.Tick > round.WalkLimit)
                     {
                         if (round.CageId is { } failedCage) NoteCageFailure(world.Tick, failedCage, cold.Name);
+                        PutCaptiveDown(world, c, slot, round.Target);
                         FinishJailorRound(world, id, slot);
-                        // Set the captive down: nothing else would take them out of the jailor's arms.
-                        if (world.GiveOrder(c, TaskType.PutDownObject, point: table.Next[slot].Position).Verdict != OrderVerdict.Run) _carry?.LetGo(world, slot);
                     }
                     return;
                 }
@@ -1085,7 +1240,8 @@ public sealed partial class FiefdomSystem
                     world.Defer(new PickUpOrder([c], round.Target) { Tick = world.Tick + 1 });
                     round.Walking = true;
                     round.WalkStarted = world.Tick;
-                    round.WalkLimit = world.Tick + 1800;
+                    float pd = Vector2.Distance(new(table.Next[slot].Position.X, table.Next[slot].Position.Z), new(table.Next[ts].Position.X, table.Next[ts].Position.Z));
+                    round.WalkLimit = world.Tick + TidyWalkTimeoutTicks + (long)(TidyTicksPerUnit * pd);
                 }
                 else if (world.Tick > round.WalkLimit)
                 {
@@ -1097,14 +1253,15 @@ public sealed partial class FiefdomSystem
             case JailorTask.EnslavePrisoner:
                 if (!SlaveryAllowed(state) || !targetCold.IsImprisoned || !SentencedToSlavery(targetCold) || round.CageId is null
                     || !CageAllowed(world, round.CageId)
-                    || world.Buildings.Find(round.CageId) is not { Complete: true } cageSite)
+                    || CageBuildingOf(world, round.CageId) is not { Complete: true, Destroyed: false } cageSite)
                 {
                     FinishJailorRound(world, id, slot);
                     return;
                 }
 
+                var cagePos = CagePositionOf(world, round.CageId, cageSite);
                 var pos = table.Next[slot].Position;
-                float d = Vector2.Distance(new Vector2(pos.X, pos.Z), new Vector2(cageSite.Position.X, cageSite.Position.Z));
+                float d = Vector2.Distance(new Vector2(pos.X, pos.Z), new Vector2(cagePos.X, cagePos.Z));
                 if (d <= 28f)
                 {
                     string beforeName = targetCold.Name;
@@ -1123,7 +1280,7 @@ public sealed partial class FiefdomSystem
 
                 if (!round.Walking || table.Next[slot].Task != (byte)CharacterTask.GoTo)
                 {
-                    WalkForJob(world, slot, cold, (TaskType)JailorRow, cageSite.Position);
+                    WalkForJob(world, slot, cold, (TaskType)JailorRow, cagePos);
                     round.Walking = true;
                     if (round.WalkStarted == 0) { round.WalkStarted = world.Tick; round.WalkLimit = world.Tick + 1800; }
                 }
@@ -1133,14 +1290,15 @@ public sealed partial class FiefdomSystem
             case JailorTask.ReleaseSlaveToWork:
                 if (!SlaveryAllowed(state) || !OnShift(Shift.Day, world.GameHours)
                     || !targetCold.IsImprisoned || targetCold.SlaveState != 1 || targetCold.SlaveOwner != town.Owner
-                    || round.CageId is null || !CageAllowed(world, round.CageId) || world.Buildings.Find(round.CageId) is not { Complete: true } relCage)
+                    || round.CageId is null || !CageAllowed(world, round.CageId) || CageBuildingOf(world, round.CageId) is not { Complete: true, Destroyed: false } relCage)
                 {
                     FinishJailorRound(world, id, slot);
                     return;
                 }
 
+                var relPos = CagePositionOf(world, round.CageId, relCage);
                 var rpos = table.Next[slot].Position;
-                float rd = Vector2.Distance(new Vector2(rpos.X, rpos.Z), new Vector2(relCage.Position.X, relCage.Position.Z));
+                float rd = Vector2.Distance(new Vector2(rpos.X, rpos.Z), new Vector2(relPos.X, relPos.Z));
                 if (rd <= 28f)
                 {
                     if (world.Fixtures.Release(world, round.Target, town.Owner, jailer: true))
@@ -1164,7 +1322,7 @@ public sealed partial class FiefdomSystem
 
                 if (!round.Walking || table.Next[slot].Task != (byte)CharacterTask.GoTo)
                 {
-                    WalkForJob(world, slot, cold, (TaskType)JailorRow, relCage.Position);
+                    WalkForJob(world, slot, cold, (TaskType)JailorRow, relPos);
                     round.Walking = true;
                     if (round.WalkStarted == 0) { round.WalkStarted = world.Tick; round.WalkLimit = world.Tick + 1800; }
                 }
@@ -1174,24 +1332,24 @@ public sealed partial class FiefdomSystem
             case JailorTask.FeedPrisoner:
                 if (targetCold.Inventory is null)
                 {
-                    FinishJailorRound(world, id, slot);
+                    AdvanceJailorFeedQueue(world, id, slot, round);
                     return;
                 }
                 Vector3 feedTarget;
                 if (targetCold.IsImprisoned)
                 {
-                    if (round.CageId is null || world.Buildings.Find(round.CageId) is not { Complete: true } feedCage)
+                    if (round.CageId is null || CageBuildingOf(world, round.CageId) is not { Complete: true, Destroyed: false } feedCage)
                     {
-                        FinishJailorRound(world, id, slot);
+                        AdvanceJailorFeedQueue(world, id, slot, round);
                         return;
                     }
-                    feedTarget = feedCage.Position;
+                    feedTarget = CagePositionOf(world, round.CageId, feedCage);
                 }
                 else
                 {
                     if (targetCold.SlaveState != 1 || targetCold.SlaveOwner != town.Owner)
                     {
-                        FinishJailorRound(world, id, slot);
+                        AdvanceJailorFeedQueue(world, id, slot, round);
                         return;
                     }
                     feedTarget = table.Next[ts].Position;
@@ -1200,63 +1358,146 @@ public sealed partial class FiefdomSystem
                 var jInv = cold.Inventory;
                 if (jInv is null) { FinishJailorRound(world, id, slot); return; }
 
-                // Step A: fetch 1 meal from town stock if not carrying food yet.
-                if (!HasFoodAnywhere(jInv))
+                // Step A: fetch batch of meals from nearest non-skipped town stock box (tracked on round.CarriedMeals so personal lunch stays untouched and nothing leaks into _carrying).
+                int wantTotal = 1 + (round.FeedQueue?.Count ?? 0);
+                if (RoundCarriedFood(round.CarriedMeals, jInv) < wantTotal && round.FoodBox is not null)
                 {
-                    if (round.FoodBox is null || world.Buildings.Find(round.FoodBox) is not { Complete: true } boxSite
+                    if (world.Buildings.Find(round.FoodBox) is not { Complete: true } boxSite
                         || world.Machines.Find(round.FoodBox)?.Storage is not { } boxStock)
                     {
-                        FinishJailorRound(world, id, slot);
+                        round.FoodBox = null;
+                        if (RoundCarriedFood(round.CarriedMeals, jInv) == 0) FinishJailorRound(world, id, slot);
                         return;
                     }
                     var jPos = table.Next[slot].Position;
                     float bd = Vector2.Distance(new Vector2(jPos.X, jPos.Z), new Vector2(boxSite.Position.X, boxSite.Position.Z));
-                    if (bd <= 28f)
+                    float boxReach = table.Next[slot].Task != (byte)CharacterTask.GoTo ? 50f : PorterBoxReach;
+                    if (bd <= boxReach)
                     {
-                        var food = boxStock.Items.FirstOrDefault(i => i.IsFood);
-                        if (food is null || ItemMoves.Move(boxStock, food, 1, jInv, null) == 0)
+                        int need = wantTotal - RoundCarriedFood(round.CarriedMeals, jInv);
+                        int took = 0;
+                        foreach (var food in boxStock.Items.Where(i => i.IsFood && i.Charges > 0).OrderByDescending(i => i.Charges).ThenByDescending(i => i.MaxCharges).ToList())
                         {
-                            FinishJailorRound(world, id, slot);
-                            return;
+                            if (took >= need) break;
+                            if (!HasRoomForItem(jInv, food)) continue;
+                            int moved = MoveIntoCarrier(boxStock, food, need - took, jInv);
+                            if (moved > 0)
+                            {
+                                round.CarriedMeals[food.Record] = round.CarriedMeals.GetValueOrDefault(food.Record) + moved;
+                                took += moved;
+                            }
                         }
-                        world.Machines.Touch();
+                        if (took > 0) world.Machines.Touch();
+                        else _foodBoxSkip[round.FoodBox] = world.Tick + MealSkipTicks;
+                        round.FoodBox = null;
                         round.Walking = false;
+                        round.WalkStarted = 0;
+                        if (RoundCarriedFood(round.CarriedMeals, jInv) == 0) FinishJailorRound(world, id, slot);
                         return;
                     }
                     if (!round.Walking || table.Next[slot].Task != (byte)CharacterTask.GoTo)
                     {
-                        WalkForJob(world, slot, cold, (TaskType)JailorRow, boxSite.Position);
+                        WalkForJob(world, slot, cold, (TaskType)JailorRow, boxSite.Position, SpeedMode.Free);
                         round.Walking = true;
-                        if (round.WalkStarted == 0) { round.WalkStarted = world.Tick; round.WalkLimit = world.Tick + 1800; }
+                        if (round.WalkStarted == 0)
+                        {
+                            round.WalkStarted = world.Tick;
+                            round.WalkLimit = world.Tick + TidyWalkTimeoutTicks + (long)(TidyTicksPerUnit * bd);
+                        }
                     }
-                    if (world.Tick > round.WalkLimit) FinishJailorRound(world, id, slot);
+                    if (world.Tick > round.WalkLimit)
+                    {
+                        _foodBoxSkip[round.FoodBox] = world.Tick + TidySkipTicks;
+                        round.FoodBox = null;
+                        round.WalkStarted = 0;
+                        if (RoundCarriedFood(round.CarriedMeals, jInv) == 0) FinishJailorRound(world, id, slot);
+                    }
                     return;
                 }
 
-                // Step B: deliver the meal to the prisoner or slave.
+                if (RoundCarriedFood(round.CarriedMeals, jInv) == 0)
+                {
+                    FinishJailorRound(world, id, slot);
+                    return;
+                }
+
+                // Step B: deliver one tracked meal to the prisoner or slave.
                 var pPos = table.Next[slot].Position;
                 float cd = Vector2.Distance(new Vector2(pPos.X, pPos.Z), new Vector2(feedTarget.X, feedTarget.Z));
-                if (cd <= 28f)
+                float deliverReach = table.Next[slot].Task != (byte)CharacterTask.GoTo ? 55f : StewardCageReach;
+                if (cd <= deliverReach)
                 {
-                    var (mealInv, meal) = CarriedItems(jInv).FirstOrDefault(p => p.Item.IsFood && p.Item.Quantity > 0);
-                    if (meal is not null && mealInv is not null)
+                    var mealEntry = CarriedItems(jInv).FirstOrDefault(p => p.Item.IsFood && p.Item.Quantity > 0 && round.CarriedMeals.GetValueOrDefault(p.Item.Record) > 0);
+                    if (mealEntry.Item is { } meal && mealEntry.Container is { } mealInv)
                     {
-                        int moved = ItemMoves.Move(mealInv, meal, 1, targetCold.Inventory, null);
-                        if (moved > 0)
-                            Log($"{town.Name}: jailor {cold.Name} fed {(targetCold.IsImprisoned ? "prisoner" : "slave")} {targetCold.Name}");
-                        else
-                            TryFeedDirectly(world, id, cold.Name, mealInv, meal, ts, targetCold);
+                        var one = meal.Quantity == 1 ? meal : meal.WithQuantity(1);
+                        bool placed = false;
+                        if (targetCold.Inventory.HasRoomIn(Carried, one))
+                        {
+                            if (one == meal) mealInv.Remove(meal);
+                            else meal.Quantity -= 1;
+                            if (targetCold.Inventory.AddTo(Carried, one))
+                            {
+                                placed = true;
+                                int rem = round.CarriedMeals.GetValueOrDefault(one.Record) - 1;
+                                if (rem <= 0) round.CarriedMeals.Remove(one.Record);
+                                else round.CarriedMeals[one.Record] = rem;
+                                Log($"{town.Name}: jailor {cold.Name} fed {(targetCold.IsImprisoned ? "prisoner" : "slave")} {targetCold.Name}");
+                            }
+                            else
+                            {
+                                if (one == meal) mealInv.Items.Add(meal);
+                                else meal.Quantity += 1;
+                            }
+                        }
+                        if (!placed && targetCold.Inventory.Backpack?.Contents is { } tbag && one.Contents is null && tbag.HasRoomIn("backpack_content", one))
+                        {
+                            if (one == meal) mealInv.Remove(meal);
+                            else meal.Quantity -= 1;
+                            if (tbag.AddTo("backpack_content", one))
+                            {
+                                placed = true;
+                                int rem = round.CarriedMeals.GetValueOrDefault(one.Record) - 1;
+                                if (rem <= 0) round.CarriedMeals.Remove(one.Record);
+                                else round.CarriedMeals[one.Record] = rem;
+                                Log($"{town.Name}: jailor {cold.Name} packed a meal for {(targetCold.IsImprisoned ? "prisoner" : "slave")} {targetCold.Name}");
+                            }
+                            else
+                            {
+                                if (one == meal) mealInv.Items.Add(meal);
+                                else meal.Quantity += 1;
+                            }
+                        }
+                        if (!placed)
+                        {
+                            if (TryFeedDirectly(world, id, cold.Name, mealInv, meal, ts, targetCold, round.CarriedMeals))
+                            {
+                                if (!targetCold.LastingId.IsNone) _mealSkip[targetCold.LastingId.Value] = world.Tick + FedDigestTicks;
+                            }
+                            else if (!targetCold.LastingId.IsNone)
+                            {
+                                _mealSkip[targetCold.LastingId.Value] = world.Tick + MealSkipTicks;
+                            }
+                        }
                     }
-                    FinishJailorRound(world, id, slot);
+                    AdvanceJailorFeedQueue(world, id, slot, round);
                     return;
                 }
                 if (!round.Walking || table.Next[slot].Task != (byte)CharacterTask.GoTo)
                 {
-                    WalkForJob(world, slot, cold, (TaskType)JailorRow, feedTarget);
+                    WalkForJob(world, slot, cold, (TaskType)JailorRow, feedTarget, SpeedMode.Free);
                     round.Walking = true;
-                    if (round.WalkStarted == 0) { round.WalkStarted = world.Tick; round.WalkLimit = world.Tick + 1800; }
+                    if (round.WalkStarted == 0)
+                    {
+                        round.WalkStarted = world.Tick;
+                        round.WalkLimit = world.Tick + TidyWalkTimeoutTicks + (long)(TidyTicksPerUnit * cd);
+                    }
                 }
-                if (world.Tick > round.WalkLimit) FinishJailorRound(world, id, slot);
+                if (world.Tick > round.WalkLimit)
+                {
+                    if (!targetCold.LastingId.IsNone) _mealSkip[targetCold.LastingId.Value] = world.Tick + MealSkipTicks;
+                    AdvanceJailorFeedQueue(world, id, slot, round);
+                }
                 break;
         }
     }
@@ -1369,7 +1610,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void EnsureSlaveSquadAndPackage(World world, int slot, CharacterId cid, CharacterCold target, string townName)
     {
-        if (target.IsPlayer || target.SlaveState != 1) return;
+        if (IsHumanMember(world, target) || target.SlaveState != 1) return;
         if (world.Squads.Find(target.SquadId) is not { } squad) return;
 
         var platoon = squad.PlatoonId >= 0 ? world.Platoons.Find(squad.PlatoonId) : null;
@@ -1483,12 +1724,30 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void RestoreReleasedSlaveAi(World world, CharacterCold cold)
     {
-        if (cold.IsPlayer || _ai is null || world.Squads.Find(cold.SquadId) is not { } squad) return;
+        if (IsHumanMember(world, cold) || _ai is null || world.Squads.Find(cold.SquadId) is not { } squad) return;
         if (squad.Ai?.Current?.Id != TownSlavePackage) return;
         if (_data.Db.Find(VanillaSlavePackage) is null) return;
         if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { } platoon)
             platoon.Package = VanillaSlavePackage;
         _ai.Inputs(world, [new ChangeAi(squad.Id, VanillaSlavePackage) { Tick = world.Tick }]);
+    }
+
+    void AdvanceJailorFeedQueue(World world, ulong id, int slot, JailorRound round)
+    {
+        var table = world.Characters;
+        var inv = table.Cold(slot)?.Inventory;
+        while (round.FeedQueue is { Count: > 0 } && inv is not null && RoundCarriedFood(round.CarriedMeals, inv) > 0)
+        {
+            var next = round.FeedQueue[0];
+            round.FeedQueue.RemoveAt(0);
+            if (!table.TryResolveNext(next, out int ns) || table.Cold(ns) is not { Medical.Dead: false } nc) continue;
+            round.Target = next;
+            round.CageId = nc.IsImprisoned ? nc.InWhat : null;
+            round.Walking = false;
+            round.WalkStarted = 0;
+            return;
+        }
+        FinishJailorRound(world, id, slot);
     }
 
     void FinishJailorRound(World world, ulong id, int slot)
@@ -1506,15 +1765,15 @@ public sealed partial class FiefdomSystem
 
         Vector3? point = null;
         if (round.Task is JailorTask.EnslavePrisoner or JailorTask.ReleaseSlaveToWork && round.CageId is not null
-            && world.Buildings.Find(round.CageId) is { Complete: true } cageSite)
-            point = cageSite.Position;
+            && CageBuildingOf(world, round.CageId) is { Complete: true, Destroyed: false } cageSite)
+            point = CagePositionOf(world, round.CageId, cageSite);
         else if (round.Task == JailorTask.FeedPrisoner)
         {
-            if (cold.Inventory is not null && !HasFoodAnywhere(cold.Inventory) && round.FoodBox is not null
+            if (cold.Inventory is not null && RoundCarriedFood(round.CarriedMeals, cold.Inventory) == 0 && round.FoodBox is not null
                 && world.Buildings.Find(round.FoodBox) is { Complete: true } boxSite)
                 point = boxSite.Position;
-            else if (round.CageId is not null && world.Buildings.Find(round.CageId) is { Complete: true } feedCage)
-                point = feedCage.Position;
+            else if (round.CageId is not null && CageBuildingOf(world, round.CageId) is { Complete: true, Destroyed: false } feedCage)
+                point = CagePositionOf(world, round.CageId, feedCage);
             else if (world.Characters.TryResolveNext(round.Target, out int ts))
                 point = world.Characters.Next[ts].Position;
         }
@@ -1522,12 +1781,18 @@ public sealed partial class FiefdomSystem
         if (point is { } dest)
         {
             round.Walking = true;
-            if (round.WalkStarted == 0) { round.WalkStarted = world.Tick; round.WalkLimit = world.Tick + 1800; }
+            if (round.WalkStarted == 0)
+            {
+                var from = world.Characters.Next[slot].Position;
+                float dist = Vector2.Distance(new(from.X, from.Z), new(dest.X, dest.Z));
+                round.WalkStarted = world.Tick;
+                round.WalkLimit = world.Tick + TidyWalkTimeoutTicks + (long)(TidyTicksPerUnit * dist);
+            }
             TaskStart.Start(world, slot, new TaskRequest(CharacterTask.GoTo, (TaskType)JailorRow, TaskSource.Job)
             {
                 Job = jobIndex,
                 Point = dest,
-                Mode = (byte)SpeedMode.Walk,
+                Mode = (byte)(round.Task == JailorTask.FeedPrisoner ? SpeedMode.Free : SpeedMode.Walk),
             });
             return;
         }

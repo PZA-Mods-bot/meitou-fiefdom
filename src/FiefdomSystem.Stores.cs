@@ -242,7 +242,7 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     /// </summary>
     void BuildStores(World world, bool rebuildBoxes = true)
     {
-        if (_traders.Count == 0 && _traderTrips.Count == 0 && _rounds.Count == 0 && _jailorRounds.Count == 0 && _handlerRounds.Count == 0 && _unloadRounds.Count == 0 && _butcherRounds.Count == 0)
+        if (_traders.Count == 0 && _traderTrips.Count == 0 && _rounds.Count == 0 && _jailorRounds.Count == 0 && _handlerRounds.Count == 0 && _unloadRounds.Count == 0 && _butcherRounds.Count == 0 && _carrying.Count == 0)
         {
             if (_keepDitch.Count > 0) _keepDitch = [];
         }
@@ -263,6 +263,13 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
                 if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) keep.Add(c);
             foreach (ulong id in _butcherRounds.Keys)
                 if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) keep.Add(c);
+            foreach (var (id, goods) in _carrying)
+            {
+                bool any = false;
+                foreach (int u in goods.Values)
+                    if (u > 0) { any = true; break; }
+                if (any && world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) keep.Add(c);
+            }
             _keepDitch = keep;
         }
 
@@ -281,8 +288,8 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
             _townSlaveOwners = slaveOwners;
         }
 
-        // Only publish world-map marker hiding from the primary world when multiple World instances exist.
-        if (ReferenceEquals(_hookWorld, world))
+        // Only publish world-map marker hiding from the active UI world when multiple World instances exist.
+        if (IsUiSystem)
         {
             if (_residents.Count == 0 && _animals.Count == 0 && _slaves.Count == 0)
             {
@@ -409,11 +416,8 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
                 if (d.Kind == CustomDutyKind.HaulStorage && d.Site.Length > 0)
                     customHaulSites.Add(d.Site);
 
-        foreach (var m in world.Machines.All)
+        foreach (var (m, site) in GetWorldIndex(world).HumanStorageMachines)
         {
-            if (!m.Data.IsStorage || m.Storage is null) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || !IsHumanFaction(world, site.Owner)) continue;
-
             boxes[site.Id] = IsTownStock(site) || customHaulSites.Contains(site.Id) ? TownOf(world, site) : 0;
             if (!IsArmory(site) && (m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != FcsRecordType.Item))
                 specialized.Add(site.Id);

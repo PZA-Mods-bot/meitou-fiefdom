@@ -173,11 +173,9 @@ public sealed partial class FiefdomSystem
     List<BuildSite> FinishedGates(World world, PlayerTown town)
     {
         var list = new List<BuildSite>();
-        foreach (var site in world.Buildings.All)
+        foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteGates)
         {
-            if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != town.Owner) continue;
-            if (!GateRecords.Contains(site.Record) || TownOf(world, site) != town.Number) continue;
-            list.Add(site);
+            if (!site.Ruined) list.Add(site);
         }
         list.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
         return list;
@@ -270,7 +268,7 @@ public sealed partial class FiefdomSystem
         }
 
         // Plan relocations transactionally before mutating any state so a failed check leaves everything untouched.
-        int maxSquad = MpBridge.MaxSquadSize(_data);
+        int maxSquad = MpBridge.MaxSquadSize(world, _data);
         var oldHomeSq = homeSq;
         var oldGuardSq = GuardSquadOf(world, site.Id);
         var otherHomes = Homes(world, town).Where(h => h.Site.Id != site.Id).ToList();
@@ -671,8 +669,8 @@ public sealed partial class FiefdomSystem
     int BedsIn(World world, string building)
     {
         int beds = 0;
-        foreach (var site in world.Buildings.All)
-            if (site.Parent == building && site.Complete && !site.Destroyed && !IsBedForbidden(site.Id)
+        foreach (var site in GetWorldIndex(world).ChildrenOf(building))
+            if (!IsBedForbidden(site.Id)
                 && world.Fixtures.Find(site.Id + "@bed0") is { Kind: Meitou.Simulation.Locks.FixtureKind.Bed }) beds++;
         return beds;
     }
@@ -744,7 +742,8 @@ public sealed partial class FiefdomSystem
             case AddWorker add when add.Line.StartsWith(PatrolGuardLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } ptown || !IsFiefdom(world, ptown) || KeyOf(ptown) is not { } pkey) return true;
                 ulong pid = add.Character.IsNone ? FirstEligibleIdle(world, pkey, add.Line) : ResidentLasting(world, add.Character);
-                if (pid == 0 || _residents[pid].Town != pkey || IsGuard(pid) || !EligibleForLine(world, pkey, add.Line, pid)) return true;
+                if (pid == 0 || _residents[pid].Town != pkey || _patrolGuards.ContainsKey(pid) || (add.Character.IsNone && IsGuard(pid))
+                    || !EligibleForLine(world, pkey, add.Line, pid)) return true;
                 EnlistGuard(world, ptown, pkey, pid, gateId: null);
                 return true;
             case RemoveWorker remove when remove.Line.StartsWith(PatrolGuardLine, StringComparison.Ordinal):
@@ -764,7 +763,10 @@ public sealed partial class FiefdomSystem
                 if (world.Buildings.Find(gateId) is not { Complete: true, Destroyed: false, Ruined: false } gsite
                     || !GateRecords.Contains(gsite.Record) || TownOf(world, gsite) != gtown.Number) return true;
                 ulong ggid = add.Character.IsNone ? FirstEligibleIdle(world, gkey, add.Line) : ResidentLasting(world, add.Character);
-                if (ggid == 0 || _residents[ggid].Town != gkey || IsGuard(ggid) || !EligibleForLine(world, gkey, add.Line, ggid)) return true;
+                if (ggid == 0 || _residents[ggid].Town != gkey
+                    || (_gateGuards.TryGetValue(ggid, out var existingGate) && existingGate.Gate == gateId)
+                    || (add.Character.IsNone && IsGuard(ggid))
+                    || !EligibleForLine(world, gkey, add.Line, ggid)) return true;
                 EnlistGuard(world, gtown, gkey, ggid, gateId);
                 return true;
             case RemoveWorker remove when remove.Line.StartsWith(GateGuardLine, StringComparison.Ordinal):
@@ -781,7 +783,8 @@ public sealed partial class FiefdomSystem
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 string pLine = PatrolGuardLine + key;
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, pLine) : ResidentLasting(world, add.Character);
-                if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, pLine, id)) return true;
+                if (id == 0 || _residents[id].Town != key || _patrolGuards.ContainsKey(id) || (add.Character.IsNone && IsGuard(id))
+                    || !EligibleForLine(world, key, pLine, id)) return true;
                 EnlistGuard(world, town, key, id, gateId: null);
                 return true;
             case RemoveWorker remove when remove.Line.StartsWith(GuardLine, StringComparison.Ordinal):
@@ -823,12 +826,20 @@ public sealed partial class FiefdomSystem
         if (GuardSquad(world, town, homeSite) is not { } squad) return;
 
         ClearOtherRoles(world, id);
-        if (!MoveTo(world, c, squad))
+        if (world.Characters.TryResolveNext(c, out int curSlot) && world.Characters.Cold(curSlot)?.SquadId != squad.Id && !MoveTo(world, c, squad))
         {
             Log($"{town.Name}: {r.Name} could not join the guards (squad {squad.Id} full?)");
             return;
         }
+        if (_gateGuards.TryGetValue(id, out var prevGate) && prevGate.Gate != gateId)
+        {
+            _gatePostActive.Remove(id);
+            _gateRetry.Remove(id);
+            if (world.Characters.TryResolveNext(c, out int gSlot) && world.Characters.Cold(gSlot) is { } gCold)
+                DropGateGuardJob(world, gSlot, gCold);
+        }
         _patrolGuards.Remove(id);
+        _patrolWalks.Remove(id);
         _gateGuards.Remove(id);
         if (gateId is not null) _gateGuards[id] = (key, gateId);
         else _patrolGuards[id] = key;
@@ -946,6 +957,12 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
+    /// Ensures an explicitly selected resident is released from Town Guard or Gate Guard duty before taking a non-guard role.
+    /// </summary>
+    bool EnsureOffGuardDuty(World world, PlayerTown town, ulong id) =>
+        !IsGuard(id) || Release(world, town, id, tell: false);
+
+    /// <summary>
     /// Legacy guardhouse duty toggle (retired: finished wall gates now produce their own Gate guards lines).
     /// </summary>
     void SetGuardDuty(World world, SetDuty duty)
@@ -969,7 +986,7 @@ public sealed partial class FiefdomSystem
         {
             if (!IsGuard(id) || !ShouldFiefdomPay(world, id)) continue;
             var c = world.LastingIds.Find(new LastingId(id));
-            if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
+            if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold || !IsHumanMember(world, cold)) continue;
             var pay = PayOf(id);
             long wage = GuardDailyWageOf(r.Town);
             if (wage <= 0) { pay.Unpaid = 0; continue; }
@@ -1039,7 +1056,7 @@ public sealed partial class FiefdomSystem
         }
         var table = world.Characters;
         if (!table.TryResolveNext(character, out int slot) || !table.Next[slot].Alive
-            || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false, LastingId.IsNone: false } cold) return;
+            || table.Cold(slot) is not { Medical.Dead: false, LastingId.IsNone: false } cold || cold.Faction != town.Owner) return;
         if (SquadRegistry.IsAnimal(cold)) return;
         if (!InTown(table.Next[slot].Position, town)) return;
         state.Captain = cold.LastingId.Value;
@@ -1267,9 +1284,9 @@ public sealed partial class FiefdomSystem
     List<Fixture> FreeRegularBedsIn(World world, string buildingId)
     {
         var freeBeds = new List<Fixture>();
-        foreach (var site in world.Buildings.All)
+        foreach (var site in GetWorldIndex(world).ChildrenOf(buildingId))
         {
-            if (site.Parent != buildingId || !site.Complete || site.Destroyed || IsBedForbidden(site.Id)) continue;
+            if (IsBedForbidden(site.Id)) continue;
             if (world.Fixtures.Find(site.Id + "@bed0") is { Kind: FixtureKind.Bed, Occupant.IsNone: true } bed
                 && bed.Bed.Function != Meitou.Data.World.TownBuildings.SkeletonBedFunction
                 && !_bedHealing.ContainsValue(bed.Id)) freeBeds.Add(bed);
@@ -1392,6 +1409,34 @@ public sealed partial class FiefdomSystem
     /// dedicated Work posts). Off-shift guards return to their home building (barracks if assigned, else their resident home) and sleep.
     /// Skips towns currently in an active raid muster.
     /// </summary>
+    bool TownInActiveFight(World world, PlayerTown town, TownState state)
+    {
+        if (_mustered.ContainsKey(state.Key)) return true;
+        if (_lastFight.TryGetValue(state.Key, out long lf) && world.Tick - lf < FightOverTicks) return true;
+        var table = world.Characters;
+        var centre = Centre(town);
+        float r2 = town.Radius * town.Radius;
+        float threatR = town.Radius + 150f;
+        float threatR2 = threatR * threatR;
+        for (int s = 0; s < table.HighWater; s++)
+        {
+            if (!table.Next[s].Alive || table.Cold(s) is not { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, CarriedBy.IsNone: true } c) continue;
+            var pos = table.Next[s].Position;
+            float d2 = Vector2.DistanceSquared(new(pos.X, pos.Z), centre);
+            if (c.Faction == town.Owner)
+            {
+                if (c.InCombat && d2 <= r2) return true;
+                continue;
+            }
+            if (d2 > threatR2) continue;
+            if (c.SlaveState == 1 && c.SlaveOwner == town.Owner) continue;
+            var cid = table.IdOf(s);
+            if (IsLiveEnemy(town.Owner, c.Faction) || MarkedOnSight(state, c) || _foughtTown.ContainsKey(cid))
+                return true;
+        }
+        return false;
+    }
+
     void StepGuardPatrols(World world)
     {
         if (world.Tick % 150 != 0) return;
@@ -1402,16 +1447,16 @@ public sealed partial class FiefdomSystem
         {
             if (_mustered.ContainsKey(state.Key)) continue;
             var bedCache = new Dictionary<string, List<Fixture>>(StringComparer.Ordinal);
+            bool? activeFight = null;
 
             // Collect patrol waypoints across all complete buildings and gates in town, sorted deterministically by building id.
             // Gates use GateRallyPoint (clear ground inside the gate), never site.Position (the doorway, blocked while shut).
             var waypoints = new List<(string Id, Vector3 Pos)>();
-            foreach (var site in world.Buildings.All)
+            foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
             {
-                if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != town.Owner) continue;
+                if (site.Ruined) continue;
                 bool isGate = GateRecords.Contains(site.Record);
                 if (!RuleRecords.Contains(site.Record) && !isGate) continue;
-                if (TownOf(world, site) != town.Number) continue;
                 waypoints.Add((site.Id, isGate ? GateRallyPoint(world, town, site) : site.Position));
             }
             waypoints.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
@@ -1426,7 +1471,7 @@ public sealed partial class FiefdomSystem
                 if (!_residents.TryGetValue(id, out var res)) continue;
                 var m = world.LastingIds.Find(new LastingId(id));
                 if (m.IsNone || !table.TryResolveNext(m, out int slot) || !table.Next[slot].Alive) continue;
-                if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold) continue;
+                if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner) continue;
                 if (cold.InCombat || IsResidentAwayCaptured(world, id, state.Key) || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _hunts.ContainsKey(m)
                     || (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0))
                 {
@@ -1444,7 +1489,10 @@ public sealed partial class FiefdomSystem
                 if (!PlayerOrders.Holds(world, slot)) _patrolWalks.Remove(id);
                 if (!onShift)
                 {
-                    SendGuardOffShift(world, m, slot, id, cold, res.Home, bedCache);
+                    if (activeFight ??= TownInActiveFight(world, town, state))
+                        WakeForDuty(world, m, slot, cold, id, clearPatrolWalk: true);
+                    else
+                        SendGuardOffShift(world, m, slot, id, cold, res.Home, bedCache);
                     continue;
                 }
 
@@ -1487,7 +1535,7 @@ public sealed partial class FiefdomSystem
                         _gatePostActive.Remove(id);
                         continue;
                     }
-                    if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold) continue;
+                    if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner) continue;
                     if (cold.InCombat || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _hunts.ContainsKey(m)
                         || (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0))
                     {
@@ -1509,7 +1557,10 @@ public sealed partial class FiefdomSystem
                     {
                         _gatePostActive.Remove(id);
                         if (cold.Running is { Row: (TaskType)GateGuardRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
-                        SendGuardOffShift(world, m, slot, id, cold, res.Home, bedCache);
+                        if (activeFight ??= TownInActiveFight(world, town, state))
+                            WakeForDuty(world, m, slot, cold, id, clearPatrolWalk: true);
+                        else
+                            SendGuardOffShift(world, m, slot, id, cold, res.Home, bedCache);
                         continue;
                     }
 
@@ -1580,12 +1631,12 @@ public sealed partial class FiefdomSystem
         public DecisionCheck CanRun(World world, int slot, int jobIndex)
         {
             var table = world.Characters;
-            if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, InCombat: false, LastingId.IsNone: false } cold)
+            if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, InCombat: false, LastingId.IsNone: false } cold || !IsHumanMember(world, cold))
                 return DecisionCheck.No("unavailable");
             if (!cold.CarriedBy.IsNone || table.Next[slot].Task == (byte)CharacterTask.Treat)
                 return DecisionCheck.No("busy");
             ulong lid = cold.LastingId.Value;
-            if (system._bedHealing.ContainsKey(lid) || system._hunts.ContainsKey(table.IdOf(slot)))
+            if (system._bedHealing.ContainsKey(lid) || system._hunts.ContainsKey(table.IdOf(slot)) || system._kitTrips.ContainsKey(lid))
                 return DecisionCheck.No("busy");
             if ((!system._gateGuards.ContainsKey(lid) && !system.HasCustomDuty(lid, CustomDutyKind.GuardGate))
                 || !system._gatePostActive.TryGetValue(lid, out var post))
@@ -1667,10 +1718,10 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         foreach (var (id, r) in _residents.ToList())
         {
-            if (!IsGuard(id)) continue;
+            if (!IsGuardOrCustomGuard(id)) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
-                || table.Cold(slot) is not { IsPlayer: true } cold) continue;
+                || table.Cold(slot) is not { } cold || !IsHumanMember(world, cold)) continue;
             if (FindTown(world, r.Town) is not { } town) continue;
 
             var homeRules = _rules.GetValueOrDefault(r.Home);
@@ -1686,7 +1737,8 @@ public sealed partial class FiefdomSystem
                     _residents[id] = r with { Home = nextSite.Id };
                     _dirty = true;
                 }
-                else Release(world, town, id);
+                else if (IsGuard(id)) Release(world, town, id);
+                else StopCustomJob(world, id);
                 continue;
             }
 
@@ -1792,7 +1844,7 @@ public sealed partial class FiefdomSystem
         {
             var gc = world.LastingIds.Find(new LastingId(guardId));
             if (gc.IsNone || !table.TryResolveNext(gc, out int slot) || !table.Next[slot].Alive
-                || table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold
+                || table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || !IsHumanMember(world, cold)
                 || cold.Carrying != job.Corpse) continue;
 
             var pos = table.Next[slot].Position;
@@ -1854,7 +1906,7 @@ public sealed partial class FiefdomSystem
         {
             var gc = world.LastingIds.Find(new LastingId(guardId));
             if (gc.IsNone || !table.TryResolveNext(gc, out int slot) || !table.Next[slot].Alive
-                || table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold
+                || table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || !IsHumanMember(world, cold)
                 || cold.InCombat || (_pay.TryGetValue(guardId, out var pay) && pay.Unpaid > 0))
             {
                 _corpseJobs.Remove(guardId);
@@ -1967,11 +2019,9 @@ public sealed partial class FiefdomSystem
 
             // Find a complete player-owned Corpse Furnace in this town, if one exists.
             string? furnaceId = null;
-            foreach (var m in world.Machines.All)
+            foreach (var (m, fsite) in GetWorldIndex(world).ForTown(town.Number).CompleteMachines)
             {
                 if (m.Data.Function != TownBuildings.CorpseDisposalFunction) continue;
-                if (world.Buildings.Find(m.Site) is not { Complete: true, Destroyed: false } fsite) continue;
-                if (fsite.Owner != town.Owner || TownOf(world, fsite) != town.Number) continue;
                 furnaceId = fsite.Id;
                 break;
             }
@@ -1983,7 +2033,7 @@ public sealed partial class FiefdomSystem
                 if (!IsGuard(id) && !_jailors.ContainsKey(id) && !CustomDutyActive(world, id, CustomDutyKind.CorpseDisposal)) continue;
                 var c = world.LastingIds.Find(new LastingId(id));
                 if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
-                if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold) continue;
+                if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner) continue;
                 if (cold.Carrying.IsNone || !table.TryResolveNext(cold.Carrying, out int bs) || !table.Next[bs].Alive) continue;
                 if (table.Cold(bs) is not { Medical.Dead: true } deadBody) continue;
                 var at = table.Next[slot].Position;
@@ -2013,23 +2063,60 @@ public sealed partial class FiefdomSystem
             {
                 if (f.Kind != FixtureKind.Cage || f.Owner != town.Owner || f.Occupant.IsNone) continue;
                 if (claimed.Contains(f.Occupant) || _corpseRetry.ContainsKey(f.Occupant) || ReachGivenUp(f.Occupant, f.Position) || CorpseCarryGivenUp(f.Occupant, f.Position)) continue;
-                if (world.Buildings.Find(f.Id) is not { Complete: true } csite || TownOf(world, csite) != town.Number) continue;
+                if (CageBuildingOf(world, f.Id) is not { Complete: true, Destroyed: false } csite || csite.Owner != town.Owner || TownOf(world, csite) != town.Number) continue;
                 if (!table.TryResolveNext(f.Occupant, out int s) || !table.Next[s].Alive) continue;
                 if (table.Cold(s) is not { Medical.Dead: true, Race.Carriable: true } body || !body.CarriedBy.IsNone) continue;
                 corpses.Add((f.Occupant, f.Position, body.Name, f));
                 claimed.Add(f.Occupant);
             }
 
-            // Priority 2: dead non-player bodies lying on the ground inside town.
+            // Whether this town has an active conscious paid Butcher or Beast Handler who should loot wild/hostile dead animals before disposal.
+            bool hasActiveButcher = false;
+            foreach (var (bid, bres) in _residents)
+            {
+                if (bres.Town != state.Key) continue;
+                bool roleButcher = _handlers.ContainsKey(bid) || CustomDutyActive(world, bid, CustomDutyKind.Butcher);
+                if (!roleButcher || PayOf(bid).Unpaid > 0 || IsResidentAwayCaptured(world, bid, state.Key)) continue;
+                var bc = world.LastingIds.Find(new LastingId(bid));
+                if (!bc.IsNone && table.TryResolveNext(bc, out int bslot) && table.Next[bslot].Alive
+                    && table.Cold(bslot) is { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false })
+                {
+                    hasActiveButcher = true;
+                    break;
+                }
+            }
+            long butcherExpiryTicks = (long)(5.0 * World.SecondsPerGameHour / (world.TickSeconds > 0 ? world.TickSeconds : (1.0 / 30.0)));
+
+            // Priority 2: dead non-member bodies lying on the ground inside town.
             for (int s = 0; s < table.HighWater; s++)
             {
-                if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, Medical.Dead: true, IsImprisoned: false } body) continue;
+                if (!table.Next[s].Alive || table.Cold(s) is not { Medical.Dead: true, IsImprisoned: false } body || body.Faction == town.Owner) continue;
                 if (!body.CarriedBy.IsNone || !CarrySystem.CanBeLifted(body)) continue;
                 var cid = table.IdOf(s);
                 var pos = table.Next[s].Position;
                 if (claimed.Contains(cid) || _corpseRetry.ContainsKey(cid) || ReachGivenUp(cid, pos) || CorpseCarryGivenUp(cid, pos)) continue;
                 if (furnaceId is null && (_dumpedCorpses.Contains(cid) || IsOutsideGate(world, town, pos))) continue;
                 if (Vector2.DistanceSquared(new(pos.X, pos.Z), centre) > r2) continue;
+                if (SquadRegistry.IsAnimal(body))
+                {
+                    if (_butcherRounds.Values.Any(r => r.Target == cid)) continue;
+                    if (hasActiveButcher && body.Inventory is { Items.Count: > 0 } ainv
+                        && (body.DiedTick < 0 || world.Tick - body.DiedTick <= butcherExpiryTicks)
+                        && (!_butcherSkip.TryGetValue(cid, out long bsUntil) || bsUntil <= world.Tick))
+                    {
+                        var rels = _aggro?.Relations;
+                        bool ally = rels is not null && rels.Contains(body.Faction) && rels.IsAlly(town.Owner, body.Faction);
+                        bool notReal = rels is not null && rels.Contains(body.Faction) && rels.Factions[body.Faction].NotReal;
+                        bool hostile = CageableHostile(cid, body, state, town.Owner);
+                        bool hasLoot = false;
+                        for (int ii = 0; ii < ainv.Items.Count; ii++)
+                        {
+                            var ait = ainv.Items[ii];
+                            if (ait.Section == Carried && !ait.LockedOn && ait.Contents is null && ait.Quantity > 0) { hasLoot = true; break; }
+                        }
+                        if (hasLoot && !ally && (notReal || hostile || ainv.Backpack is null)) continue;
+                    }
+                }
                 corpses.Add((cid, pos, body.Name, null));
                 claimed.Add(cid);
             }
@@ -2046,7 +2133,7 @@ public sealed partial class FiefdomSystem
                 if (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0) continue;
                 var c = world.LastingIds.Find(new LastingId(id));
                 if (c.IsNone || _hunts.ContainsKey(c) || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
-                if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold) continue;
+                if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner) continue;
                 if (cold.InCombat || !cold.Carrying.IsNone || table.Next[slot].Task == (byte)CharacterTask.Sleep) continue;
                 if (HoldsOtherOrder(world, slot, id)) continue;
                 var at = table.Next[slot].Position;

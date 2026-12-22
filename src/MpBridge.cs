@@ -1,4 +1,4 @@
-using System.Collections;
+using System.Linq.Expressions;
 using System.Numerics;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -7,6 +7,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Population;
 
 namespace Fiefdom;
 
@@ -14,7 +15,7 @@ namespace Fiefdom;
 /// Runtime bridge to MeitouClient 0.27.1+ multiplayer APIs (<c>World.Players</c>, <c>PlayerFaction</c>, <c>PlayerSeat</c>, <c>FactionRoles</c>,
 /// <c>WorldSnapshot.Viewer</c>, <c>WorldSnapshot.Players</c>, <c>WorldSnapshot.ModExtras</c>, <c>ModContext.RegisterCommand</c>, and
 /// <c>ModContext.RegisterSnapshotExtra</c>). Keeps Fiefdom compiled against stable MeitouClient 0.27.0 so one DLL runs cleanly on both stable
-/// single-player releases and multiplayer nightlies. All reflection binds once at startup.
+/// single-player releases and multiplayer releases up to 0.44+. All reflection compiles into typed zero-allocation delegates once at startup.
 /// </summary>
 public static class MpBridge
 {
@@ -29,42 +30,27 @@ public static class MpBridge
         Func<int, bool> MayControl);
 
     static readonly bool s_available;
-    static readonly PropertyInfo? s_worldPlayers;
-    static readonly MethodInfo? s_rosterOf;
-    static readonly MethodInfo? s_rosterSeatOf;
-    static readonly PropertyInfo? s_rosterSeats;
-    static readonly PropertyInfo? s_pfIndex;
-    static readonly PropertyInfo? s_pfExists;
-    static readonly PropertyInfo? s_pfMoney;
-    static readonly PropertyInfo? s_pfRoles;
-    static readonly MethodInfo? s_rolesLeads;
-    static readonly MethodInfo? s_rolesMayControl;
-    static readonly PropertyInfo? s_seatId;
-    static readonly PropertyInfo? s_seatFaction;
-    static readonly PropertyInfo? s_seatSquad;
-    static readonly PropertyInfo? s_seatSelection;
-    static readonly PropertyInfo? s_seatMemberKey;
-    static readonly PropertyInfo? s_seatName;
-    static readonly PropertyInfo? s_cmdSeat;
-    static readonly MethodInfo? s_worldPostFaction;
-    static readonly MethodInfo? s_sqNew;
-    static readonly MethodInfo? s_sqCappedHeads;
-    static readonly MethodInfo? s_sqHeadCap;
-    static readonly MethodInfo? s_sqLedSquads;
-    static readonly MethodInfo? s_dialogueJoin;
-    static readonly PropertyInfo? s_bodyOptMaxFaction;
-    static readonly PropertyInfo? s_bodyOptMaxSquad;
-    static readonly PropertyInfo? s_snapViewer;
-    static readonly PropertyInfo? s_snapPlayers;
-    static readonly PropertyInfo? s_snapModExtras;
-    static readonly PropertyInfo? s_viewerSeatId;
-    static readonly PropertyInfo? s_viewerFaction;
-    static readonly PropertyInfo? s_viewerMode;
-    static readonly PropertyInfo? s_listingSeat;
-    static readonly PropertyInfo? s_listingAway;
-    static readonly PropertyInfo? s_listingRole;
-    static readonly PropertyInfo? s_blobKey;
-    static readonly PropertyInfo? s_blobPayload;
+    static readonly Func<World, int, bool>? s_isHumanFaction;
+    static readonly Func<SimCommand, int>? s_getCmdSeat;
+    static readonly Action<SimCommand, int>? s_setCmdSeat;
+    static readonly Func<World, int>? s_seatCount;
+    static readonly Func<World, IReadOnlyList<object>?>? s_getSeats;
+    static readonly Func<World, SimCommand, object?>? s_getSeatOfCmd;
+    static readonly Func<object, SeatInfo>? s_wrapSeat;
+    static readonly Func<World, int, long>? s_getMoney;
+    static readonly Action<World, int, long>? s_addMoney;
+    static readonly Func<World, int, long, bool>? s_trySpendMoney;
+    static readonly Action<World, int, string>? s_postFaction;
+    static readonly Func<World, int, GameDatabase, Vector3, string, Squad?>? s_newSquad;
+    static readonly Func<World, int, int>? s_cappedHeads;
+    static readonly Func<World, int, int, int>? s_headCap;
+    static readonly Func<World, int, int>? s_squadSizeCap;
+    static readonly Func<World, int, List<Squad>>? s_ledSquads;
+    static readonly Action<World, PopulationData, int, Squad, int>? s_dialogueJoin;
+    static readonly Action<World, int, CharacterId>? s_removeFromSelections;
+    static readonly Func<World, SimCommand, CharacterId>? s_firstSelectedForSeat;
+    static readonly Func<WorldSnapshot, ViewerStanding>? s_readViewer;
+    static readonly Func<WorldSnapshot, string, byte[]?>? s_findModExtra;
 
     static readonly object s_emitLock = new();
     static ModuleBuilder? s_dynMod;
@@ -75,102 +61,629 @@ public static class MpBridge
     static MpBridge()
     {
         var sim = typeof(World).Assembly;
-        var bodyOptType = sim.GetType("Meitou.Simulation.Bodies.BodyOptions");
-        s_bodyOptMaxFaction = bodyOptType?.GetProperty("MaxFactionSize", BindingFlags.Public | BindingFlags.Instance);
-        s_bodyOptMaxSquad = bodyOptType?.GetProperty("MaxSquadSize", BindingFlags.Public | BindingFlags.Instance);
 
-        s_worldPlayers = typeof(World).GetProperty("Players", BindingFlags.Public | BindingFlags.Instance);
+        s_squadSizeCap = BuildStaticFunc<Func<World, int, int>>(
+            typeof(SquadManagement).GetMethod("SquadSizeCap", BindingFlags.Public | BindingFlags.Static, [typeof(World), typeof(int)]));
+
+        var cmdSeatProp = typeof(SimCommand).GetProperty("Seat", BindingFlags.Public | BindingFlags.Instance);
+        if (cmdSeatProp is not null && cmdSeatProp.PropertyType == typeof(int))
+        {
+            if (cmdSeatProp.GetMethod is { } getter)
+                s_getCmdSeat = (Func<SimCommand, int>)Delegate.CreateDelegate(typeof(Func<SimCommand, int>), getter);
+            if (cmdSeatProp.SetMethod is { } setter)
+                s_setCmdSeat = (Action<SimCommand, int>)Delegate.CreateDelegate(typeof(Action<SimCommand, int>), setter);
+        }
+
+        var dialogueType = sim.GetType("Meitou.Simulation.Dialogue.DialogueSystem");
+        var joinMethod = dialogueType?.GetMethod("Join", BindingFlags.NonPublic | BindingFlags.Static,
+            [typeof(World), typeof(PopulationData), typeof(int), typeof(Squad), typeof(int)]);
+        s_dialogueJoin = BuildStaticFunc<Action<World, PopulationData, int, Squad, int>>(joinMethod);
+
+        var worldPlayers = typeof(World).GetProperty("Players", BindingFlags.Public | BindingFlags.Instance);
         var pfType = sim.GetType("Meitou.Simulation.Player.PlayerFaction");
         var seatType = sim.GetType("Meitou.Simulation.Player.PlayerSeat");
         var rolesType = sim.GetType("Meitou.Simulation.Player.FactionRoles");
-        var rosterType = s_worldPlayers?.PropertyType;
+        var rosterType = worldPlayers?.PropertyType;
 
-        if (s_worldPlayers is null || pfType is null || seatType is null || rolesType is null || rosterType is null)
+        if (worldPlayers is null || pfType is null || seatType is null || rolesType is null || rosterType is null || pfType.IsValueType || seatType.IsValueType)
         {
             s_available = false;
             return;
         }
 
-        s_rosterOf = rosterType.GetMethod("Of", [typeof(int)]);
-        s_rosterSeatOf = rosterType.GetMethod("SeatOf", [typeof(SimCommand)]);
-        s_rosterSeats = rosterType.GetProperty("Seats");
-        s_pfIndex = pfType.GetProperty("Index");
-        s_pfExists = pfType.GetProperty("Exists");
-        s_pfMoney = pfType.GetProperty("Money");
-        s_pfRoles = pfType.GetProperty("Roles");
-        s_rolesLeads = rolesType.GetMethod("Leads", [typeof(string)]);
-        s_rolesMayControl = rolesType.GetMethod("MayControl", [typeof(int), typeof(string)]);
-        s_seatId = seatType.GetProperty("Id");
-        s_seatFaction = seatType.GetProperty("Faction");
-        s_seatSquad = seatType.GetProperty("Squad");
-        s_seatSelection = seatType.GetProperty("Selection");
-        s_seatMemberKey = seatType.GetProperty("MemberKey");
-        s_seatName = seatType.GetProperty("Name");
-        s_cmdSeat = typeof(SimCommand).GetProperty("Seat");
-        s_worldPostFaction = typeof(World).GetMethod("Post", [pfType, typeof(string)]);
-        s_sqNew = typeof(SquadManagement).GetMethod("NewSquad", [typeof(World), pfType, typeof(GameDatabase), typeof(Vector3), typeof(string), typeof(string)]);
-        s_sqCappedHeads = typeof(SquadManagement).GetMethod("CappedHeads", [typeof(World), pfType]);
-        s_sqHeadCap = typeof(SquadManagement).GetMethod("HeadCap", [typeof(World), pfType, typeof(int)]);
-        s_sqLedSquads = typeof(SquadManagement).GetMethod("LedSquads", [typeof(World), pfType]);
-        var dialogueType = sim.GetType("Meitou.Simulation.Dialogue.DialogueSystem");
-        s_dialogueJoin = dialogueType?.GetMethod("Join", BindingFlags.NonPublic | BindingFlags.Static,
-            [typeof(World), typeof(Meitou.Simulation.Population.PopulationData), typeof(int), typeof(Squad), typeof(int)]);
+        var rosterOf = rosterType.GetMethod("Of", [typeof(int)]);
+        var rosterSeatOf = rosterType.GetMethod("SeatOf", [typeof(SimCommand)]);
+        var rosterSeats = rosterType.GetProperty("Seats");
+        var pfIndex = pfType.GetProperty("Index");
+        var pfExists = pfType.GetProperty("Exists");
+        var pfMoney = pfType.GetProperty("Money");
+        var pfRoles = pfType.GetProperty("Roles");
+        var rolesLeads = rolesType.GetMethod("Leads", [typeof(string)]);
+        var rolesMayControl = rolesType.GetMethod("MayControl", [typeof(int), typeof(string)]);
+        var seatId = seatType.GetProperty("Id");
+        var seatFaction = seatType.GetProperty("Faction");
+        var seatSquad = seatType.GetProperty("Squad");
+        var seatSelection = seatType.GetProperty("Selection");
+        var seatMemberKey = seatType.GetProperty("MemberKey");
+        var seatName = seatType.GetProperty("Name");
 
-        s_snapViewer = typeof(WorldSnapshot).GetProperty("Viewer");
-        s_snapPlayers = typeof(WorldSnapshot).GetProperty("Players");
-        s_snapModExtras = typeof(WorldSnapshot).GetProperty("ModExtras");
-        if (s_snapViewer is not null)
+        if (rosterOf is null || rosterSeatOf is null || pfIndex is null || pfExists is null || pfMoney is null || !pfMoney.CanWrite
+            || pfRoles is null || rolesLeads is null || rolesMayControl is null
+            || seatId is null || seatFaction is null || seatSquad is null || seatMemberKey is null || seatName is null)
         {
-            var vt = s_snapViewer.PropertyType;
-            s_viewerSeatId = vt.GetProperty("SeatId");
-            s_viewerFaction = vt.GetProperty("Faction");
-            s_viewerMode = vt.GetProperty("Mode");
-        }
-        var listingType = sim.GetType("Meitou.Simulation.Factions.SeatListing");
-        if (listingType is not null)
-        {
-            s_listingSeat = listingType.GetProperty("Seat");
-            s_listingAway = listingType.GetProperty("Away");
-            s_listingRole = listingType.GetProperty("Role");
-        }
-        var blobType = sim.GetType("Meitou.Simulation.Network.ModExtraBlob");
-        if (blobType is not null)
-        {
-            s_blobKey = blobType.GetProperty("Key");
-            s_blobPayload = blobType.GetProperty("Payload");
+            s_available = false;
+            return;
         }
 
-        s_available = s_rosterOf is not null && s_rosterSeatOf is not null && s_pfMoney is not null && s_rolesLeads is not null;
+        try
+        {
+            // Helper building an expression that resolves a live PlayerFaction (or null) from (worldParam, factionParam).
+            Expression ResolveLivePf(ParameterExpression worldParam, ParameterExpression factionParam, ParameterExpression rosterVar, ParameterExpression pfVar)
+            {
+                var nullRoster = Expression.Constant(null, rosterType);
+                var nullPf = Expression.Constant(null, pfType);
+                return Expression.Block(
+                    Expression.Assign(pfVar, nullPf),
+                    Expression.IfThen(
+                        Expression.GreaterThanOrEqual(factionParam, Expression.Constant(0)),
+                        Expression.Block(
+                            Expression.Assign(rosterVar, Expression.Property(worldParam, worldPlayers)),
+                            Expression.IfThen(
+                                Expression.NotEqual(rosterVar, nullRoster),
+                                Expression.Block(
+                                    Expression.Assign(pfVar, Expression.Call(rosterVar, rosterOf, factionParam)),
+                                    Expression.IfThen(
+                                        Expression.AndAlso(
+                                            Expression.NotEqual(pfVar, nullPf),
+                                            Expression.Not(Expression.Property(pfVar, pfExists))),
+                                        Expression.Assign(pfVar, nullPf))))))
+                );
+            }
+
+            // IsHumanFaction
+            {
+                var w = Expression.Parameter(typeof(World), "w");
+                var f = Expression.Parameter(typeof(int), "f");
+                var rVar = Expression.Variable(rosterType, "r");
+                var pfVar = Expression.Variable(pfType, "pf");
+                var body = Expression.Block([rVar, pfVar],
+                    ResolveLivePf(w, f, rVar, pfVar),
+                    Expression.NotEqual(pfVar, Expression.Constant(null, pfType)));
+                s_isHumanFaction = Expression.Lambda<Func<World, int, bool>>(body, w, f).Compile();
+            }
+
+            // GetMoney
+            {
+                var w = Expression.Parameter(typeof(World), "w");
+                var f = Expression.Parameter(typeof(int), "f");
+                var rVar = Expression.Variable(rosterType, "r");
+                var pfVar = Expression.Variable(pfType, "pf");
+                var body = Expression.Block([rVar, pfVar],
+                    ResolveLivePf(w, f, rVar, pfVar),
+                    Expression.Condition(
+                        Expression.NotEqual(pfVar, Expression.Constant(null, pfType)),
+                        Expression.Property(pfVar, pfMoney),
+                        Expression.Constant(0L)));
+                s_getMoney = Expression.Lambda<Func<World, int, long>>(body, w, f).Compile();
+            }
+
+            // AddMoney
+            {
+                var w = Expression.Parameter(typeof(World), "w");
+                var f = Expression.Parameter(typeof(int), "f");
+                var d = Expression.Parameter(typeof(long), "d");
+                var rVar = Expression.Variable(rosterType, "r");
+                var pfVar = Expression.Variable(pfType, "pf");
+                var body = Expression.Block([rVar, pfVar],
+                    ResolveLivePf(w, f, rVar, pfVar),
+                    Expression.IfThen(
+                        Expression.NotEqual(pfVar, Expression.Constant(null, pfType)),
+                        Expression.Assign(
+                            Expression.Property(pfVar, pfMoney),
+                            Expression.Add(Expression.Property(pfVar, pfMoney), d))));
+                s_addMoney = Expression.Lambda<Action<World, int, long>>(body, w, f, d).Compile();
+            }
+
+            // TrySpendMoney
+            {
+                var w = Expression.Parameter(typeof(World), "w");
+                var f = Expression.Parameter(typeof(int), "f");
+                var amt = Expression.Parameter(typeof(long), "amt");
+                var rVar = Expression.Variable(rosterType, "r");
+                var pfVar = Expression.Variable(pfType, "pf");
+                var curVar = Expression.Variable(typeof(long), "cur");
+                var ret = Expression.Label(typeof(bool));
+                var body = Expression.Block([rVar, pfVar, curVar],
+                    ResolveLivePf(w, f, rVar, pfVar),
+                    Expression.IfThen(
+                        Expression.Equal(pfVar, Expression.Constant(null, pfType)),
+                        Expression.Return(ret, Expression.Constant(false))),
+                    Expression.Assign(curVar, Expression.Property(pfVar, pfMoney)),
+                    Expression.IfThen(
+                        Expression.LessThan(curVar, amt),
+                        Expression.Return(ret, Expression.Constant(false))),
+                    Expression.Assign(Expression.Property(pfVar, pfMoney), Expression.Subtract(curVar, amt)),
+                    Expression.Label(ret, Expression.Constant(true)));
+                s_trySpendMoney = Expression.Lambda<Func<World, int, long, bool>>(body, w, f, amt).Compile();
+            }
+
+            // PostMessage
+            if (typeof(World).GetMethod("Post", [pfType, typeof(string)]) is { } worldPost)
+            {
+                var w = Expression.Parameter(typeof(World), "w");
+                var f = Expression.Parameter(typeof(int), "f");
+                var msg = Expression.Parameter(typeof(string), "msg");
+                var rVar = Expression.Variable(rosterType, "r");
+                var pfVar = Expression.Variable(pfType, "pf");
+                var body = Expression.Block([rVar, pfVar],
+                    ResolveLivePf(w, f, rVar, pfVar),
+                    Expression.IfThenElse(
+                        Expression.NotEqual(pfVar, Expression.Constant(null, pfType)),
+                        Expression.Call(w, worldPost, pfVar, msg),
+                        Expression.Call(w, typeof(World).GetMethod(nameof(World.Post), [typeof(string)])!, msg)));
+                s_postFaction = Expression.Lambda<Action<World, int, string>>(body, w, f, msg).Compile();
+            }
+
+            // SquadManagement overloads taking PlayerFaction
+            if (typeof(SquadManagement).GetMethod("NewSquad", [typeof(World), pfType, typeof(GameDatabase), typeof(Vector3), typeof(string), typeof(string)]) is { } sqNew)
+            {
+                var w = Expression.Parameter(typeof(World), "w");
+                var f = Expression.Parameter(typeof(int), "f");
+                var db = Expression.Parameter(typeof(GameDatabase), "db");
+                var at = Expression.Parameter(typeof(Vector3), "at");
+                var fn = Expression.Parameter(typeof(string), "fn");
+                var rVar = Expression.Variable(rosterType, "r");
+                var pfVar = Expression.Variable(pfType, "pf");
+                var body = Expression.Block([rVar, pfVar],
+                    ResolveLivePf(w, f, rVar, pfVar),
+                    Expression.Condition(
+                        Expression.NotEqual(pfVar, Expression.Constant(null, pfType)),
+                        Expression.Call(sqNew, w, pfVar, db, at, fn, Expression.Constant(null, typeof(string))),
+                        Expression.Constant(null, typeof(Squad))));
+                s_newSquad = Expression.Lambda<Func<World, int, GameDatabase, Vector3, string, Squad?>>(body, w, f, db, at, fn).Compile();
+            }
+
+            if (typeof(SquadManagement).GetMethod("CappedHeads", [typeof(World), pfType]) is { } sqCapped)
+            {
+                var w = Expression.Parameter(typeof(World), "w");
+                var f = Expression.Parameter(typeof(int), "f");
+                var rVar = Expression.Variable(rosterType, "r");
+                var pfVar = Expression.Variable(pfType, "pf");
+                var body = Expression.Block([rVar, pfVar],
+                    ResolveLivePf(w, f, rVar, pfVar),
+                    Expression.Condition(
+                        Expression.NotEqual(pfVar, Expression.Constant(null, pfType)),
+                        Expression.Call(sqCapped, w, pfVar),
+                        Expression.Constant(0)));
+                s_cappedHeads = Expression.Lambda<Func<World, int, int>>(body, w, f).Compile();
+            }
+
+            if (typeof(SquadManagement).GetMethod("HeadCap", [typeof(World), pfType, typeof(int)]) is { } sqHeadCap)
+            {
+                var w = Expression.Parameter(typeof(World), "w");
+                var f = Expression.Parameter(typeof(int), "f");
+                var cap = Expression.Parameter(typeof(int), "cap");
+                var rVar = Expression.Variable(rosterType, "r");
+                var pfVar = Expression.Variable(pfType, "pf");
+                var body = Expression.Block([rVar, pfVar],
+                    ResolveLivePf(w, f, rVar, pfVar),
+                    Expression.Condition(
+                        Expression.NotEqual(pfVar, Expression.Constant(null, pfType)),
+                        Expression.Call(sqHeadCap, w, pfVar, cap),
+                        cap));
+                s_headCap = Expression.Lambda<Func<World, int, int, int>>(body, w, f, cap).Compile();
+            }
+
+            if (typeof(SquadManagement).GetMethod("LedSquads", [typeof(World), pfType]) is { } sqLed)
+            {
+                var w = Expression.Parameter(typeof(World), "w");
+                var f = Expression.Parameter(typeof(int), "f");
+                var rVar = Expression.Variable(rosterType, "r");
+                var pfVar = Expression.Variable(pfType, "pf");
+                var emptyCtor = typeof(List<Squad>).GetConstructor(Type.EmptyTypes)!;
+                var body = Expression.Block([rVar, pfVar],
+                    ResolveLivePf(w, f, rVar, pfVar),
+                    Expression.Condition(
+                        Expression.NotEqual(pfVar, Expression.Constant(null, pfType)),
+                        Expression.Call(sqLed, w, pfVar),
+                        Expression.New(emptyCtor)));
+                s_ledSquads = Expression.Lambda<Func<World, int, List<Squad>>>(body, w, f).Compile();
+            }
+
+            // Seats accessors & WrapSeat
+            if (rosterSeats is not null && typeof(IReadOnlyList<object>).IsAssignableFrom(rosterSeats.PropertyType))
+            {
+                var w = Expression.Parameter(typeof(World), "w");
+                var rVar = Expression.Variable(rosterType, "r");
+                s_getSeats = Expression.Lambda<Func<World, IReadOnlyList<object>?>>(
+                    Expression.Block([rVar],
+                        Expression.Assign(rVar, Expression.Property(w, worldPlayers)),
+                        Expression.Condition(
+                            Expression.NotEqual(rVar, Expression.Constant(null, rosterType)),
+                            Expression.Convert(Expression.Property(rVar, rosterSeats), typeof(IReadOnlyList<object>)),
+                            Expression.Constant(null, typeof(IReadOnlyList<object>)))),
+                    w).Compile();
+
+                var countProp = typeof(IReadOnlyCollection<object>).GetProperty(nameof(IReadOnlyCollection<object>.Count))!;
+                var seatsVar = Expression.Variable(typeof(IReadOnlyList<object>), "seats");
+                s_seatCount = Expression.Lambda<Func<World, int>>(
+                    Expression.Block([rVar, seatsVar],
+                        Expression.Assign(rVar, Expression.Property(w, worldPlayers)),
+                        Expression.Condition(
+                            Expression.AndAlso(
+                                Expression.NotEqual(rVar, Expression.Constant(null, rosterType)),
+                                Expression.NotEqual(
+                                    Expression.Assign(seatsVar, Expression.Convert(Expression.Property(rVar, rosterSeats), typeof(IReadOnlyList<object>))),
+                                    Expression.Constant(null, typeof(IReadOnlyList<object>)))),
+                            Expression.Property(seatsVar, countProp),
+                            Expression.Constant(1))),
+                    w).Compile();
+            }
+
+            // SeatOf(command)
+            {
+                var w = Expression.Parameter(typeof(World), "w");
+                var c = Expression.Parameter(typeof(SimCommand), "c");
+                var rVar = Expression.Variable(rosterType, "r");
+                s_getSeatOfCmd = Expression.Lambda<Func<World, SimCommand, object?>>(
+                    Expression.Block([rVar],
+                        Expression.Assign(rVar, Expression.Property(w, worldPlayers)),
+                        Expression.Condition(
+                            Expression.NotEqual(rVar, Expression.Constant(null, rosterType)),
+                            Expression.Convert(Expression.Call(rVar, rosterSeatOf, c), typeof(object)),
+                            Expression.Constant(null, typeof(object)))),
+                    w, c).Compile();
+            }
+
+            // MayControl helper for non-host seats + WrapSeat
+            {
+                var pfObjParam = Expression.Parameter(typeof(object), "pfObj");
+                var sqParam = Expression.Parameter(typeof(int), "sq");
+                var keyParam = Expression.Parameter(typeof(string), "key");
+                var pfCastVar = Expression.Variable(pfType, "pfc");
+                var rolesVar = Expression.Variable(rolesType, "rl");
+                var mayControlFn = Expression.Lambda<Func<object?, int, string, bool>>(
+                    Expression.Block([pfCastVar, rolesVar],
+                        Expression.Condition(
+                            Expression.OrElse(
+                                Expression.Equal(pfObjParam, Expression.Constant(null, typeof(object))),
+                                Expression.Equal(keyParam, Expression.Constant("", typeof(string)))),
+                            Expression.Constant(false),
+                            Expression.Block(
+                                Expression.Assign(pfCastVar, Expression.Convert(pfObjParam, pfType)),
+                                Expression.Assign(rolesVar, Expression.Property(pfCastVar, pfRoles)),
+                                Expression.Condition(
+                                    Expression.NotEqual(rolesVar, Expression.Constant(null, rolesType)),
+                                    Expression.Call(rolesVar, rolesMayControl, sqParam, keyParam),
+                                    Expression.Constant(false))))),
+                    pfObjParam, sqParam, keyParam).Compile();
+
+                var seatObjParam = Expression.Parameter(typeof(object), "seatObj");
+                var sVar = Expression.Variable(seatType, "s");
+                var pfVar = Expression.Variable(pfType, "pf");
+                var sRolesVar = Expression.Variable(rolesType, "srl");
+                var idVar = Expression.Variable(typeof(int), "id");
+                var keyVar = Expression.Variable(typeof(string), "key");
+                var nameVar = Expression.Variable(typeof(string), "nm");
+                var leadsVar = Expression.Variable(typeof(bool), "leads");
+                var makeInfo = typeof(MpBridge).GetMethod(nameof(MakeSeatInfo), BindingFlags.NonPublic | BindingFlags.Static)!;
+                var emptyStr = Expression.Constant("", typeof(string));
+
+                var wrapBody = Expression.Block([sVar, pfVar, sRolesVar, idVar, keyVar, nameVar, leadsVar],
+                    Expression.Assign(sVar, Expression.Convert(seatObjParam, seatType)),
+                    Expression.Assign(pfVar, Expression.Property(sVar, seatFaction)),
+                    Expression.Assign(idVar, Expression.Property(sVar, seatId)),
+                    Expression.Assign(keyVar, Expression.Coalesce(Expression.Property(sVar, seatMemberKey), emptyStr)),
+                    Expression.Assign(nameVar, Expression.Coalesce(Expression.Property(sVar, seatName), emptyStr)),
+                    Expression.IfThenElse(
+                        Expression.Equal(pfVar, Expression.Constant(null, pfType)),
+                        Expression.Assign(leadsVar, Expression.Constant(false)),
+                        Expression.Block(
+                            Expression.Assign(sRolesVar, Expression.Property(pfVar, pfRoles)),
+                            Expression.Assign(leadsVar,
+                                Expression.OrElse(
+                                    Expression.Equal(idVar, Expression.Constant(0)),
+                                    Expression.AndAlso(
+                                        Expression.NotEqual(sRolesVar, Expression.Constant(null, rolesType)),
+                                        Expression.AndAlso(
+                                            Expression.NotEqual(keyVar, emptyStr),
+                                            Expression.Call(sRolesVar, rolesLeads, keyVar))))))),
+                    Expression.Call(makeInfo,
+                        idVar,
+                        Expression.Condition(Expression.NotEqual(pfVar, Expression.Constant(null, pfType)), Expression.Property(pfVar, pfIndex), Expression.Constant(-1)),
+                        Expression.Condition(Expression.NotEqual(pfVar, Expression.Constant(null, pfType)), Expression.Property(pfVar, pfExists), Expression.Constant(false)),
+                        Expression.Property(sVar, seatSquad),
+                        keyVar,
+                        nameVar,
+                        leadsVar,
+                        Expression.Convert(pfVar, typeof(object)),
+                        Expression.Constant(mayControlFn)));
+                s_wrapSeat = Expression.Lambda<Func<object, SeatInfo>>(wrapBody, seatObjParam).Compile();
+            }
+
+            // Selection helpers
+            if (seatSelection is not null && seatSelection.PropertyType == typeof(List<CharacterId>))
+            {
+                // FirstSelectedForSeat
+                var w = Expression.Parameter(typeof(World), "w");
+                var c = Expression.Parameter(typeof(SimCommand), "c");
+                var rVar = Expression.Variable(rosterType, "r");
+                var sVar = Expression.Variable(seatType, "s");
+                var selVar = Expression.Variable(typeof(List<CharacterId>), "sel");
+                var ret = Expression.Label(typeof(CharacterId));
+                var countProp = typeof(List<CharacterId>).GetProperty(nameof(List<CharacterId>.Count))!;
+                var itemMethod = typeof(List<CharacterId>).GetMethod("get_Item", [typeof(int)])!;
+
+                s_firstSelectedForSeat = Expression.Lambda<Func<World, SimCommand, CharacterId>>(
+                    Expression.Block([rVar, sVar, selVar],
+                        Expression.Assign(rVar, Expression.Property(w, worldPlayers)),
+                        Expression.IfThen(
+                            Expression.NotEqual(rVar, Expression.Constant(null, rosterType)),
+                            Expression.Block(
+                                Expression.Assign(sVar, Expression.Call(rVar, rosterSeatOf, c)),
+                                Expression.IfThen(
+                                    Expression.NotEqual(sVar, Expression.Constant(null, seatType)),
+                                    Expression.Block(
+                                        Expression.Assign(selVar, Expression.Property(sVar, seatSelection)),
+                                        Expression.IfThen(
+                                            Expression.AndAlso(
+                                                Expression.NotEqual(selVar, Expression.Constant(null, typeof(List<CharacterId>))),
+                                                Expression.GreaterThan(Expression.Property(selVar, countProp), Expression.Constant(0))),
+                                            Expression.Return(ret, Expression.Call(selVar, itemMethod, Expression.Constant(0)))))))),
+                        Expression.Label(ret, Expression.Constant(CharacterId.None))),
+                    w, c).Compile();
+
+                // RemoveFromSelections
+                if (s_getSeats is not null)
+                {
+                    var f = Expression.Parameter(typeof(int), "f");
+                    var ch = Expression.Parameter(typeof(CharacterId), "ch");
+                    var seatsVar = Expression.Variable(typeof(IReadOnlyList<object>), "seats");
+                    var iVar = Expression.Variable(typeof(int), "i");
+                    var nVar = Expression.Variable(typeof(int), "n");
+                    var removeMethod = typeof(List<CharacterId>).GetMethod(nameof(List<CharacterId>.Remove), [typeof(CharacterId)])!;
+                    var seatsCount = typeof(IReadOnlyCollection<object>).GetProperty(nameof(IReadOnlyCollection<object>.Count))!;
+                    var seatsItem = typeof(IReadOnlyList<object>).GetMethod("get_Item", [typeof(int)])!;
+                    var brk = Expression.Label("brk");
+
+                    s_removeFromSelections = Expression.Lambda<Action<World, int, CharacterId>>(
+                        Expression.Block([seatsVar, iVar, nVar, sVar, selVar],
+                            Expression.Assign(seatsVar, Expression.Invoke(Expression.Constant(s_getSeats), w)),
+                            Expression.IfThenElse(
+                                Expression.Equal(seatsVar, Expression.Constant(null, typeof(IReadOnlyList<object>))),
+                                Expression.Call(
+                                    Expression.Property(Expression.Property(w, nameof(World.Player)), nameof(Meitou.Simulation.Player.PlayerState.Selection)),
+                                    removeMethod, ch),
+                                Expression.Block(
+                                    Expression.Assign(iVar, Expression.Constant(0)),
+                                    Expression.Assign(nVar, Expression.Property(seatsVar, seatsCount)),
+                                    Expression.Loop(
+                                        Expression.IfThenElse(
+                                            Expression.LessThan(iVar, nVar),
+                                            Expression.Block(
+                                                Expression.Assign(sVar, Expression.Convert(Expression.Call(seatsVar, seatsItem, iVar), seatType)),
+                                                Expression.IfThen(
+                                                    Expression.AndAlso(
+                                                        Expression.NotEqual(sVar, Expression.Constant(null, seatType)),
+                                                        Expression.Equal(Expression.Property(Expression.Property(sVar, seatFaction), pfIndex), f)),
+                                                    Expression.Block(
+                                                        Expression.Assign(selVar, Expression.Property(sVar, seatSelection)),
+                                                        Expression.IfThen(
+                                                            Expression.NotEqual(selVar, Expression.Constant(null, typeof(List<CharacterId>))),
+                                                            Expression.Call(selVar, removeMethod, ch)))),
+                                                Expression.PostIncrementAssign(iVar)),
+                                            Expression.Break(brk)),
+                                        brk)))),
+                        w, f, ch).Compile();
+                }
+            }
+
+            s_readViewer = BuildReadViewer(sim);
+            s_findModExtra = BuildFindModExtra(sim);
+            s_available = s_isHumanFaction is not null && s_getMoney is not null && s_trySpendMoney is not null && s_wrapSeat is not null;
+        }
+        catch
+        {
+            s_available = false;
+        }
     }
 
-    static object? Roster(World world) => s_available ? s_worldPlayers!.GetValue(world) : null;
-
-    static object? FindFaction(World world, int factionIndex)
+    static TDelegate? BuildStaticFunc<TDelegate>(MethodInfo? method) where TDelegate : class, Delegate
     {
-        if (!s_available || factionIndex < 0) return null;
-        var roster = Roster(world);
-        if (roster is null) return null;
-        var pf = s_rosterOf!.Invoke(roster, [factionIndex]);
-        if (pf is null || s_pfExists?.GetValue(pf) is not true) return null;
-        return pf;
+        if (method is null) return null;
+        try { return (TDelegate)Delegate.CreateDelegate(typeof(TDelegate), method); }
+        catch { return null; }
     }
 
-    public static bool IsHumanFaction(World world, int factionIndex)
+    static SeatInfo MakeSeatInfo(int id, int fIdx, bool exists, int squad, string key, string name, bool leads,
+        object? pf, Func<object?, int, string, bool> mayControlFn)
     {
-        if (!s_available) return factionIndex == world.Player.Faction;
-        return FindFaction(world, factionIndex) is not null;
+        Func<int, bool> mayControl = pf is null
+            ? static _ => false
+            : id == 0
+                ? static _ => true
+                : sqId => mayControlFn(pf, sqId, key);
+        return new SeatInfo(id, fIdx, exists, squad, key, name, leads, mayControl);
     }
+
+    /// <summary>
+    /// Compiles a zero-boxing, zero-reflection per-frame reader for <see cref="WorldSnapshot.Viewer"/> and <see cref="WorldSnapshot.Players"/>.
+    /// Indexes <c>IReadOnlyList&lt;SeatListing&gt;</c> directly so <c>SeatListing</c> structs are never boxed.
+    /// </summary>
+    static Func<WorldSnapshot, ViewerStanding>? BuildReadViewer(Assembly sim)
+    {
+        try
+        {
+            var snapViewer = typeof(WorldSnapshot).GetProperty("Viewer", BindingFlags.Public | BindingFlags.Instance);
+            if (snapViewer is null || snapViewer.PropertyType.IsValueType) return null;
+            var vt = snapViewer.PropertyType;
+            var viewerSeatId = vt.GetProperty("SeatId", BindingFlags.Public | BindingFlags.Instance);
+            var viewerFaction = vt.GetProperty("Faction", BindingFlags.Public | BindingFlags.Instance);
+            var viewerMode = vt.GetProperty("Mode", BindingFlags.Public | BindingFlags.Instance);
+            if (viewerSeatId is null || viewerFaction is null) return null;
+
+            var snapParam = Expression.Parameter(typeof(WorldSnapshot), "snap");
+            var viewerVar = Expression.Variable(vt, "viewer");
+            var seatIdVar = Expression.Variable(typeof(int), "seatId");
+            var factionVar = Expression.Variable(typeof(int), "faction");
+            var modeVar = Expression.Variable(typeof(byte), "mode");
+            var roleVar = Expression.Variable(typeof(byte), "role");
+            var presentVar = Expression.Variable(typeof(int), "present");
+            var ret = Expression.Label(typeof(ViewerStanding));
+
+            var vars = new List<ParameterExpression> { viewerVar, seatIdVar, factionVar, modeVar, roleVar, presentVar };
+            var stmts = new List<Expression>
+            {
+                Expression.Assign(viewerVar, Expression.Property(snapParam, snapViewer)),
+                Expression.IfThen(
+                    Expression.Equal(viewerVar, Expression.Constant(null, vt)),
+                    Expression.Return(ret, Expression.Constant(ViewerStanding.SinglePlayer))),
+                Expression.Assign(seatIdVar, Expression.Property(viewerVar, viewerSeatId)),
+                Expression.Assign(factionVar, Expression.Property(viewerVar, viewerFaction)),
+                Expression.Assign(modeVar, viewerMode is not null
+                    ? Expression.Convert(Expression.Property(viewerVar, viewerMode), typeof(byte))
+                    : Expression.Constant((byte)0)),
+                Expression.Assign(roleVar, Expression.Condition(
+                    Expression.Equal(seatIdVar, Expression.Constant(0)),
+                    Expression.Constant((byte)2),
+                    Expression.Constant((byte)0))),
+                Expression.Assign(presentVar, Expression.Constant(0)),
+            };
+
+            var snapPlayers = typeof(WorldSnapshot).GetProperty("Players", BindingFlags.Public | BindingFlags.Instance);
+            var listingType = sim.GetType("Meitou.Simulation.Factions.SeatListing");
+            if (snapPlayers is not null && listingType is not null)
+            {
+                var roListType = typeof(IReadOnlyList<>).MakeGenericType(listingType);
+                var roCollType = typeof(IReadOnlyCollection<>).MakeGenericType(listingType);
+                var listingSeat = listingType.GetProperty("Seat", BindingFlags.Public | BindingFlags.Instance);
+                var listingAway = listingType.GetProperty("Away", BindingFlags.Public | BindingFlags.Instance);
+                var listingRole = listingType.GetProperty("Role", BindingFlags.Public | BindingFlags.Instance);
+                if (roListType.IsAssignableFrom(snapPlayers.PropertyType)
+                    && listingSeat is not null && listingAway is not null && listingRole is not null)
+                {
+                    var playersVar = Expression.Variable(roListType, "players");
+                    var iVar = Expression.Variable(typeof(int), "i");
+                    var nVar = Expression.Variable(typeof(int), "n");
+                    var itemVar = Expression.Variable(listingType, "item");
+                    var brk = Expression.Label("brkPlayers");
+                    vars.AddRange([playersVar, iVar, nVar, itemVar]);
+
+                    var countProp = roCollType.GetProperty("Count")!;
+                    var itemGetter = roListType.GetMethod("get_Item", [typeof(int)])!;
+
+                    stmts.Add(Expression.Assign(playersVar, Expression.Convert(Expression.Property(snapParam, snapPlayers), roListType)));
+                    stmts.Add(Expression.IfThen(
+                        Expression.NotEqual(playersVar, Expression.Constant(null, roListType)),
+                        Expression.Block(
+                            Expression.Assign(iVar, Expression.Constant(0)),
+                            Expression.Assign(nVar, Expression.Property(Expression.Convert(playersVar, roCollType), countProp)),
+                            Expression.Loop(
+                                Expression.IfThenElse(
+                                    Expression.LessThan(iVar, nVar),
+                                    Expression.Block(
+                                        Expression.Assign(itemVar, Expression.Call(playersVar, itemGetter, iVar)),
+                                        Expression.IfThen(
+                                            Expression.Not(Expression.Property(itemVar, listingAway)),
+                                            Expression.PostIncrementAssign(presentVar)),
+                                        Expression.IfThen(
+                                            Expression.Equal(Expression.Property(itemVar, listingSeat), seatIdVar),
+                                            Expression.Assign(roleVar, Expression.Convert(Expression.Property(itemVar, listingRole), typeof(byte)))),
+                                        Expression.PostIncrementAssign(iVar)),
+                                    Expression.Break(brk)),
+                                brk))));
+                }
+            }
+
+            var ctor = typeof(ViewerStanding).GetConstructor([typeof(int), typeof(int), typeof(byte), typeof(byte), typeof(int)])!;
+            stmts.Add(Expression.IfThen(
+                Expression.Equal(presentVar, Expression.Constant(0)),
+                Expression.Assign(presentVar, Expression.Constant(1))));
+            stmts.Add(Expression.Label(ret, Expression.New(ctor, seatIdVar, factionVar, modeVar, roleVar, presentVar)));
+
+            return Expression.Lambda<Func<WorldSnapshot, ViewerStanding>>(Expression.Block(vars, stmts), snapParam).Compile();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Compiles a zero-allocation per-frame lookup for <see cref="WorldSnapshot.ModExtras"/>.
+    /// </summary>
+    static Func<WorldSnapshot, string, byte[]?>? BuildFindModExtra(Assembly sim)
+    {
+        try
+        {
+            var snapExtras = typeof(WorldSnapshot).GetProperty("ModExtras", BindingFlags.Public | BindingFlags.Instance);
+            var blobType = sim.GetType("Meitou.Simulation.Network.ModExtraBlob");
+            if (snapExtras is null || blobType is null) return null;
+            var roListType = typeof(IReadOnlyList<>).MakeGenericType(blobType);
+            var roCollType = typeof(IReadOnlyCollection<>).MakeGenericType(blobType);
+            var blobKey = blobType.GetProperty("Key", BindingFlags.Public | BindingFlags.Instance);
+            var blobPayload = blobType.GetProperty("Payload", BindingFlags.Public | BindingFlags.Instance);
+            if (!roListType.IsAssignableFrom(snapExtras.PropertyType) || blobKey is null || blobPayload is null) return null;
+
+            var snapParam = Expression.Parameter(typeof(WorldSnapshot), "snap");
+            var keyParam = Expression.Parameter(typeof(string), "key");
+            var listVar = Expression.Variable(roListType, "list");
+            var iVar = Expression.Variable(typeof(int), "i");
+            var nVar = Expression.Variable(typeof(int), "n");
+            var blobVar = Expression.Variable(blobType, "blob");
+            var ret = Expression.Label(typeof(byte[]));
+            var brk = Expression.Label("brkBlobs");
+            var countProp = roCollType.GetProperty("Count")!;
+            var itemGetter = roListType.GetMethod("get_Item", [typeof(int)])!;
+            var strEquals = typeof(string).GetMethod(nameof(string.Equals), [typeof(string), typeof(string), typeof(StringComparison)])!;
+
+            Expression itemMatches = blobType.IsValueType
+                ? Expression.Call(strEquals, Expression.Property(blobVar, blobKey), keyParam, Expression.Constant(StringComparison.Ordinal))
+                : Expression.AndAlso(
+                    Expression.NotEqual(blobVar, Expression.Constant(null, blobType)),
+                    Expression.Call(strEquals, Expression.Property(blobVar, blobKey), keyParam, Expression.Constant(StringComparison.Ordinal)));
+
+            var body = Expression.Block([listVar, iVar, nVar, blobVar],
+                Expression.Assign(listVar, Expression.Convert(Expression.Property(snapParam, snapExtras), roListType)),
+                Expression.IfThen(
+                    Expression.NotEqual(listVar, Expression.Constant(null, roListType)),
+                    Expression.Block(
+                        Expression.Assign(iVar, Expression.Constant(0)),
+                        Expression.Assign(nVar, Expression.Property(Expression.Convert(listVar, roCollType), countProp)),
+                        Expression.Loop(
+                            Expression.IfThenElse(
+                                Expression.LessThan(iVar, nVar),
+                                Expression.Block(
+                                    Expression.Assign(blobVar, Expression.Call(listVar, itemGetter, iVar)),
+                                    Expression.IfThen(
+                                        itemMatches,
+                                        Expression.Return(ret, Expression.Property(blobVar, blobPayload))),
+                                    Expression.PostIncrementAssign(iVar)),
+                                Expression.Break(brk)),
+                            brk))),
+                Expression.Label(ret, Expression.Constant(null, typeof(byte[]))));
+
+            return Expression.Lambda<Func<WorldSnapshot, string, byte[]?>>(body, snapParam, keyParam).Compile();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static bool IsHumanFaction(World world, int factionIndex) =>
+        s_available ? s_isHumanFaction!(world, factionIndex) : factionIndex == world.Player.Faction;
 
     public static int CommandSeat(SimCommand command) =>
-        s_cmdSeat is not null ? (int)s_cmdSeat.GetValue(command)! : 0;
+        s_getCmdSeat is not null ? s_getCmdSeat(command) : 0;
 
     /// <summary>
     /// Stamps <see cref="SimCommand.Seat"/> on a command (a no-op on MeitouClient 0.27.0 where <c>Seat</c> does not exist).
     /// </summary>
     public static void SetCommandSeat(SimCommand command, int seatId)
     {
-        if (s_cmdSeat is not null && s_cmdSeat.CanWrite && seatId > 0)
-            s_cmdSeat.SetValue(command, seatId);
+        if (s_setCmdSeat is not null && seatId > 0)
+            s_setCmdSeat(command, seatId);
     }
 
     /// <summary>
@@ -180,7 +693,7 @@ public static class MpBridge
     /// </summary>
     public static int SeatIdForFaction(World world, int factionIndex, int squadA = -1, int squadB = -1, int preferredSeat = -1)
     {
-        if (!s_available || Roster(world) is not { } roster || s_rosterSeats?.GetValue(roster) is not IEnumerable seats)
+        if (!s_available || s_getSeats is null || s_getSeats(world) is not { } seats)
             return 0;
 
         int fallbackAny = -1;
@@ -188,10 +701,11 @@ public static class MpBridge
         int controlAny = -1;
         int controlLeader = -1;
 
-        foreach (var raw in seats)
+        for (int i = 0, n = seats.Count; i < n; i++)
         {
+            var raw = seats[i];
             if (raw is null) continue;
-            var info = WrapSeat(raw);
+            var info = s_wrapSeat!(raw);
             if (!info.FactionExists || info.FactionIndex != factionIndex) continue;
 
             bool controls = (squadA < 0 || info.MayControl(squadA)) && (squadB < 0 || info.MayControl(squadB));
@@ -217,21 +731,16 @@ public static class MpBridge
         return 0;
     }
 
-    public static int SeatCount(World world)
-    {
-        if (!s_available || Roster(world) is not { } roster) return 1;
-        return (s_rosterSeats?.GetValue(roster) as ICollection)?.Count ?? 1;
-    }
+    public static int SeatCount(World world) =>
+        s_available && s_seatCount is not null ? s_seatCount(world) : 1;
 
     public static SeatInfo? TrySeatOf(World world, SimCommand command)
     {
         if (!s_available)
             return new SeatInfo(0, world.Player.Faction, true, world.Player.Squad, "seat:0", "Player", true, static _ => true);
 
-        var roster = Roster(world);
-        if (roster is null) return null;
-        var seat = s_rosterSeatOf!.Invoke(roster, [command]);
-        return seat is null ? null : WrapSeat(seat);
+        var seat = s_getSeatOfCmd?.Invoke(world, command);
+        return seat is null ? null : s_wrapSeat!(seat);
     }
 
     public static SeatInfo SeatOfOrHost(World world, SimCommand? command)
@@ -240,41 +749,19 @@ public static class MpBridge
             return new SeatInfo(0, world.Player.Faction, true, world.Player.Squad, "seat:0", "Player", true, static _ => true);
 
         if (command is not null && TrySeatOf(world, command) is { } found) return found;
-        var roster = Roster(world);
-        if (roster is not null && s_rosterSeats?.GetValue(roster) is IList seats && seats.Count > 0 && seats[0] is { } host)
-            return WrapSeat(host);
+        if (s_getSeats?.Invoke(world) is { Count: > 0 } seats && seats[0] is { } host)
+            return s_wrapSeat!(host);
         return new SeatInfo(0, world.Player.Faction, true, world.Player.Squad, "seat:0", "Player", true, static _ => true);
     }
 
-    static SeatInfo WrapSeat(object seat)
-    {
-        int id = (int)s_seatId!.GetValue(seat)!;
-        var pf = s_seatFaction!.GetValue(seat)!;
-        int fIdx = (int)s_pfIndex!.GetValue(pf)!;
-        bool exists = (bool)s_pfExists!.GetValue(pf)!;
-        int squad = (int)s_seatSquad!.GetValue(seat)!;
-        string key = (string)s_seatMemberKey!.GetValue(seat)!;
-        string name = (string)s_seatName!.GetValue(seat)!;
-        var roles = s_pfRoles!.GetValue(pf)!;
-        bool leads = id == 0 || (bool)s_rolesLeads!.Invoke(roles, [key])!;
-        Func<int, bool> mayControl = id == 0
-            ? static _ => true
-            : sqId => (bool)s_rolesMayControl!.Invoke(roles, [sqId, key])!;
-        return new SeatInfo(id, fIdx, exists, squad, key, name, leads, mayControl);
-    }
-
-    public static long GetMoney(World world, int factionIndex)
-    {
-        if (!s_available) return world.Player.Money;
-        return FindFaction(world, factionIndex) is { } pf ? (long)s_pfMoney!.GetValue(pf)! : 0;
-    }
+    public static long GetMoney(World world, int factionIndex) =>
+        s_available ? s_getMoney!(world, factionIndex) : world.Player.Money;
 
     public static void AddMoney(World world, int factionIndex, long delta)
     {
         if (delta == 0) return;
         if (!s_available) { world.Player.Money += delta; return; }
-        if (FindFaction(world, factionIndex) is { } pf)
-            s_pfMoney!.SetValue(pf, (long)s_pfMoney.GetValue(pf)! + delta);
+        s_addMoney!(world, factionIndex, delta);
     }
 
     public static bool TrySpendMoney(World world, int factionIndex, long amount)
@@ -286,74 +773,70 @@ public static class MpBridge
             world.Player.Money -= amount;
             return true;
         }
-        if (FindFaction(world, factionIndex) is not { } pf) return false;
-        long cur = (long)s_pfMoney!.GetValue(pf)!;
-        if (cur < amount) return false;
-        s_pfMoney.SetValue(pf, cur - amount);
-        return true;
+        return s_trySpendMoney!(world, factionIndex, amount);
     }
 
     public static void PostMessage(World world, int factionIndex, string message)
     {
-        if (s_available && s_worldPostFaction is not null && FindFaction(world, factionIndex) is { } pf)
-            s_worldPostFaction.Invoke(world, [pf, message]);
+        if (s_available && s_postFaction is not null)
+            s_postFaction(world, factionIndex, message);
         else
             world.Post(message);
     }
 
-    public static Squad? NewSquad(World world, int factionIndex, GameDatabase db, Vector3 at, string factionName)
-    {
-        if (!s_available || s_sqNew is null)
-            return SquadManagement.NewSquad(world, db, at, factionName);
-        if (FindFaction(world, factionIndex) is not { } pf) return null;
-        return (Squad?)s_sqNew.Invoke(null, [world, pf, db, at, factionName, null]);
-    }
+    public static Squad? NewSquad(World world, int factionIndex, GameDatabase db, Vector3 at, string factionName) =>
+        s_available && s_newSquad is not null
+            ? s_newSquad(world, factionIndex, db, at, factionName)
+            : SquadManagement.NewSquad(world, db, at, factionName);
 
-    public static int CappedHeads(World world, int factionIndex)
-    {
-        if (!s_available || s_sqCappedHeads is null) return SquadManagement.CappedHeads(world);
-        if (FindFaction(world, factionIndex) is not { } pf) return 0;
-        return (int)s_sqCappedHeads.Invoke(null, [world, pf])!;
-    }
+    public static int CappedHeads(World world, int factionIndex) =>
+        s_available && s_cappedHeads is not null
+            ? s_cappedHeads(world, factionIndex)
+            : SquadManagement.CappedHeads(world);
 
     /// <summary>
     /// The effective maximum faction size for <paramref name="factionIndex"/>: MeitouClient's Advanced Settings override
     /// (<c>BodyOptions.MaxFactionSize</c>) when set, else <c>GameConstants.MaxFactionSize</c>, further passed through
     /// <c>SquadManagement.HeadCap</c> on multiplayer servers.
     /// </summary>
-    public static int MaxFactionSize(World world, int factionIndex, Meitou.Simulation.Population.PopulationData data)
+    public static int MaxFactionSize(World world, int factionIndex, PopulationData data)
     {
-        int cap = s_bodyOptMaxFaction?.GetValue(data.BodyOptions) as int?
-            ?? Meitou.Data.Gameplay.GameConstants.FromDatabase(data.Db).MaxFactionSize;
-        if (s_available && s_sqHeadCap is not null && FindFaction(world, factionIndex) is { } pf)
-            return (int)s_sqHeadCap.Invoke(null, [world, pf, cap])!;
-        return cap;
+        int cap = data.BodyOptions.MaxFactionSize
+            ?? GameConstants.FromDatabase(data.Db).MaxFactionSize;
+        return s_available && s_headCap is not null ? s_headCap(world, factionIndex, cap) : cap;
     }
 
     /// <summary>
-    /// The effective maximum squad size: MeitouClient's Advanced Settings override (<c>BodyOptions.MaxSquadSize</c>) when set,
+    /// The base maximum squad size: MeitouClient's Advanced Settings override (<c>BodyOptions.MaxSquadSize</c>) when set,
     /// else <c>GameConstants.MaxSquadSize</c>.
     /// </summary>
-    public static int MaxSquadSize(Meitou.Simulation.Population.PopulationData data) =>
-        s_bodyOptMaxSquad?.GetValue(data.BodyOptions) as int?
-            ?? Meitou.Data.Gameplay.GameConstants.FromDatabase(data.Db).MaxSquadSize;
-
-    public static List<Squad> LedSquads(World world, int factionIndex)
-    {
-        if (!s_available || s_sqLedSquads is null) return SquadManagement.LedSquads(world);
-        if (FindFaction(world, factionIndex) is not { } pf) return [];
-        return (List<Squad>)s_sqLedSquads.Invoke(null, [world, pf])!;
-    }
+    public static int MaxSquadSize(PopulationData data) =>
+        data.BodyOptions.MaxSquadSize
+            ?? GameConstants.FromDatabase(data.Db).MaxSquadSize;
 
     /// <summary>
-    /// Recruits a living free NPC into <paramref name="squad"/>. Tries <see cref="Meitou.Simulation.Population.PopulationSystem.JoinPlayerSquad"/>
-    /// first; on MeitouClient builds where <c>JoinPlayerSquad</c> still checks only faction 0's squads, falls back to the engine's internal
-    /// <c>DialogueSystem.Join</c> for multiplayer clan squads with the exact same safety and cap checks.
+    /// The effective maximum squad size in <paramref name="world"/>, applying <c>SquadManagement.SquadSizeCap</c> server scaling when present.
+    /// </summary>
+    public static int MaxSquadSize(World world, PopulationData data)
+    {
+        int cap = MaxSquadSize(data);
+        return s_squadSizeCap is not null ? s_squadSizeCap(world, cap) : cap;
+    }
+
+    public static List<Squad> LedSquads(World world, int factionIndex) =>
+        s_available && s_ledSquads is not null
+            ? s_ledSquads(world, factionIndex)
+            : SquadManagement.LedSquads(world);
+
+    /// <summary>
+    /// Recruits a living free NPC into <paramref name="squad"/>. Tries <see cref="PopulationSystem.JoinPlayerSquad"/> first; on MeitouClient
+    /// builds where <c>JoinPlayerSquad</c> still checks only faction 0's squads, falls back to the engine's internal <c>DialogueSystem.Join</c>
+    /// for multiplayer clan squads with the exact same safety and cap checks.
     /// </summary>
     public static bool JoinPlayerSquad(
         World world,
-        Meitou.Simulation.Population.PopulationSystem population,
-        Meitou.Simulation.Population.PopulationData data,
+        PopulationSystem population,
+        PopulationData data,
         CharacterId character,
         Squad squad)
     {
@@ -364,76 +847,40 @@ public static class MpBridge
 
         var table = world.Characters;
         if (!table.TryResolveNext(character, out int slot)
-            || table.Cold(slot) is not { IsPlayer: false, DiedTick: < 0, IsImprisoned: false })
+            || table.Cold(slot) is not { IsPlayer: false, DiedTick: < 0, IsImprisoned: false } pre
+            || IsHumanFaction(world, pre.Faction))
             return false;
-        if (squad.Members.Count >= MaxSquadSize(data)) return false;
+        if (squad.Members.Count >= MaxSquadSize(world, data)) return false;
         if (!squad.Uncounted && CappedHeads(world, squad.Faction) >= MaxFactionSize(world, squad.Faction, data))
             return false;
 
-        s_dialogueJoin.Invoke(null, [world, data, slot, squad, squad.Faction]);
-        return table.Cold(slot) is { IsPlayer: true } joined && joined.SquadId == squad.Id;
+        s_dialogueJoin(world, data, slot, squad, squad.Faction);
+        return table.Cold(slot) is { } joined && joined.Faction == squad.Faction && joined.SquadId == squad.Id;
     }
 
     public static void RemoveFromSelections(World world, int factionIndex, CharacterId character)
     {
-        if (!s_available || Roster(world) is not { } roster || s_rosterSeats?.GetValue(roster) is not IEnumerable seats)
-        {
+        if (s_available && s_removeFromSelections is not null)
+            s_removeFromSelections(world, factionIndex, character);
+        else
             world.Player.Selection.Remove(character);
-            return;
-        }
-        foreach (var seat in seats)
-        {
-            var pf = s_seatFaction!.GetValue(seat)!;
-            if ((int)s_pfIndex!.GetValue(pf)! == factionIndex && s_seatSelection?.GetValue(seat) is List<CharacterId> sel)
-                sel.Remove(character);
-        }
     }
 
     public static CharacterId FirstSelectedForSeat(World world, SimCommand? command)
     {
-        if (!s_available || command is null || Roster(world) is not { } roster)
-            return world.Player.Selection.Count > 0 ? world.Player.Selection[0] : CharacterId.None;
-        var seat = s_rosterSeatOf!.Invoke(roster, [command]);
-        if (seat is not null && s_seatSelection?.GetValue(seat) is List<CharacterId> sel && sel.Count > 0)
-            return sel[0];
+        if (s_available && command is not null && s_firstSelectedForSeat is not null)
+        {
+            var found = s_firstSelectedForSeat(world, command);
+            if (!found.IsNone) return found;
+        }
         return world.Player.Selection.Count > 0 ? world.Player.Selection[0] : CharacterId.None;
     }
 
-    public static ViewerStanding ReadViewer(WorldSnapshot snapshot)
-    {
-        if (!s_available || s_snapViewer is null || s_viewerSeatId is null || s_viewerFaction is null)
-            return ViewerStanding.SinglePlayer;
+    public static ViewerStanding ReadViewer(WorldSnapshot snapshot) =>
+        s_available && s_readViewer is not null ? s_readViewer(snapshot) : ViewerStanding.SinglePlayer;
 
-        var viewer = s_snapViewer.GetValue(snapshot);
-        if (viewer is null) return ViewerStanding.SinglePlayer;
-        int seatId = (int)s_viewerSeatId.GetValue(viewer)!;
-        int faction = (int)s_viewerFaction.GetValue(viewer)!;
-        byte mode = s_viewerMode is not null ? Convert.ToByte(s_viewerMode.GetValue(viewer)) : (byte)0;
-        byte role = seatId == 0 ? (byte)2 : (byte)0; // 2 = Owner, 1 = Leader, 0 = Member
-        int present = 0;
-        if (s_snapPlayers?.GetValue(snapshot) is IEnumerable players && s_listingSeat is not null && s_listingAway is not null && s_listingRole is not null)
-        {
-            foreach (var p in players)
-            {
-                if (!(bool)s_listingAway.GetValue(p)!) present++;
-                if ((int)s_listingSeat.GetValue(p)! == seatId) role = Convert.ToByte(s_listingRole.GetValue(p));
-            }
-        }
-        if (present == 0) present = 1;
-        return new ViewerStanding(seatId, faction, mode, role, present);
-    }
-
-    public static byte[]? FindModExtraPayload(WorldSnapshot snapshot, string key)
-    {
-        if (!s_available || s_snapModExtras is null || s_blobKey is null || s_blobPayload is null) return null;
-        if (s_snapModExtras.GetValue(snapshot) is not IEnumerable blobs) return null;
-        foreach (var b in blobs)
-        {
-            if ((string)s_blobKey.GetValue(b)! == key)
-                return (byte[])s_blobPayload.GetValue(b)!;
-        }
-        return null;
-    }
+    public static byte[]? FindModExtraPayload(WorldSnapshot snapshot, string key) =>
+        s_available && s_findModExtra is not null ? s_findModExtra(snapshot, key) : null;
 
     #region Dynamic codec registration for 0.27.1+ (zero-cost no-op on 0.27.0)
 

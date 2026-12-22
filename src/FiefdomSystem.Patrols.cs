@@ -96,7 +96,7 @@ public sealed class Patrol : TownGroup
 
     public override string Label => $"Road patrol {Number}";
 
-    public override string LeaderWord => "patrol leader";
+    public override string LeaderWord => "road patrol leader";
 
     /// <summary>
     /// Nobody in it and not waiting for a new leader (a patrol whose leader died keeps its road for the next one, guards or none).
@@ -317,9 +317,9 @@ public sealed partial class FiefdomSystem
         seat.Leader = id;
         seat.WaitsForLeader = false;
         seat.Stage = PatrolStage.Home;
-        string name = _residents.TryGetValue(id, out var r) ? r.Name : "A patrol leader";
+        string name = _residents.TryGetValue(id, out var r) ? r.Name : "A road patrol leader";
         if (tell)
-            TownOf(key).Tell(world.GameHours, seat.Road.Length == 0, $"{name} leads Road patrol {seat.Number}; pick its road on the Work tab (Patrol leaders)", $"{name} leads Road patrol {seat.Number}");
+            TownOf(key).Tell(world.GameHours, seat.Road.Length == 0, $"{name} leads Road patrol {seat.Number}; pick its road on the Work tab (Road patrol leaders)", $"{name} leads Road patrol {seat.Number}");
         Log($"{FindTown(world, key)?.Name ?? key}: {name} leads road patrol {seat.Number}");
         _dirty = true;
     }
@@ -352,7 +352,7 @@ public sealed partial class FiefdomSystem
             HandInJobUniform(world, cold, key, PatrolLeaderTitleKey);
             DropPatrolJob(world, slot, cold);
         }
-        if (_residents.TryGetValue(id, out var r)) TownOf(key).Tell(world.GameHours, $"{r.Name} is no longer a patrol leader");
+        if (_residents.TryGetValue(id, out var r)) TownOf(key).Tell(world.GameHours, $"{r.Name} is no longer a road patrol leader");
         _dirty = true;
     }
 
@@ -373,7 +373,7 @@ public sealed partial class FiefdomSystem
         if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
             HandInJobUniform(world, cold, key, RoadGuardTitleKey);
         ClearCaravanBodyguardJob(world, id);
-        if (_residents.TryGetValue(id, out var r)) TownOf(key).Tell(world.GameHours, $"{r.Name} is no longer a road guard");
+        if (_residents.TryGetValue(id, out var r)) TownOf(key).Tell(world.GameHours, $"{r.Name} is no longer a road patrol guard");
         _dirty = true;
     }
 
@@ -393,18 +393,20 @@ public sealed partial class FiefdomSystem
             {
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
-                if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)
+                if (id == 0 || _residents[id].Town != key || _patrolLeaders.ContainsKey(id) || (add.Character.IsNone && IsGuard(id))
+                    || !EligibleForLine(world, key, add.Line, id)
                     || _patrolLeaders.Count(t => t.Value == key) >= PatrolLeaderPlaces(key)) return true;
                 if (RefusesJobForLowWage(world, key, id, isGuard: true, isMerchant: false, automatic: false, out string? plWhy))
                 {
                     if (plWhy is not null) PostFactionMessage(world, town.Owner, plWhy);
                     return true;
                 }
+                if (!EnsureOffGuardDuty(world, town, id)) return true;
                 ClearOtherRoles(world, id);
                 _patrolLeaders[id] = key;
                 SeatPatrolLeader(world, key, id);
                 ProtectFromDitchNow(world, id);
-                TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} is now a patrol leader");
+                TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} is now a road patrol leader");
                 Log($"{town.Name}: {_residents[id].Name} is a patrol leader");
                 _dirty = true;
                 return true;
@@ -424,15 +426,17 @@ public sealed partial class FiefdomSystem
             {
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
-                if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)) return true;
+                if (id == 0 || _residents[id].Town != key || _roadGuards.ContainsKey(id) || (add.Character.IsNone && IsGuard(id))
+                    || !EligibleForLine(world, key, add.Line, id)) return true;
                 if (RefusesJobForLowWage(world, key, id, isGuard: true, isMerchant: false, automatic: false, out string? rgWhy))
                 {
                     if (rgWhy is not null) PostFactionMessage(world, town.Owner, rgWhy);
                     return true;
                 }
+                if (!EnsureOffGuardDuty(world, town, id)) return true;
                 ClearOtherRoles(world, id);
                 _roadGuards[id] = key;
-                TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} is now a road guard");
+                TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} is now a road patrol guard");
                 Log($"{town.Name}: {_residents[id].Name} is a road guard");
                 _dirty = true;
                 return true;
@@ -505,7 +509,7 @@ public sealed partial class FiefdomSystem
             {
                 if (world.Buildings.FindTown(arrange.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 ArrangeRoadGuards(world, town, key, unpin: true);
-                TownOf(key).Tell(world.GameHours, "road guards rearranged evenly over the road patrols at home");
+                TownOf(key).Tell(world.GameHours, "road patrol guards rearranged evenly over the road patrols at home");
                 return true;
             }
             case SetPatrolsDefend defend:
@@ -726,7 +730,7 @@ public sealed partial class FiefdomSystem
         bool hungry = TooHungry(cold, pay, cold.Name);
         var shift = PatrolShiftAt(PatrolHours(p.Town), world.GameHours);
         var end = RoadEnd(p);
-        bool hostile = p.Road.Length > 0 && IsTradeDestinationHostile(world, p.Road);
+        bool hostile = p.Road.Length > 0 && IsTradeDestinationHostile(world, p.Road, town.Owner);
         bool threat = PatrolsDefend(p.Town) && Threatened(world, p.Town);
 
         if (p.Stage == PatrolStage.Home)
@@ -735,7 +739,43 @@ public sealed partial class FiefdomSystem
             // A leader left outside the town (the patrol gave up on the way home, or a trader was made leader while out on a run) walks home.
             if (!inTown) OrderStrandedCaravanMemberHome(world, town, p.Leader, lc, slot, cold, pos);
             p.Waiting = WhyPatrolWaits(world, town, p, slot, cold, pos, pay, hungry, shift, end, hostile, threat);
-            if (p.Waiting.Length > 0) return;
+            if (p.Waiting.Length > 0)
+            {
+                if (inTown && shift.On && !hungry && pay.Unpaid == 0 && !cold.InCombat
+                    && !threat && !_mustered.ContainsKey(p.Town)
+                    && Standing(table, slot, cold) && !_bedHealing.ContainsKey(p.Leader)
+                    && !_treating.ContainsKey(p.Leader) && !_kitTrips.ContainsKey(p.Leader)
+                    && !_captiveJobs.ContainsKey(p.Leader) && !_corpseJobs.ContainsKey(p.Leader)
+                    && !_executions.ContainsKey(p.Leader) && !_hunts.ContainsKey(lc))
+                {
+                    WakeForDuty(world, lc, slot, cold, p.Leader, clearPatrolWalk: false);
+                    if (!AiSystem.WeighsGoal(world, slot, TaskType.PatrolTown)
+                        && table.Next[slot].Task is not ((byte)CharacterTask.GoTo or (byte)CharacterTask.Treat or (byte)CharacterTask.PickUp or (byte)CharacterTask.PutDown)
+                        && !PlayerOrders.Holds(world, slot)
+                        && world.Tick % 150 == 0)
+                    {
+                        var homeWaypoints = new List<(string Id, Vector3 Pos)>();
+                        foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
+                        {
+                            if (site.Ruined) continue;
+                            bool isGate = GateRecords.Contains(site.Record);
+                            if (!RuleRecords.Contains(site.Record) && !isGate) continue;
+                            homeWaypoints.Add((site.Id, isGate ? GateRallyPoint(world, town, site) : site.Position));
+                        }
+                        if (homeWaypoints.Count > 0)
+                        {
+                            homeWaypoints.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
+                            int step = _patrolStep.TryGetValue(p.Leader, out int prev)
+                                ? (prev + 1) % homeWaypoints.Count
+                                : (int)(p.Leader % (ulong)homeWaypoints.Count);
+                            _patrolStep[p.Leader] = step;
+                            if (world.GiveOrder(lc, TaskType.MoveCusOrdered, point: homeWaypoints[step].Pos).Verdict == OrderVerdict.Run)
+                                _patrolWalks[p.Leader] = homeWaypoints[step].Pos;
+                        }
+                    }
+                }
+                return;
+            }
             ProvisionPatrol(world, town, state, p);
             BeginPatrolLeg(world, p, PatrolStage.Outbound, measured: true, shift.Number);
             state.Tell(world.GameHours, $"Road patrol {p.Number} set out along the road to {end!.Value.Name}");
@@ -967,7 +1007,7 @@ public sealed partial class FiefdomSystem
             if (InTown(mpos, town) && RoadGuardFit(m, mcold)) return "";
             if (mcold.SquadId == road && Vector2.Distance(new Vector2(mpos.X, mpos.Z), new Vector2(pos.X, pos.Z)) <= RoadJoinRange) return "";
         }
-        return p.Members.Count == 0 ? "no road guards" : "no road guard ready";
+        return p.Members.Count == 0 ? "no road patrol guards" : "no road patrol guard ready";
     }
 
     /// <summary>
@@ -1016,7 +1056,12 @@ public sealed partial class FiefdomSystem
         foreach (ulong m in p.Members) Consider(m);
         if (crew.Count == 0) return;
 
-        var stockBoxes = TownStock(world, town.Number).ToList();
+        var stockBoxes = TownStock(world, town.Number).Where(b => !IsArmory(b.Site)).ToList();
+        var machineNeeds = MachineNeeds(world, town.Number);
+        var recordTotals = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (_, st) in stockBoxes)
+            foreach (var it in st.Items)
+                recordTotals[it.Record] = recordTotals.GetValueOrDefault(it.Record) + it.Quantity;
         int foodTaken = 0, bandageTaken = 0, splintTaken = 0, repairTaken = 0;
         bool shortFood = false, shortBandage = false, shortSplint = false, shortRepair = false;
 
@@ -1027,21 +1072,25 @@ public sealed partial class FiefdomSystem
 
             if (!isRobot)
             {
-                foodTaken += TopUpPatrolSupply(stockBoxes, inv, static i => i.IsFood, PatrolMinFoodNutrition, out bool metFood);
+                foodTaken += TopUpPatrolSupply(stockBoxes, inv, static i => i.IsFood, PatrolMinFoodNutrition, machineNeeds, recordTotals, out bool metFood);
                 if (!metFood) shortFood = true;
             }
             if (hasOrganic)
             {
-                bandageTaken += TopUpPatrolSupply(stockBoxes, inv, static i => i.ItemFunction == ItemInfo.FirstAidKitFunction, PatrolMinBandageCharges, out bool metBandage);
+                bandageTaken += TopUpPatrolSupply(stockBoxes, inv, static i => i.ItemFunction == ItemInfo.FirstAidKitFunction, PatrolMinBandageCharges, machineNeeds, recordTotals, out bool metBandage);
                 if (!metBandage) shortBandage = true;
 
-                splintTaken += TopUpPatrolSupply(stockBoxes, inv, static i => i.ItemFunction == ItemInfo.SplintKitFunction, PatrolMinSplintCharges, out bool metSplint);
+                splintTaken += TopUpPatrolSupply(stockBoxes, inv, static i => i.ItemFunction == ItemInfo.SplintKitFunction, PatrolMinSplintCharges, machineNeeds, recordTotals, out bool metSplint);
                 if (!metSplint) shortSplint = true;
             }
             if (hasRobot)
             {
-                repairTaken += TopUpPatrolSupply(stockBoxes, inv, static i => i.ItemFunction == ItemInfo.RobotKitFunction, PatrolMinRepairCharges, out bool metRepair);
+                repairTaken += TopUpPatrolSupply(stockBoxes, inv, static i => i.ItemFunction == ItemInfo.RobotKitFunction, PatrolMinRepairCharges, machineNeeds, recordTotals, out bool metRepair);
                 if (!metRepair) shortRepair = true;
+            }
+            if (EquippedCrossbowAmmo(inv) is { Count: > 0 } ammoRecs)
+            {
+                TopUpPatrolSupply(stockBoxes, inv, i => ammoRecs.Contains(i.Record) && i.Charges > 0f, 40f, machineNeeds, recordTotals, out _);
             }
         }
 
@@ -1082,24 +1131,29 @@ public sealed partial class FiefdomSystem
     }
 
     static int TopUpPatrolSupply(List<(BuildSite Site, Inventory Stock)> stockBoxes, Inventory inv,
-        Func<ItemInstance, bool> match, float targetCharges, out bool metTarget)
+        Func<ItemInstance, bool> match, float targetCharges,
+        Dictionary<string, int> machineNeeds, Dictionary<string, int> recordTotals, out bool metTarget)
     {
         float carried = SumSupplyCharges(inv, match);
         int taken = 0;
+        HashSet<ItemInstance>? unfit = null;
         while (carried < targetCharges)
         {
             Inventory? bestBox = null;
             ItemInstance? bestItem = null;
-            float bestCharges = -1f;
+            float bestScore = -1f;
             foreach (var (_, stock) in stockBoxes)
             {
                 foreach (var item in stock.Items)
                 {
-                    if (!match(item) || item.Quantity <= 0) continue;
-                    float c = MathF.Max(item.Charges, 1f);
-                    if (c > bestCharges)
+                    if (!match(item) || item.Quantity <= 0 || (unfit is not null && unfit.Contains(item))) continue;
+                    int reserved = machineNeeds.GetValueOrDefault(item.Record);
+                    int avail = recordTotals.GetValueOrDefault(item.Record);
+                    // Prefer items with spare above machine input reserves so patrols eat cooked meals before raw crop/seed inputs.
+                    float c = MathF.Max(item.Charges, 1f) + (avail > reserved ? 10000f : 0f);
+                    if (c > bestScore)
                     {
-                        bestCharges = c;
+                        bestScore = c;
                         bestBox = stock;
                         bestItem = item;
                     }
@@ -1113,18 +1167,37 @@ public sealed partial class FiefdomSystem
             {
                 if (one == bestItem) bestBox.Remove(bestItem);
                 else bestItem.Quantity -= 1;
-                inv.AddTo(Carried, one);
-                placed = true;
+                if (!inv.AddTo(Carried, one))
+                {
+                    if (one == bestItem) bestBox.Items.Add(bestItem);
+                    else bestItem.Quantity += 1;
+                }
+                else
+                {
+                    placed = true;
+                }
             }
-            else if (inv.Backpack?.Contents is { } bp && bp.HasRoomFor(one))
+            if (!placed && inv.Backpack?.Contents is { } bp && bp.HasRoomFor(one))
             {
                 if (one == bestItem) bestBox.Remove(bestItem);
                 else bestItem.Quantity -= 1;
-                bp.Add(one);
-                placed = true;
+                if (!bp.Add(one))
+                {
+                    if (one == bestItem) bestBox.Items.Add(bestItem);
+                    else bestItem.Quantity += 1;
+                }
+                else
+                {
+                    placed = true;
+                }
             }
-            if (!placed) break;
+            if (!placed)
+            {
+                (unfit ??= new HashSet<ItemInstance>(ReferenceEqualityComparer.Instance)).Add(bestItem);
+                continue;
+            }
 
+            recordTotals[one.Record] = Math.Max(0, recordTotals.GetValueOrDefault(one.Record) - 1);
             carried += MathF.Max(one.Charges, 1f);
             taken++;
         }
@@ -1165,13 +1238,13 @@ public sealed partial class FiefdomSystem
         {
             from = table.Next[ls].Position;
             if (table.Next[ls].Alive && table.Cold(ls) is { } lcold)
-                WakeForDuty(world, lc, ls, lcold, p.Leader);
+                WakeForDuty(world, lc, ls, lcold, p.Leader, clearPatrolWalk: true);
         }
         foreach (ulong m in p.Members)
         {
             var mc = world.LastingIds.Find(new LastingId(m));
             if (!mc.IsNone && table.TryResolveNext(mc, out int ms) && table.Next[ms].Alive && table.Cold(ms) is { } mcold)
-                WakeForDuty(world, mc, ms, mcold, m);
+                WakeForDuty(world, mc, ms, mcold, m, clearPatrolWalk: true);
         }
         Vector3 to = stage == PatrolStage.Outbound ? RoadEnd(p)?.Pos ?? from
             : town is not null ? new Vector3(Centre(town).X, 0, Centre(town).Y) : from;
@@ -1204,6 +1277,43 @@ public sealed partial class FiefdomSystem
         if (cold.InCombat || cold.Running is not { Row: (TaskType)PatrolRow }) return;
         byte task = table.Next[slot].Task;
         if (task == (byte)CharacterTask.Treat || PlayerOrders.Holds(world, slot) || _treating.ContainsKey(p.Leader)) return;
+
+        // Cohesion pacing: wait on PatrolRow when an escort within 900u is fighting or a standing member lags 260u..1800u behind,
+        // resetting LastWalkTick = 0 so pauses never increment PathRetries and abort the patrol leg.
+        if (!run && p.Stage is PatrolStage.Outbound or PatrolStage.Returning && p.Members.Count > 0)
+        {
+            bool holdForEscort = false;
+            var l2 = new Vector2(pos.X, pos.Z);
+            foreach (ulong mid in p.Members)
+            {
+                var mc = world.LastingIds.Find(new LastingId(mid));
+                if (mc.IsNone || !table.TryResolveNext(mc, out int ms) || !table.Next[ms].Alive) continue;
+                if (table.Cold(ms) is not { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, CarriedBy.IsNone: true } mcold) continue;
+                var mp = table.Next[ms].Position;
+                float md = Vector2.Distance(l2, new Vector2(mp.X, mp.Z));
+                if ((mcold.InCombat && md <= 900f) || (md >= 260f && md <= 1800f))
+                {
+                    holdForEscort = true;
+                    break;
+                }
+            }
+            if (holdForEscort)
+            {
+                p.LastWalkTick = 0;
+                if (task == (byte)CharacterTask.GoTo)
+                {
+                    int waitIdx = cold.Jobs.FindIndex(j => j.Type == (TaskType)PatrolRow);
+                    if (waitIdx >= 0)
+                        TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Idle, (TaskType)PatrolRow, TaskSource.Job)
+                        {
+                            Job = waitIdx,
+                            Mode = SpeedMode.Walk,
+                        });
+                }
+                return;
+            }
+        }
+
         // Still walking to the same place: leave it be. A new place (home to defend, the bar) is walked to at once.
         bool same = Vector2.Distance(new Vector2(p.WalkTarget.X, p.WalkTarget.Z), new Vector2(target.X, target.Z)) < 50f;
         if (task == (byte)CharacterTask.GoTo && same) return;
@@ -1355,7 +1465,7 @@ public sealed partial class FiefdomSystem
             // Escort the leader, or the Road guard carrying them home.
             CharacterId escort = leader;
             if (!lcold.CarriedBy.IsNone && lcold.CarriedBy != c && table.TryResolveNext(lcold.CarriedBy, out int cs) && table.Next[cs].Alive
-                && table.Cold(cs) is { IsPlayer: true, Medical.Dead: false, LastingId.IsNone: false } carrier && _roadGuards.ContainsKey(carrier.LastingId.Value))
+                && table.Cold(cs) is { Medical.Dead: false, LastingId.IsNone: false } carrier && carrier.Faction == town.Owner && _roadGuards.ContainsKey(carrier.LastingId.Value))
                 escort = lcold.CarriedBy;
             int bgIdx = cold.Jobs.FindIndex(j => j.Type == TaskType.Bodyguard);
             int folIdx = cold.Jobs.FindIndex(j => j.Type == TaskType.StayCloseToTarget);
@@ -1378,7 +1488,7 @@ public sealed partial class FiefdomSystem
             if (task is (byte)CharacterTask.Treat or (byte)CharacterTask.PickUp or (byte)CharacterTask.PutDown || PlayerOrders.Holds(world, slot)) continue;
 
             // The leader carried off by someone else: go after the carrier.
-            if (!lcold.CarriedBy.IsNone && table.TryResolveNext(lcold.CarriedBy, out int ks) && table.Cold(ks) is { IsPlayer: false, Medical.Dead: false })
+            if (!lcold.CarriedBy.IsNone && table.TryResolveNext(lcold.CarriedBy, out int ks) && table.Cold(ks) is { Medical.Dead: false } kcold && kcold.Faction != town.Owner)
             {
                 world.GiveOrder(c, TaskType.FocusedMeleeAttack, target: lcold.CarriedBy);
                 continue;
@@ -1425,21 +1535,24 @@ public sealed partial class FiefdomSystem
             if (!_residents.TryGetValue(id, out var r)) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) continue;
-            if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } squad) continue;
+            if (!ShouldFiefdomPay(world, id)) continue;
             int wage = PatrolDailyWageOf(key);
             var pay = PayOf(id);
-            if (!TryPayRoleWage(world, id, key, wage, pay, squad, out _, out bool shouldLeave))
+            bool wasUnpaid = pay.Unpaid > 0;
+            if (TryPayRoleWage(world, id, key, wage, pay, world.Squads.Find(cold.SquadId), out _, out bool shouldLeave))
             {
-                if (shouldLeave)
-                {
-                    TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
-                    if (leader) StopPatrolLeader(world, id);
-                    else StopRoadGuard(world, id);
-                    _pay.Remove(id);
-                    Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);
-                }
-                else if (StoppedUnpaid(id, pay.Unpaid)) TownOf(key).Tell(world.GameHours, $"{r.Name} went unpaid and stopped working");
+                if (wasUnpaid && pay.Unpaid == 0) TownOf(key).Tell(world.GameHours, $"{r.Name} was paid and is back on road patrol");
+                continue;
             }
+            if (shouldLeave)
+            {
+                TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
+                if (leader) StopPatrolLeader(world, id);
+                else StopRoadGuard(world, id);
+                _pay.Remove(id);
+                Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);
+            }
+            else if (StoppedUnpaid(id, pay.Unpaid)) TownOf(key).Tell(world.GameHours, $"{r.Name} went unpaid and stopped working");
         }
     }
 

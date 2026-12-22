@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem
         resident = null!;
         var table = world.Characters;
         if (!table.TryResolveNext(character, out slot) || !table.Next[slot].Alive) return false;
-        if (table.Cold(slot) is not { IsPlayer: true, DiedTick: < 0, IsImprisoned: false, Medical.Incapacitated: false } c) return false;
+        if (table.Cold(slot) is not { DiedTick: < 0, IsImprisoned: false, Medical.Incapacitated: false } c || !IsHumanMember(world, c)) return false;
         if (c.LastingId.IsNone || !_residents.TryGetValue(c.LastingId.Value, out var r)) return false;
         if (r.FromPlayer || !CanLeaveOrEvict(world, c.LastingId.Value)) return false;
         cold = c;
@@ -112,8 +112,8 @@ public sealed partial class FiefdomSystem
         TownRole.Trader => "caravan trader",
         TownRole.CaravanGuard => "caravan guard",
         TownRole.BeastHandler => "beast handler",
-        TownRole.PatrolLeader => "patrol leader",
-        TownRole.RoadGuard => "road guard",
+        TownRole.PatrolLeader => "road patrol leader",
+        TownRole.RoadGuard => "road patrol guard",
         TownRole.Steward => "town steward",
         TownRole.CustomJob => CustomJobOf(id)?.Name ?? "custom worker",
         TownRole.Post => IsMerchant(world, _holders[id]) ? "shopkeeper" : $"worker ({NameOfPost(world, _holders[id])})",
@@ -185,7 +185,7 @@ public sealed partial class FiefdomSystem
             return;
         }
 
-        int maxSquad = MpBridge.MaxSquadSize(_data);
+        int maxSquad = MpBridge.MaxSquadSize(world, _data);
         bool MayUseSquad(Squad s) => !s.Dead && !s.Independent && s.Faction == townOwner && s.Members.Count < maxSquad
             && seat.MayControl(s.Id);
         var active = world.Squads.Find(seat.Squad);
@@ -201,37 +201,23 @@ public sealed partial class FiefdomSystem
         ulong id = cold.LastingId.Value;
         bool wasGuard = IsGuard(id);
         string homeSite = resident.Home;
-        if (!MoveTo(world, cmd.Resident, target))
+        if (!MoveTo(world, cmd.Resident, target, preferredSeat: seat.Id))
         {
             PostFactionMessage(world, townOwner, $"{resident.Name} could not join {target.Name}.");
             return;
         }
 
-        if (wasGuard && FindTown(world, resident.Town) is { } guardTown)
-            HandInUniform(world, guardTown, TownOf(resident.Town), cold, world.Buildings.Find(homeSite));
-        else
-            HandInJobUniform(world, cold, resident.Town, JobUniformKeyOf(world, id));
-
-        ClearOtherRoles(world, id);
-        _pay.Remove(id);
-        _starvingSince.Remove(id);
-        _hunts.Remove(cmd.Resident);
-        _trips.Remove(id);
-        _carrying.Remove(id);
-        _shareOwed.Remove(id);
+        if (wasGuard) HandInGuardUniform(world, cold, homeSite, resident.Town);
 
         MpBridge.AddMoney(world, townOwner, -fee);
         cold.Orders &= ~Meitou.Simulation.Player.CharacterOrders.Passive;
-        _residents.Remove(id);
-        ClearGuardTracking(world, id);
-        foreach (int sId in _hireTalkBySeat.Where(kv => kv.Value == id).Select(kv => kv.Key).ToList())
-            _hireTalkBySeat.Remove(sId);
+        PurgeDepartedResident(world, id, resident.Town, cmd.Resident, keepFactionCaptain: true);
         TownOf(resident.Town).Tell(world.GameHours, $"{ActorPrefix(world, cmd)}{resident.Name} was hired into {target.Name} for {FiefdomView.FormatNum(fee)} cats");
         Log($"{resident.Town}: {resident.Name} hired into player squad {target.Name} ({target.Id}) for {fee} cats");
         world.Bark(cmd.Resident, FiefdomText.T("Glad to be aboard!"));
         RebuildTitles(world);
         _dirty = true;
-        View = Build(world);
+        PublishBuiltView(world);
     }
 
     void ApplyCloseHireTalk(World world, CloseHireTalk cmd)
@@ -239,7 +225,7 @@ public sealed partial class FiefdomSystem
         var seat = SeatOf(world, cmd);
         if (!_hireTalkBySeat.Remove(seat.Id)) return;
         _dirty = true;
-        View = Build(world);
+        PublishBuiltView(world);
     }
 
     IReadOnlyDictionary<int, HireTalkView> BuildHireTalkViews(World world)

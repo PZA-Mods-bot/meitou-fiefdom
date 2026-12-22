@@ -465,23 +465,22 @@ public sealed partial class FiefdomSystem
         var shops = new Dictionary<string, CounterShopView>(StringComparer.Ordinal);
         var cosmeticEligible = new HashSet<string>(StringComparer.Ordinal);
         var beds = new Dictionary<string, BedView>(StringComparer.Ordinal);
-        foreach (var site in world.Buildings.All)
+        foreach (var site in GetWorldIndex(world).AllHumanSites)
         {
-            if (!IsHumanFaction(world, site.Owner)) continue;
             bool isCounter = CounterRecords.Contains(site.Record);
             bool isCosmetic = CanBeCosmeticPost(world, site);
             var bedFixture = site.Complete && !site.Destroyed && world.Fixtures.Find(site.Id + "@bed0") is { Kind: FixtureKind.Bed } bf ? bf : null;
             if (!RuleRecords.Contains(site.Record) && !StorageRecords.Contains(site.Record) && !isCounter && !isCosmetic && bedFixture is null) continue;
 
             int number = TownOf(world, site);
-            if (!towns.Contains(number)) continue;
+            if (!townOwners.TryGetValue(number, out int townOwner) || site.Owner != townOwner) continue;
             siteTown[site.Id] = number;
             if (isCosmetic) cosmeticEligible.Add(site.Id);
 
             if (bedFixture is not null)
                 beds[site.Id] = MakeBedView(world, site, number, bedFixture);
 
-            if (isCounter && site.Complete)
+            if (isCounter && site.Complete && !site.Destroyed)
             {
                 ulong? mid = MerchantOf(world, site.Id);
                 string? mname = mid is { } id && _residents.TryGetValue(id, out var r) ? r.Name : null;
@@ -496,7 +495,7 @@ public sealed partial class FiefdomSystem
         RebuildTitles(world);
         var hireTalks = BuildHireTalkViews(world);
         var mapHidden = BuildMapHiddenSet(world);
-        if (ReferenceEquals(_hookWorld, world)) MapHiddenCharacters = mapHidden;
+        if (IsUiSystem) MapHiddenCharacters = mapHidden;
         return new FiefdomView(towns, siteTown, new Dictionary<string, BuildingRule>(_rules), marks, inStorehouse, Count(siteTown, marks), details,
             ResidentIds(world), ReclaimableIds(world), areas, shops, SnapshotTitles(),
             new HashSet<string>(_cosmeticPosts, StringComparer.Ordinal), cosmeticEligible, hireTalks.GetValueOrDefault(0), SlaveIds(world), AnimalIds(world),
@@ -504,7 +503,7 @@ public sealed partial class FiefdomSystem
         {
             TownOwners = townOwners,
             HireTalks = hireTalks,
-            CharTitles = s_charTitles,
+            CharTitles = _charTitles,
             MapHidden = mapHidden,
         };
     }
@@ -525,7 +524,7 @@ public sealed partial class FiefdomSystem
             foreach (var c in squad.Members)
             {
                 if (!table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
-                if (table.Cold(slot) is not { IsPlayer: true, DiedTick: < 0, IsImprisoned: false } cold) continue;
+                if (table.Cold(slot) is not { DiedTick: < 0, IsImprisoned: false } cold || cold.Faction != squad.Faction) continue;
                 if (!cold.LastingId.IsNone && (_residents.ContainsKey(cold.LastingId.Value) || _animals.ContainsKey(cold.LastingId.Value))) continue;
                 ids.Add(c);
             }
@@ -581,13 +580,13 @@ public sealed partial class FiefdomSystem
     /// Every race held by a living character of the player's faction (your squads and your townspeople). When <paramref name="includeAnimals"/> is
     /// false, animals and animal races are excluded (settler recruitment is for people only).
     /// </summary>
-    static HashSet<string> PlayerRaces(World world, bool includeAnimals = true)
+    static HashSet<string> PlayerRaces(World world, int ownerFaction, bool includeAnimals = true)
     {
         var races = new HashSet<string>(StringComparer.Ordinal);
         var table = world.Characters;
-        for (int i = 0; i < table.Next.Length; i++)
+        for (int i = 0; i < table.HighWater; i++)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0, Race.StringId: { } race } cold) continue;
+            if (!table.Next[i].Alive || table.Cold(i) is not { DiedTick: < 0, Race.StringId: { } race } cold || cold.Faction != ownerFaction) continue;
             if (!includeAnimals && (SquadRegistry.IsAnimal(cold) || SettlerData.AnimalRaces.Contains(race))) continue;
             if (SettlerData.Races.ContainsKey(race)) races.Add(race);
         }
@@ -614,7 +613,7 @@ public sealed partial class FiefdomSystem
         foreach (var r in SettlerData.Regions.Values)
             foreach (var t in r.Templates)
                 raceIds.UnionWith(t.Races);
-        raceIds.UnionWith(PlayerRaces(world, includeAnimals: false));
+        raceIds.UnionWith(PlayerRaces(world, town.Owner, includeAnimals: false));
         // A race kept out that the data no longer has (its mod removed) stays in the save but is not shown.
         raceIds.UnionWith(state.BlockedRaces.Where(id => SettlerData.Races.ContainsKey(id) && !SettlerData.AnimalRaces.Contains(id)));
         raceIds.UnionWith(state.BlockedRaceSexes.Keys.Where(id => SettlerData.Races.ContainsKey(id) && !SettlerData.AnimalRaces.Contains(id)));
@@ -672,7 +671,7 @@ public sealed partial class FiefdomSystem
             races, steward, note, pull, reasons, NextGroupText(world, state, groups.Count > 0, homes.Count > 0, free, residents, pull, anyCandidate, wouldFitWithBeds), residents,
             homes.Sum(h => h.Beds), free, [.. homes.Select(h => new HomeLine(EngineHooks.SiteDisplayName(h.Site), h.Members, h.Beds))], groups, [.. state.News], stewardId,
             PostLines(world, town, state, out var unposted), unposted, WorkLines(world, town, state), PeopleLines(world, state),
-            _lastBill.GetValueOrDefault(state.Key).Paid, _lastBill.GetValueOrDefault(state.Key).Unpaid, PolicyLines(world, state), captain, captainId,
+            _lastBill.GetValueOrDefault(state.Key).Paid, _lastBill.GetValueOrDefault(state.Key).Unpaid, PolicyLines(world, town, state), captain, captainId,
             state.Uniform.Count == 0 ? "" : UniformNames(state), ComputeBudget(world, state), state.EnslavePrisoners,
             state.TraderDestination, state.TraderGoods, tradeTowns, SlaveLines(world, state),
             UniformNames(state.JobUniforms.GetValueOrDefault(SlaveUniformKey)),
@@ -724,15 +723,14 @@ public sealed partial class FiefdomSystem
             var d = new CustomDuty(k, p.Site.Id, p.Offer);
             list.Add(new CustomDutyOption(k, p.Site.Id, p.Offer, DutyLabel(world, d)));
         }
-        foreach (var gate in world.Buildings.All)
+        var bucket = GetWorldIndex(world).ForTown(town.Number);
+        foreach (var gate in bucket.CompleteGates)
         {
-            if (gate.Owner != town.Owner || !gate.Complete || gate.Destroyed || !GateRecords.Contains(gate.Record) || TownOf(world, gate) != town.Number) continue;
             var d = new CustomDuty(CustomDutyKind.GuardGate, gate.Id);
             list.Add(new CustomDutyOption(d.Kind, d.Site, 0, DutyLabel(world, d)));
         }
-        foreach (var site in world.Buildings.All)
+        foreach (var site in bucket.CompleteSites)
         {
-            if (site.Owner != town.Owner || !site.Complete || site.Destroyed || TownOf(world, site) != town.Number) continue;
             if (world.Machines.Find(site.Id) is not { } m) continue;
             bool haulable = ((m.Data.IsStorageBuilding || m.Data.IsFurnace) && m.Storage is not null)
                 || IsFillableWorkstation(m)
@@ -752,7 +750,7 @@ public sealed partial class FiefdomSystem
         var list = new List<CustomJobBaseline>
         {
             new("", "Blank (no duties)"),
-            new("warden", "Prison Warden (Captain + Jailor + Patrol)"),
+            new("warden", "Prison Warden (Captain + Jailor + Town Guard)"),
             new("porter", "Copy: Town Porter"),
             new("jailor", "Copy: Town Jailor"),
             new("patrol", "Copy: Town Guard"),
@@ -764,9 +762,8 @@ public sealed partial class FiefdomSystem
             new("handler", "Copy: Beast Handler"),
             new("steward", "Copy: Town Steward"),
         };
-        foreach (var gate in world.Buildings.All)
-            if (gate.Owner == town.Owner && gate.Complete && !gate.Destroyed && GateRecords.Contains(gate.Record) && TownOf(world, gate) == town.Number)
-                list.Add(new CustomJobBaseline("gate:" + gate.Id, $"Copy: Gate Guard ({EngineHooks.SiteDisplayName(gate)})"));
+        foreach (var gate in GetWorldIndex(world).ForTown(town.Number).CompleteGates)
+            list.Add(new CustomJobBaseline("gate:" + gate.Id, $"Copy: Gate Guard ({EngineHooks.SiteDisplayName(gate)})"));
         foreach (var p in PostsOf(world, town.Number))
         {
             if (p.Kind is not (PostKind.Machine or PostKind.Turret or PostKind.Cosmetic or PostKind.Offer)) continue;
@@ -801,10 +798,8 @@ public sealed partial class FiefdomSystem
     List<BedView> TownBedViews(World world, PlayerTown town)
     {
         var list = new List<BedView>();
-        foreach (var site in world.Buildings.All)
+        foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
         {
-            if (site.Owner != town.Owner || !site.Complete || site.Destroyed) continue;
-            if (TownOf(world, site) != town.Number) continue;
             if (world.Fixtures.Find(site.Id + "@bed0") is not { Kind: FixtureKind.Bed } bed) continue;
             list.Add(MakeBedView(world, site, town.Number, bed));
         }
@@ -864,9 +859,10 @@ public sealed partial class FiefdomSystem
         long workerWages = 0;
         foreach (var (id, h) in _holders)
         {
-            if (h.Town != state.Key || IsMerchant(world, h)) continue;
-            long shiftWage = h.CustomKind is not null && FiefdomApi.FindJobKind(h.CustomKind) is { WagePerShift: { } customWage }
+            if (h.Town != state.Key || IsMerchant(world, h) || !ShouldFiefdomPay(world, id)) continue;
+            long baseShiftWage = h.CustomKind is not null && FiefdomApi.FindJobKind(h.CustomKind) is { WagePerShift: { } customWage }
                 ? customWage : defaultShiftWage;
+            long shiftWage = Math.Max(0, TownWage(id, baseShiftWage, world, state.Key));
             int shifts = h.Shift == Shift.Always ? 2 : 1;
             workerWages += shiftWage * shifts;
         }
@@ -876,28 +872,38 @@ public sealed partial class FiefdomSystem
         {
             if (r.Town != state.Key || !IsGuard(id)) continue;
             if (!ShouldFiefdomPay(world, id)) continue;
-            guardWages += guardWage;
+            guardWages += Math.Max(0, TownWage(id, guardWage, world, state.Key));
         }
 
-        int patrolCount = 0;
+        int patrolWageBase = PatrolDailyWageOf(state);
         foreach (var (pid, ptown) in _patrolLeaders)
-            if (ptown == state.Key && ShouldFiefdomPay(world, pid)) patrolCount++;
+            if (ptown == state.Key && ShouldFiefdomPay(world, pid))
+                guardWages += Math.Max(0, TownWage(pid, patrolWageBase, world, state.Key));
         foreach (var (rgid, rgtown) in _roadGuards)
-            if (rgtown == state.Key && ShouldFiefdomPay(world, rgid)) patrolCount++;
-        guardWages += (long)patrolCount * PatrolDailyWageOf(state);
+            if (rgtown == state.Key && ShouldFiefdomPay(world, rgid))
+                guardWages += Math.Max(0, TownWage(rgid, patrolWageBase, world, state.Key));
 
-        int roleCount = _runners.Count(p => p.Value == state.Key)
-            + _jailors.Count(p => p.Value == state.Key)
-            + _traders.Count(p => p.Value == state.Key)
-            + _caravanGuards.Count(p => p.Value == state.Key)
-            + _handlers.Count(p => p.Value == state.Key)
-            + (state.Steward != 0 && _residents.TryGetValue(state.Steward, out var sr) && sr.Town == state.Key ? 1 : 0);
-        long roleWages = (long)roleCount * defaultShiftWage * 2;
+        long roleBase = (long)defaultShiftWage * 2;
+        long roleWages = 0;
+        void AccrueRoleWages(SortedDictionary<ulong, string> map)
+        {
+            foreach (var (rid, rtown) in map)
+                if (rtown == state.Key && ShouldFiefdomPay(world, rid))
+                    roleWages += Math.Max(0, TownWage(rid, roleBase, world, state.Key));
+        }
+        AccrueRoleWages(_runners);
+        AccrueRoleWages(_jailors);
+        AccrueRoleWages(_traders);
+        AccrueRoleWages(_caravanGuards);
+        AccrueRoleWages(_handlers);
+        if (state.Steward != 0 && _residents.TryGetValue(state.Steward, out var sr) && sr.Town == state.Key && ShouldFiefdomPay(world, state.Steward))
+            roleWages += Math.Max(0, TownWage(state.Steward, roleBase, world, state.Key));
+
         foreach (var (cid, jid) in _customJobHolders)
         {
             if (!_residents.TryGetValue(cid, out var cr) || cr.Town != state.Key || !ShouldFiefdomPay(world, cid)) continue;
             if (!_customJobs.TryGetValue(jid, out var def)) continue;
-            long cw = CustomJobDailyWage(def);
+            long cw = Math.Max(0, TownWage(cid, CustomJobDailyWage(def), world, state.Key));
             if (def.EffectiveGuardClass) guardWages += cw;
             else roleWages += cw;
         }
@@ -998,15 +1004,22 @@ public sealed partial class FiefdomSystem
                 });
             }
         }
-        lines.Add(new WorkLine(RunnerLine + state.Key, "Porters", "around town", PostKind.Runner, RunnerPlaces(state.Key), Hours.DayAndNight,
+        int allRunnerPlaces = RunnerPlaces(state.Key);
+        int? runnerLim = PlacesLimit(state.Key, RunnerLine + state.Key);
+        int shownRunnerPlaces = runnerLim is not null ? Math.Min(allRunnerPlaces, runnerLim.Value) : Math.Max(allRunnerPlaces, runners.Count);
+        lines.Add(new WorkLine(RunnerLine + state.Key, "Porters", "around town", PostKind.Runner,
+            shownRunnerPlaces, Hours.DayAndNight,
             runners, [], Goods.None)
         {
+            AllPlaces = allRunnerPlaces,
+            Limited = runnerLim is not null,
             TitleKey = RunnerTitleKey,
             UniformKey = RunnerTitleKey,
             Uniform = UniformNames(state.JobUniforms.GetValueOrDefault(RunnerTitleKey)),
         });
         int jailorPlaces = JailorPlaces(world, town.Number);
-        if (jailorPlaces > 0 || _jailors.Values.Contains(state.Key))
+        int? jailorLim = PlacesLimit(state.Key, JailorLine + state.Key);
+        if (jailorPlaces > 0 || _jailors.Values.Contains(state.Key) || jailorLim is not null)
         {
             var jailors = new List<HolderLine>();
             foreach (var (id, key) in _jailors)
@@ -1021,9 +1034,12 @@ public sealed partial class FiefdomSystem
                     });
                 }
             }
-            lines.Add(new WorkLine(JailorLine + state.Key, "Jailors", "cages & prisoners", PostKind.Jailor, Math.Max(jailorPlaces, jailors.Count),
+            int shownJailorPlaces = jailorLim is not null ? Math.Min(jailorPlaces, jailorLim.Value) : Math.Max(jailorPlaces, jailors.Count);
+            lines.Add(new WorkLine(JailorLine + state.Key, "Jailors", "cages & prisoners", PostKind.Jailor, shownJailorPlaces,
                 Hours.DayAndNight, jailors, [], Goods.None)
             {
+                AllPlaces = jailorPlaces,
+                Limited = jailorLim is not null,
                 TitleKey = JailorTitleKey,
                 UniformKey = JailorTitleKey,
                 Uniform = UniformNames(state.JobUniforms.GetValueOrDefault(JailorTitleKey)),
@@ -1120,7 +1136,7 @@ public sealed partial class FiefdomSystem
                 });
             }
         }
-        lines.Add(new WorkLine(PatrolLeaderLine + state.Key, "Patrol leaders", "road patrols", PostKind.PatrolLeader, PatrolLeaderPlaces(state.Key),
+        lines.Add(new WorkLine(PatrolLeaderLine + state.Key, "Road patrol leaders", "road patrols", PostKind.PatrolLeader, PatrolLeaderPlaces(state.Key),
             PatrolHours(state.Key), patrolLeaders, [], Goods.None)
         {
             Patrols = patrolLines,
@@ -1145,7 +1161,7 @@ public sealed partial class FiefdomSystem
                 });
             }
         }
-        lines.Add(new WorkLine(RoadGuardLine + state.Key, "Road guards", "walking the roads", PostKind.RoadGuard,
+        lines.Add(new WorkLine(RoadGuardLine + state.Key, "Road patrol guards", "walking the roads", PostKind.RoadGuard,
             int.MaxValue, PatrolHours(state.Key), roadGuards, [], Goods.None)
         {
             Patrols = patrolLines,
@@ -1154,7 +1170,8 @@ public sealed partial class FiefdomSystem
             Uniform = UniformNames(state.JobUniforms.GetValueOrDefault(RoadGuardTitleKey)),
         });
         int handlerPlaces = HandlerPlaces(state);
-        if (handlerPlaces > 0 || _handlers.Values.Contains(state.Key))
+        int? handlerLim = PlacesLimit(state.Key, HandlerLine + state.Key);
+        if (handlerPlaces > 0 || _handlers.Values.Contains(state.Key) || handlerLim is not null)
         {
             var handlers = new List<HolderLine>();
             foreach (var (id, key) in _handlers)
@@ -1169,9 +1186,12 @@ public sealed partial class FiefdomSystem
                     });
                 }
             }
+            int shownHandlerPlaces = handlerLim is not null ? Math.Min(handlerPlaces, handlerLim.Value) : Math.Max(handlerPlaces, handlers.Count);
             lines.Add(new WorkLine(HandlerLine + state.Key, "Beast handlers", "town animals", PostKind.BeastHandler,
-                Math.Max(handlerPlaces, handlers.Count), Hours.DayAndNight, handlers, [], Goods.None)
+                shownHandlerPlaces, Hours.DayAndNight, handlers, [], Goods.None)
             {
+                AllPlaces = handlerPlaces,
+                Limited = handlerLim is not null,
                 TitleKey = HandlerTitleKey,
                 UniformKey = HandlerTitleKey,
                 Uniform = UniformNames(state.JobUniforms.GetValueOrDefault(HandlerTitleKey)),
@@ -1211,9 +1231,8 @@ public sealed partial class FiefdomSystem
 
             foreach (var offer in JobOffers.AllAnimals())
             {
-                foreach (var site in world.Buildings.All)
+                foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
                 {
-                    if (!site.Complete || site.Owner != town.Owner || TownOf(world, site) != town.Number) continue;
                     if (!offer.Buildings.Contains(site.Record)) continue;
                     string where = site.Parent is { } parent && world.Buildings.Find(parent) is { } outer ? EngineHooks.InBuildingPhrase(outer) : "outside";
                     string key = $"{AnimalOfferLine}{site.Id}|{offer.Type}";
@@ -1389,12 +1408,12 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// The races seen near the town lately and those its guards attack on sight, by name, then the factions the same way.
     /// </summary>
-    List<PolicyLine> PolicyLines(World world, TownState state)
+    List<PolicyLine> PolicyLines(World world, PlayerTown town, TownState state)
     {
         var races = new SortedSet<string>(state.Seen.Keys, StringComparer.Ordinal);
         races.UnionWith(state.AttackOnSight);
         races.UnionWith(state.AttackRaceSexes.Keys);
-        var own = PlayerRaces(world);
+        var own = PlayerRaces(world, town.Owner);
         races.UnionWith(own);
         return [.. races.Select(id =>
         {
@@ -1456,8 +1475,8 @@ public sealed partial class FiefdomSystem
                 TownRole.Trader => _traderTrips.TryGetValue(id, out var tr) ? FiefdomText.T($"caravan trader ({tr.Stage.ToString().ToLowerInvariant()} {tr.DestinationName})") : "caravan trader",
                 TownRole.CaravanGuard => "caravan guard",
                 TownRole.BeastHandler => "beast handler, day and night",
-                TownRole.PatrolLeader => PatrolLedBy(id) is { } led ? FiefdomText.T($"patrol leader, Road patrol {led.Number} ({PatrolStageText(led, RoadEnd(led)?.Name ?? "")})") : "patrol leader",
-                TownRole.RoadGuard => PatrolOfGuard(id) is { } walks ? FiefdomText.T($"road guard, Road patrol {walks.Number}") : "road guard, in no patrol",
+                TownRole.PatrolLeader => PatrolLedBy(id) is { } led ? FiefdomText.T($"road patrol leader, Road patrol {led.Number} ({PatrolStageText(led, RoadEnd(led)?.Name ?? "")})") : "road patrol leader",
+                TownRole.RoadGuard => PatrolOfGuard(id) is { } walks ? FiefdomText.T($"road patrol guard, Road patrol {walks.Number}") : "road patrol guard, in no patrol",
                 TownRole.Steward => StewardDutyText(id),
                 TownRole.Guard => FiefdomText.T($"town guard ({NameOfSite(world, r.Home)})"),
                 TownRole.GateGuard => FiefdomText.T($"gate guard, {NameOfSite(world, _gateGuards[id].Gate)}"),

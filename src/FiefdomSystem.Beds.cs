@@ -99,8 +99,9 @@ public sealed partial class FiefdomSystem : IBedFilter
         if (!table.IsAlive(ask.Sleeper) || table.Cold(ask.Sleeper.Slot) is not { } cold) return true;
         ulong lid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
 
-        // Player-controlled squad members (not Fiefdom residents) remain free to use forbidden or assigned beds.
-        if (cold.IsPlayer && (lid == 0 || !snap.Residents.Contains(lid))) return true;
+        // Player-controlled squad members of the bed's owning faction (not Fiefdom residents) remain free to use forbidden or assigned beds.
+        int bedOwner = world.Buildings.Find(ask.Building)?.Owner ?? -1;
+        if (bedOwner >= 0 && cold.Faction == bedOwner && (lid == 0 || !snap.Residents.Contains(lid))) return true;
 
         if (forbidden) return false;
         return lid != 0 && owners!.Contains(lid);
@@ -189,10 +190,9 @@ public sealed partial class FiefdomSystem : IBedFilter
         if (FindFreeAssignedBed(world, residentId) is { } assigned) return assigned;
         if (string.IsNullOrEmpty(buildingId)) return null;
         Fixture? best = null;
-        foreach (var site in world.Buildings.All)
+        foreach (var site in GetWorldIndex(world).ChildrenOf(buildingId))
         {
-            if (site.Parent != buildingId || !site.Complete || site.Destroyed || site.Ruined) continue;
-            if (!IsBedAllowedFor(site.Id, residentId)) continue;
+            if (site.Ruined || !IsBedAllowedFor(site.Id, residentId)) continue;
             if (world.Fixtures.Find(site.Id + "@bed0") is not { Kind: FixtureKind.Bed, Occupant.IsNone: true } bed) continue;
             if (bed.Bed.Function == TownBuildings.SkeletonBedFunction) continue;
             if (_bedHealing.ContainsValue(bed.Id)) continue;
@@ -231,6 +231,7 @@ public sealed partial class FiefdomSystem : IBedFilter
         bool changed = cmd.Forbidden ? _forbiddenBeds.Add(cmd.Site) : _forbiddenBeds.Remove(cmd.Site);
         if (!changed) return;
 
+        RebuildBedFilter();
         _dirty = true;
         Log($"bed {site.Name} ({cmd.Site}): {(cmd.Forbidden ? "forbidden" : "allowed")} for Fiefdom use");
 
@@ -244,6 +245,7 @@ public sealed partial class FiefdomSystem : IBedFilter
         if (world.Fixtures.Find(cmd.Site + "@bed0") is not { Kind: FixtureKind.Bed } bed) return;
         if (bed.Bed.Function == TownBuildings.SkeletonBedFunction) return;
         if (!_residents.TryGetValue(cmd.ResidentId, out var res)) return;
+        if (FindTown(world, res.Town) is not { } resTown || TownOf(world, site) != resTown.Number) return;
 
         var c = world.LastingIds.Find(new LastingId(cmd.ResidentId));
         if (c.IsNone || !world.Characters.TryResolveNext(c, out int slot) || !world.Characters.Next[slot].Alive) return;
@@ -267,6 +269,7 @@ public sealed partial class FiefdomSystem : IBedFilter
             added = true;
         }
 
+        RebuildBedFilter();
         _dirty = true;
         Log($"bed {site.Name} ({cmd.Site}): {(added ? "assigned" : "unassigned")} {res.Name}");
     }
@@ -274,6 +277,7 @@ public sealed partial class FiefdomSystem : IBedFilter
     void ApplyClearBedOwners(World world, ClearBedOwners cmd)
     {
         if (!_bedOwners.Remove(cmd.Site)) return;
+        RebuildBedFilter();
         ReleaseBedOrders(world, cmd.Site);
         _dirty = true;
         Log($"bed {cmd.Site}: cleared all bed assignments");
@@ -315,7 +319,8 @@ public sealed partial class FiefdomSystem : IBedFilter
 
         ulong lid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
         bool isResident = lid != 0 && _residents.ContainsKey(lid);
-        bool isVisitor = !isResident && !cold.IsPlayer;
+        int bedOwner = world.Buildings.Find(bed.Building)?.Owner ?? -1;
+        bool isVisitor = !isResident && (bedOwner < 0 || cold.Faction != bedOwner);
         if (!isResident && !isVisitor) return;
 
         if (lid != 0 && _bedHealing.TryGetValue(lid, out var healBed) && healBed == bed.Id)

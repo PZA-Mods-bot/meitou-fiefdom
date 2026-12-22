@@ -3868,3 +3868,99 @@ msgstr "{1} c pagados, {2} c descontados de salarios futuros"
 
 msgid "{1}c paid"
 msgstr "{1} c pagados"
+
+msgid "Town guard patrol"
+msgstr "Patrulla de la guardia del pueblo"
+
+msgid "Paid from your money at each day change to every Road patrol leader and Road patrol guard. Three days unpaid and they leave."
+msgstr "Se paga con tu dinero al cambiar de día a cada líder y guardia de patrulla de caminos. Tres días sin pagar y se marchan."
+
+msgid "{1} was paid and tends beasts again"
+msgstr "{1} cobró y vuelve a cuidar de las bestias"
+
+msgid "{1} was paid and is back on {2}"
+msgstr "{1} cobró y volvió a {2}"
+
+msgid "{1} went unpaid and stopped working ({2})"
+msgstr "{1} no cobró y dejó de trabajar ({2})"
+
+msgid "{1} was paid and works as a jailor again"
+msgstr "{1} cobró y vuelve a trabajar como carcelero"
+
+msgid "{1} leads Road patrol {2}; pick its road on the Work tab (Road patrol leaders)"
+msgstr "{1} lidera la patrulla de caminos {2}; elige su camino en la pestaña Trabajo (Líderes de patrulla de caminos)"
+
+msgid "{1} is no longer a road patrol leader"
+msgstr "{1} ya no es líder de patrulla de caminos"
+
+msgid "{1} is no longer a road patrol guard"
+msgstr "{1} ya no es guardia de patrulla de caminos"
+
+msgid "{1} is now a road patrol leader"
+msgstr "{1} ahora es líder de patrulla de caminos"
+
+msgid "{1} is now a road patrol guard"
+msgstr "{1} ahora es guardia de patrulla de caminos"
+
+msgid "road patrol guards rearranged evenly over the road patrols at home"
+msgstr "guardias de patrulla de caminos repartidos por igual entre las patrullas en casa"
+
+msgid "{1} was paid and is back on road patrol"
+msgstr "{1} cobró y volvió a la patrulla de caminos"
+
+msgid "caravan traders now trade with {1}"
+msgstr "los comerciantes de caravana ahora comercian con {1}"
+
+msgid "{1} is now a caravan trader"
+msgstr "{1} ahora es comerciante de caravana"
+
+msgid "{1} was paid and guards caravans again"
+msgstr "{1} cobró y vuelve a escoltar caravanas"
+
+msgid "{1} is no longer a caravan trader"
+msgstr "{1} ya no es comerciante de caravana"
+
+msgid "{1} was paid and trades by caravan again"
+msgstr "{1} cobró y vuelve a comerciar en caravana"
+
+msgid "Prison Warden (Captain + Jailor + Town Guard)"
+msgstr "Alcaide (capitán + carcelero + guardia del pueblo)"
+
+msgid "Road patrol leaders"
+msgstr "Líderes de patrulla de caminos"
+
+msgid "Road patrol guards"
+msgstr "Guardias de patrulla de caminos"
+
+msgid "road patrol leader, Road patrol {1} ({2})"
+msgstr "líder de patrulla de caminos, patrulla de caminos {1} ({2})"
+
+msgid "road patrol leader"
+msgstr "líder de patrulla de caminos"
+
+msgid "road patrol guard, Road patrol {1}"
+msgstr "guardia de patrulla de caminos, patrulla de caminos {1}"
+
+msgid "road patrol guard, in no patrol"
+msgstr "guardia de patrulla de caminos, sin patrulla"
+
+msgid "{1}c/day (road: {2}c)"
+msgstr "{1} c/día (camino: {2} c)"
+
+msgid "1 road patrol guard"
+msgstr "1 guardia de patrulla de caminos"
+
+msgid "{1} road patrol guards"
+msgstr "{1} guardias de patrulla de caminos"
+
+msgid "Feeds, heals, repairs, trains town animals up to skill {1}, and butchers fallen wild animals ({2}c/day)."
+msgstr "Alimenta, cura, repara y entrena a los animales del pueblo hasta el nivel {1}, y descuartiza animales salvajes caídos ({2} c/día)."
+
+msgid "No road patrols yet: assign a road patrol leader."
+msgstr "Aún no hay patrullas de caminos: asigna un líder de patrulla de caminos."
+
+msgid "{1} resident enslaved or missing!"
+msgstr "¡{1} habitante esclavizado o desaparecido!"
+
+msgid "{1} residents enslaved or missing!"
+msgstr "¡{1} habitantes esclavizados o desaparecidos!"

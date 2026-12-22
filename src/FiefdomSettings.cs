@@ -52,7 +52,7 @@ public sealed class FiefdomSettings
     /// <summary>
     /// What a Patrol leader or Road guard earns a game day, from the player's money at each day change.
     /// </summary>
-    [Setting("Road patrol wage (cats a day)", Hint = "Paid from your money at each day change to every Patrol leader and Road guard. Three days unpaid and they leave.", Min = 0, Max = 400, Step = 10)]
+    [Setting("Road patrol wage (cats a day)", Hint = "Paid from your money at each day change to every Road patrol leader and Road patrol guard. Three days unpaid and they leave.", Min = 0, Max = 400, Step = 10)]
     public int PatrolWagePerDay { get; set; } = 100;
 
     /// <summary>

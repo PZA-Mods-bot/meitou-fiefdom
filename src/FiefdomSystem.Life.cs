@@ -243,7 +243,7 @@ public sealed partial class FiefdomSystem
             bool watch = captain || (_aggro is not null && PatrolsOut(state.Key));
             int playerFaction = town.Owner;
             CollectThreatAnchors(world, town, _threatAnchors);
-            for (int i = 0; i < table.Next.Length; i++)
+            for (int i = 0; i < table.HighWater; i++)
             {
                 if (!table.Next[i].Alive || table.Cold(i) is not { } cold || cold.Medical is { Dead: true }) continue;
                 var at = table.Next[i].Position;
@@ -251,10 +251,10 @@ public sealed partial class FiefdomSystem
                 if (d2 > scan2) continue;
                 if (d2 <= near2 && cold.Race?.StringId is { } race && (!state.Seen.TryGetValue(race, out double last) || world.GameHours - last > 1))
                     state.Seen[race] = world.GameHours;
-                if (d2 <= near2 && !cold.IsPlayer && cold.Faction != playerFaction && FactionKey(cold.Faction) is { } faction
+                if (d2 <= near2 && cold.Faction != playerFaction && FactionKey(cold.Faction) is { } faction
                     && (!state.SeenFactions.TryGetValue(faction, out double lastFaction) || world.GameHours - lastFaction > 1))
                     state.SeenFactions[faction] = world.GameHours;
-                if (cold.IsPlayer)
+                if (cold.Faction == playerFaction)
                 {
                     if (d2 <= r2 && world.Squads.Find(cold.SquadId) is { Independent: false } squad && !squad.ModTags.ContainsKey(ModId)) mine.Add(at);
                     continue;
@@ -271,7 +271,7 @@ public sealed partial class FiefdomSystem
                 if (d2 <= near2 && _aggro is not null && cold.Medical is { Incapacitated: false } && !held)
                 {
                     bool enemy = AggroSystem.IsEnemy(_aggro.Relations, playerFaction, cold.Faction);
-                    bool fightingUs = FightingPlayers(world, i);
+                    bool fightingUs = FightingTownSide(world, playerFaction, i);
                     float anchorDist = (enemy || cold.InCombat) ? MinAnchorDist(at, _threatAnchors, MathF.Sqrt(d2)) : float.MaxValue;
                     bool closeToTown = anchorDist <= ActiveThreatReach;
                     long since = world.Tick;
@@ -304,7 +304,7 @@ public sealed partial class FiefdomSystem
                     if (watch)
                     {
                         if (fightingUs) hostiles.Add((i, at, cold.Faction));
-                        else if (cold.InCombat && closeToTown && d2 <= r2) hostiles.Add((i, at, cold.Faction));
+                        else if (cold.InCombat && closeToTown && d2 <= r2 && (enemy || MarkedOnSight(state, cold))) hostiles.Add((i, at, cold.Faction));
                         else if (enemy && (closeToTown || world.Tick - since < LoiterTicks))
                             hostiles.Add((i, at, cold.Faction));
                     }
@@ -370,7 +370,7 @@ public sealed partial class FiefdomSystem
             if (res.Town != townKey) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
-            if (table.Cold(slot) is not { IsPlayer: true } cold) continue;
+            if (table.Cold(slot) is not { } cold || !IsHumanMember(world, cold)) continue;
 
             bool wantPassive = !allowJoin && !IsTownFighter(world, id, townKey, cold);
             bool hasPassive = (cold.Orders & CharacterOrders.Passive) != 0;
@@ -392,7 +392,7 @@ public sealed partial class FiefdomSystem
         {
             var c = world.LastingIds.Find(new LastingId(state.Captain));
             if (!c.IsNone && table.TryResolveNext(c, out int slot) && table.Next[slot].Alive
-                && table.Cold(slot) is { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold
+                && table.Cold(slot) is { Medical: { Dead: false, Incapacitated: false } } cold && cold.Faction == town.Owner
                 && InTown(table.Next[slot].Position, town))
                 return (c, cold.Name);
         }
@@ -402,7 +402,7 @@ public sealed partial class FiefdomSystem
             if (!CustomDutyActive(world, rid, CustomDutyKind.GuardCaptain)) continue;
             var c = world.LastingIds.Find(new LastingId(rid));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
-            if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold) continue;
+            if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner) continue;
             if (InTown(table.Next[slot].Position, town)) return (c, cold.Name);
         }
         return null;
@@ -415,10 +415,9 @@ public sealed partial class FiefdomSystem
     void CollectThreatAnchors(World world, PlayerTown town, List<Vector3> anchors)
     {
         anchors.Clear();
-        foreach (var site in world.Buildings.All)
+        foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
         {
-            if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != town.Owner) continue;
-            if (TownOf(world, site) != town.Number) continue;
+            if (site.Ruined) continue;
             bool isTurret = TurretRecords.Contains(site.Record);
             if (site.Parent is not null && !isTurret) continue;
             if (isTurret || RuleRecords.Contains(site.Record) || GateRecords.Contains(site.Record)
@@ -453,11 +452,14 @@ public sealed partial class FiefdomSystem
     /// Whether the character in <paramref name="slot"/> is fighting one of the player's people. Outsiders fighting each other beside a town (a
     /// camp's raiders against passing animals) are no threat to it and must not keep its guards mustered.
     /// </summary>
-    bool FightingPlayers(World world, int slot)
+    bool FightingTownSide(World world, int townOwner, int slot)
     {
         var table = world.Characters;
         if (_combat is null || table.Cold(slot) is not { InCombat: true }) return false;
-        return _combat.StateOf(table.IdOf(slot)) is { TargetSlot: >= 0 } cs && table.Next[cs.TargetSlot].Alive && table.Cold(cs.TargetSlot) is { IsPlayer: true };
+        return _combat.StateOf(table.IdOf(slot)) is { TargetSlot: >= 0 } cs
+            && table.Next[cs.TargetSlot].Alive
+            && table.Cold(cs.TargetSlot) is { } targetCold
+            && targetCold.Faction == townOwner;
     }
 
     /// <summary>
@@ -584,7 +586,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: true } cold) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { } cold || !IsHumanMember(world, cold)) continue;
             if (!HasRow(cold, MusterRow)) continue;
             DropRow(world, s, cold, MusterRow);
             if (cold.Running is { Row: (TaskType)MusterRow })
@@ -632,7 +634,7 @@ public sealed partial class FiefdomSystem
                 int s = -1;
                 bool stillValid = (currentGuards.Contains(g) || muster.Residents.Contains(g))
                     && held.TryResolveNext(g, out s) && held.Next[s].Alive
-                    && held.Cold(s) is { IsPlayer: true, Medical.Dead: false };
+                    && held.Cold(s) is { Medical.Dead: false } hcold && hcold.Faction == town.Owner;
                 if (!stillValid)
                 {
                     ReleaseFromMuster(world, g);
@@ -661,7 +663,7 @@ public sealed partial class FiefdomSystem
             {
                 if (_musterActive.ContainsKey(m) || muster.Declined.Contains(m)) continue;
                 if (!held.TryResolveNext(m, out int s) || !held.Next[s].Alive) continue;
-                if (held.Cold(s) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false } cold)
+                if (held.Cold(s) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false } cold || cold.Faction != town.Owner)
                     continue;
                 ulong glid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
                 if (!cold.CarriedBy.IsNone || held.Next[s].Task == (byte)CharacterTask.Treat || _hunts.ContainsKey(m) || (glid != 0 && _bedHealing.ContainsKey(glid)))
@@ -696,10 +698,9 @@ public sealed partial class FiefdomSystem
 
         BuildSite? gate = null;
         float bestD2 = float.MaxValue;
-        foreach (var site in world.Buildings.All)
+        foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteGates)
         {
-            if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != town.Owner) continue;
-            if (!GateRecords.Contains(site.Record) || TownOf(world, site) != town.Number) continue;
+            if (site.Ruined) continue;
             float d2 = Vector3.DistanceSquared(site.Position, threat);
             if (d2 < bestD2)
             {
@@ -739,7 +740,7 @@ public sealed partial class FiefdomSystem
             foreach (var m in squad.Members)
             {
                 if (!charTable.TryResolveNext(m, out int s) || !charTable.Next[s].Alive) continue;
-                if (charTable.Cold(s) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold)
+                if (charTable.Cold(s) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner)
                 {
                     if (charTable.Cold(s) is { } other)
                         (left ??= []).Add($"{other.Name} ({(other.Medical is { Dead: false, Incapacitated: false } ? "not yours" : "down")})");
@@ -781,7 +782,7 @@ public sealed partial class FiefdomSystem
                 if (answer is not (MusterAnswer.Join or MusterAnswer.Shelter)) continue;
                 var rcid = world.LastingIds.Find(new LastingId(rlid));
                 if (rcid.IsNone || !charTable.TryResolveNext(rcid, out int rs) || !charTable.Next[rs].Alive) continue;
-                if (charTable.Cold(rs) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false } rcold) continue;
+                if (charTable.Cold(rs) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false } rcold || rcold.Faction != town.Owner) continue;
                 if (!InTown(charTable.Next[rs].Position, town)) continue;
                 if (answer == MusterAnswer.Join)
                 {
@@ -833,7 +834,7 @@ public sealed partial class FiefdomSystem
         public DecisionCheck CanRun(World world, int slot, int jobIndex)
         {
             var table = world.Characters;
-            if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, InCombat: false } cold)
+            if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, InCombat: false } cold || !IsHumanMember(world, cold))
                 return DecisionCheck.No("unavailable");
             if (!cold.CarriedBy.IsNone || table.Next[slot].Task == (byte)CharacterTask.Treat)
                 return DecisionCheck.No("busy");

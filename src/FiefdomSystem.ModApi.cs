@@ -157,7 +157,7 @@ public sealed partial class FiefdomSystem
         foreach (var m in squad.Members)
         {
             if (!table.TryResolveNext(m, out int slot) || !table.Next[slot].Alive) continue;
-            if (table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold) continue;
+            if (table.Cold(slot) is not { Medical.Dead: false } cold || cold.Faction != town.Owner) continue;
             if (SquadRegistry.IsAnimal(cold)) continue;
             ulong lastingId = world.LastingIds.GetOrGive(m).Value;
             _residents[lastingId] = new Resident(key, homeSite.Id, world.GameHours, cold.Name, FromPlayer: false);
@@ -166,6 +166,7 @@ public sealed partial class FiefdomSystem
             added++;
         }
 
+        RebuildBedFilter();
         TownOf(key).Tell(world.GameHours, $"{squad.Name} ({added}) joined the town on loan as {(role == LendRole.Guards ? "guards" : "residents")}");
         Log($"{town.Name}: lent squad {squad.Id} ({squad.Name}, {added} members) from {terms.LenderId} as {role} at {homeSite.Name} ({homeSite.Id})");
         _dirty = true;
@@ -189,21 +190,10 @@ public sealed partial class FiefdomSystem
                 ReleaseFromMuster(world, m);
                 if (!table.TryResolveNext(m, out int slot) || table.Cold(slot) is not { LastingId.IsNone: false } cold) continue;
                 ulong id = cold.LastingId.Value;
-                if (lent.Role == LendRole.Guards) HandInGuardUniform(world, cold, lent.HomeSite, lent.TownKey);
+                if (lent.Role == LendRole.Guards || IsGuard(id)) HandInGuardUniform(world, cold, lent.HomeSite, lent.TownKey);
                 else HandInJobUniform(world, cold, lent.TownKey, JobUniformKeyOf(world, id));
-                _holders.Remove(id);
-                _runners.Remove(id);
-                _pay.Remove(id);
-                _starvingSince.Remove(id);
-                _treating.Remove(id);
-                _kitTrips.Remove(id);
-                _kitWalking.Remove(id);
-                DropGiven(world, id);
                 cold.Orders &= ~Meitou.Simulation.Player.CharacterOrders.Passive;
-                _residents.Remove(id);
-                _patrolGuards.Remove(id);
-                _gateGuards.Remove(id);
-                _patrolWalks.Remove(id);
+                PurgeDepartedResident(world, id, lent.TownKey, m, keepFactionCaptain: true);
             }
 
             squad.ModTags.Remove(ModId);
@@ -454,15 +444,85 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Fills in a summary's post, shift, unpaid days, purse, whether they are at work and their errand.
     /// </summary>
-    ResidentSummary WithWork(World world, ResidentSummary summary) => summary with
+    ResidentSummary WithWork(World world, ResidentSummary summary)
     {
-        PostSite = _holders.TryGetValue(summary.LastingId, out var h) ? h.Site : "",
-        Shift = h?.Shift ?? Shift.Always,
-        UnpaidDays = _pay.TryGetValue(summary.LastingId, out var p) ? p.Unpaid : 0,
-        Purse = PurseOf(world, summary.LastingId)?.Money ?? 0,
-        AtWork = AtWorkBySchedule(world, summary.LastingId, summary.TownKey),
-        Errand = _errands.TryGetValue(summary.LastingId, out var e) ? e.Site : "",
-    };
+        ulong id = summary.LastingId;
+        string postSite = "";
+        var shift = Shift.Always;
+        if (_holders.TryGetValue(id, out var h))
+        {
+            postSite = h.Site;
+            shift = h.Shift;
+        }
+        else if (_gateGuards.TryGetValue(id, out var gg))
+        {
+            postSite = gg.Gate;
+            shift = GuardShiftOf(summary.TownKey, id);
+        }
+        else if (_patrolGuards.ContainsKey(id))
+        {
+            shift = GuardShiftOf(summary.TownKey, id);
+        }
+        else if (_patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id))
+        {
+            shift = PatrolHours(summary.TownKey) switch
+            {
+                Hours.Day => Shift.Day,
+                Hours.Night => Shift.Night,
+                _ => Shift.Always,
+            };
+        }
+        else if (_customJobHolders.TryGetValue(id, out var cjId) && _customJobs.TryGetValue(cjId, out var def))
+        {
+            shift = CustomJobShiftOf(def, id);
+            foreach (var d in def.Duties)
+                if (d.Site.Length > 0) { postSite = d.Site; break; }
+        }
+        return summary with
+        {
+            PostSite = postSite,
+            Shift = shift,
+            UnpaidDays = _pay.TryGetValue(id, out var p) ? p.Unpaid : 0,
+            Purse = PurseOf(world, id)?.Money ?? 0,
+            AtWork = AtWorkBySchedule(world, id, summary.TownKey),
+            Errand = _errands.TryGetValue(id, out var e) ? e.Site : "",
+        };
+    }
+
+    Shift GuardShiftOf(string townKey, ulong id)
+    {
+        if (_gateGuards.TryGetValue(id, out var gg))
+        {
+            var gh = HoursOf(townKey, GateGuardLine + gg.Gate);
+            if (gh == Hours.Day) return Shift.Day;
+            if (gh == Hours.Night) return Shift.Night;
+            if (gh == Hours.TwoShifts)
+            {
+                int idx = 0;
+                foreach (var (gid, ginfo) in _gateGuards)
+                {
+                    if (ginfo.Town != townKey || ginfo.Gate != gg.Gate) continue;
+                    if (gid == id) return idx % 2 == 0 ? Shift.Day : Shift.Night;
+                    idx++;
+                }
+            }
+            return Shift.Always;
+        }
+        var ph = HoursOf(townKey, PatrolGuardLine + townKey);
+        if (ph == Hours.Day) return Shift.Day;
+        if (ph == Hours.Night) return Shift.Night;
+        if (ph == Hours.TwoShifts)
+        {
+            int idx = 0;
+            foreach (var (pid, ptown) in _patrolGuards)
+            {
+                if (ptown != townKey) continue;
+                if (pid == id) return idx % 2 == 0 ? Shift.Day : Shift.Night;
+                idx++;
+            }
+        }
+        return Shift.Always;
+    }
 
     /// <summary>
     /// Returns read-only summaries for all residents belonging to <paramref name="townKey"/>.

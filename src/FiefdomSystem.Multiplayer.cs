@@ -501,12 +501,15 @@ public sealed partial class FiefdomSystem
     internal bool CageAllowed(World world, string cageSiteId)
     {
         if (!FiefdomApi.HasCageFilters || string.IsNullOrEmpty(cageSiteId)) return true;
+        string? buildingId = CageBuildingOf(world, cageSiteId)?.Id;
         foreach (var (id, allows) in FiefdomApi.SnapshotCageFilters())
         {
             if (_brokenCageFilters.Contains(id)) continue;
             try
             {
                 if (!allows(world, cageSiteId)) return false;
+                if (buildingId is not null && !string.Equals(buildingId, cageSiteId, StringComparison.Ordinal) && !allows(world, buildingId))
+                    return false;
             }
             catch (Exception e)
             {

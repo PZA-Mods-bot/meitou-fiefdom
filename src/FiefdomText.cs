@@ -37,7 +37,9 @@ public ref struct TextPattern
 
     void Add<T>(T value, string? format)
     {
-        string text = value is IFormattable f ? f.ToString(format, CultureInfo.CurrentCulture) : value?.ToString() ?? "";
+        // Always format with InvariantCulture so stored TownState.News values (part of IStateHashed) are deterministic across OS locales
+        // and never emit locale-specific non-breaking space thousands separators that Kenshi bitmap fonts cannot draw.
+        string text = value is IFormattable f ? f.ToString(format, CultureInfo.InvariantCulture) : value?.ToString() ?? "";
         if (text.Length == 7 && FiefdomText.IsColour(text, 0))
         {
             _pattern.Append(text);
@@ -99,6 +101,9 @@ public static class FiefdomText
     /// </summary>
     public static void Load(Meitou.Modding.ModContext context, string domain)
     {
+        s_shown.Clear();
+        s_cut.Clear();
+        s_known = new HashSet<string>(StringComparer.Ordinal);
         s_english = context.Language.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
         if (s_english == 1) return;
         string locale = Path.Combine(context.Folder, "locale");
@@ -304,7 +309,7 @@ public static class FiefdomText
     {
         var context = FiefdomSystem.Context;
         if (context is not null && !English) return context.Plural(singular, plural, n, args);
-        return FillEnglish(n == 1 ? singular : plural, [.. args.Select(a => a is IFormattable f ? f.ToString(null, CultureInfo.CurrentCulture) : a?.ToString() ?? "")]);
+        return FillEnglish(n == 1 ? singular : plural, [.. args.Select(a => a is IFormattable f ? f.ToString(null, CultureInfo.InvariantCulture) : a?.ToString() ?? "")]);
     }
 
     /// <summary>The pattern with its values put in, untranslated (a value that is itself a <see cref="Sub"/> text in English too).</summary>

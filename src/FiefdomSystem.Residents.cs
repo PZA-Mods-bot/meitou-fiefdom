@@ -80,7 +80,7 @@ public sealed partial class FiefdomSystem
         if (cold.IsImprisoned || cold.InSomething == HeldState.Imprisoned)
         {
             bool inOwnTownCage = cold.InWhat is { Length: > 0 } cageId
-                && world.Buildings.Find(cageId) is { } cage
+                && CageBuildingOf(world, cageId) is { } cage
                 && cage.Owner == townOwner
                 && FindTown(world, townKey) is { } ownTown
                 && TownOf(world, cage) == ownTown.Number;
@@ -124,10 +124,11 @@ public sealed partial class FiefdomSystem
                 }
                 if (table.TryResolveNext(c, out int slot) && table.Cold(slot) is { } cold)
                 {
-                    if (cold.IsPlayer && cold.Medical is { Dead: false })
+                    if (IsHumanMember(world, cold) && cold.Medical is { Dead: false })
                     {
-                        DismissMember(world, c, cold.Faction);
-                        if (!cold.IsPlayer) _pendingDismiss.Remove(pid);
+                        int prevFaction = cold.Faction;
+                        DismissMember(world, c, prevFaction);
+                        if (cold.Faction != prevFaction) _pendingDismiss.Remove(pid);
                     }
                     else
                     {
@@ -256,8 +257,11 @@ public sealed partial class FiefdomSystem
                 _starvingSince.Remove(id);
                 continue;
             }
+            int ownerFaction = TownOwnerIndex(world, r.Town);
             var c = world.LastingIds.Find(new LastingId(id));
-            if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false } medical })
+            if (c.IsNone || !table.TryResolveNext(c, out int slot)
+                || table.Cold(slot) is not { Medical: { Dead: false } medical } rcold
+                || rcold.Faction != ownerFaction)
             {
                 _starvingSince.Remove(id);
                 continue;
@@ -276,17 +280,13 @@ public sealed partial class FiefdomSystem
             double personalLimit = DecideHungerPatience(world, id, r.Town, limit);
             if (now - since < personalLimit || _player is null || !CanLeaveOrEvict(world, id)) continue;
 
-            if (table.Cold(slot) is { } leavingCold)
-            {
-                if (IsGuard(id)) HandInGuardUniform(world, leavingCold, r.Home, r.Town);
-                else HandInJobUniform(world, leavingCold, r.Town, JobUniformKeyOf(world, id));
-            }
-            DismissMember(world, c, TownOwnerIndex(world, r.Town));
-            if (table.Cold(slot) is { IsPlayer: true }) continue;
+            bool wasGuard = IsGuard(id);
+            DismissMember(world, c, ownerFaction);
+            if (table.Cold(slot) is { } stayed && stayed.Faction == ownerFaction) continue;
 
-            _residents.Remove(id);
-            ClearGuardTracking(world, id);
-            _starvingSince.Remove(id);
+            if (wasGuard && table.Cold(slot) is { } leavingCold)
+                HandInGuardUniform(world, leavingCold, r.Home, r.Town);
+            PurgeDepartedResident(world, id, r.Town, c);
             var state = TownOf(r.Town);
             state.Leavings.Add(now);
             string townName = FindTown(world, r.Town)?.Name ?? r.Town;

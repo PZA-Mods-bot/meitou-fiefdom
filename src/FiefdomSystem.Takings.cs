@@ -66,7 +66,7 @@ public sealed partial class FiefdomSystem : ITradeObserver
             && world.Squads.Find(sc.SquadId) is { OwnPurse: true })
             return;
         // Skip deals where the buyer is one of the player's own squads without its own purse (player's money paid the player).
-        if (world.Characters.TryResolveNext(sale.Buyer.Character, out int bs) && world.Characters.Cold(bs) is { IsPlayer: true } bc
+        if (world.Characters.TryResolveNext(sale.Buyer.Character, out int bs) && world.Characters.Cold(bs) is { } bc && bc.Faction == town.Owner
             && (world.Squads.Find(bc.SquadId) is not { OwnPurse: true }))
             return;
         RecordDirectTaking(key, sale.Price);

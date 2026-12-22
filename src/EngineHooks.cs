@@ -15,6 +15,8 @@ namespace Fiefdom;
 /// </summary>
 public static class EngineHooks
 {
+    static readonly Vector4 SlaveSubtitleColour = new(0.86f, 0.72f, 0.42f, 1f);
+
     /// <summary>
     /// The player-given custom name on <paramref name="site"/>, or null when unnamed.
     /// </summary>
@@ -66,9 +68,14 @@ public static class EngineHooks
     }
 
     /// <summary>
+    /// Localized "Slave" subtitle for managed town slaves' overhead name tags.
+    /// </summary>
+    public static string SlaveSubtitle() => FiefdomText.T("Slave");
+
+    /// <summary>
     /// Registers the overhead name-tag override when the running MeitouClient supplies <c>UiRegistration.AddNameTagOverrides</c> (PR #2761),
-    /// forcing overhead names and a "Slave" subtitle on for managed town slaves belonging to the viewer's own faction. Compiled once at load time
-    /// with zero per-frame allocations.
+    /// forcing overhead names and a localized "Slave" subtitle on for managed town slaves belonging to the viewer's own faction. Compiled once
+    /// at load time with zero boxing on the fast path.
     /// </summary>
     public static void RegisterNameTagOverrides(UiRegistration registration)
     {
@@ -94,11 +101,31 @@ public static class EngineHooks
             var idProp = charProp?.PropertyType.GetProperty("Id", BindingFlags.Public | BindingFlags.Instance);
             if (charProp is null || showNamesProp is null || idProp is null) return;
 
-            object overValue = Activator.CreateInstance(overType)!;
-            overType.GetProperty("Visible", BindingFlags.Public | BindingFlags.Instance)?.SetValue(overValue, (bool?)true);
-            overType.GetProperty("Subtitle", BindingFlags.Public | BindingFlags.Instance)?.SetValue(overValue, "Slave");
-            overType.GetProperty("SubtitleColour", BindingFlags.Public | BindingFlags.Instance)?.SetValue(overValue, (Vector4?)new Vector4(0.86f, 0.72f, 0.42f, 1f));
-            object nullableOver = Activator.CreateInstance(retType, overValue)!;
+            var visibleProp = overType.GetProperty("Visible", BindingFlags.Public | BindingFlags.Instance);
+            var subtitleProp = overType.GetProperty("Subtitle", BindingFlags.Public | BindingFlags.Instance);
+            var colourProp = overType.GetProperty("SubtitleColour", BindingFlags.Public | BindingFlags.Instance);
+            var nullableCtor = retType.GetConstructor([overType]);
+
+            Expression whenTrue;
+            if (nullableCtor is not null && visibleProp is { CanWrite: true } && visibleProp.PropertyType == typeof(bool?) && subtitleProp is { CanWrite: true } && subtitleProp.PropertyType == typeof(string) && colourProp is { CanWrite: true } && colourProp.PropertyType == typeof(Vector4?))
+            {
+                var subtitleCall = Expression.Call(typeof(EngineHooks).GetMethod(nameof(SlaveSubtitle), BindingFlags.Public | BindingFlags.Static)!);
+                var init = Expression.MemberInit(
+                    Expression.New(overType),
+                    Expression.Bind(visibleProp, Expression.Constant((bool?)true, typeof(bool?))),
+                    Expression.Bind(subtitleProp, subtitleCall),
+                    Expression.Bind(colourProp, Expression.Constant((Vector4?)SlaveSubtitleColour, typeof(Vector4?))));
+                whenTrue = Expression.New(nullableCtor, init);
+            }
+            else
+            {
+                object overValue = Activator.CreateInstance(overType)!;
+                visibleProp?.SetValue(overValue, (bool?)true);
+                subtitleProp?.SetValue(overValue, SlaveSubtitle());
+                colourProp?.SetValue(overValue, (Vector4?)SlaveSubtitleColour);
+                object nullableOver = Activator.CreateInstance(retType, overValue)!;
+                whenTrue = Expression.Constant(nullableOver, retType);
+            }
 
             var ctxParam = Expression.Parameter(ctxType, "ctx");
             var charIdExpr = Expression.Property(Expression.Property(ctxParam, charProp), idProp);
@@ -106,7 +133,7 @@ public static class EngineHooks
             var helper = typeof(EngineHooks).GetMethod(nameof(ShouldShowSlaveNameTag), BindingFlags.Public | BindingFlags.Static)!;
             var body = Expression.Condition(
                 Expression.Call(helper, charIdExpr, showNamesExpr),
-                Expression.Constant(nullableOver, retType),
+                whenTrue,
                 Expression.Default(retType));
 
             var compiled = Expression.Lambda(funcType, body, ctxParam).Compile();

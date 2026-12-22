@@ -20,18 +20,24 @@ sealed class TownReserve
     int _kits;
 
     /// <summary>
+    /// Robot repair kits in town stock above those kept back for robotic residents and robotic town animals.
+    /// </summary>
+    int _robotKits;
+
+    /// <summary>
     /// For each item the town's machines use, the units in town stock above what they keep back (negative when short).
     /// </summary>
     readonly Dictionary<string, int> _machines = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The reserve of a town whose town stock is <paramref name="stock"/>: <paramref name="foodKept"/> food units and <paramref name="kitsKept"/>
-    /// first aid kits kept back, and for each item <paramref name="machineNeeds"/> names, that many units.
+    /// The reserve of a town whose town stock is <paramref name="stock"/>: <paramref name="foodKept"/> food units, <paramref name="kitsKept"/>
+    /// first aid kits, and <paramref name="robotKitsKept"/> robot repair kits kept back, plus each item <paramref name="machineNeeds"/> names.
     /// </summary>
-    public TownReserve(IEnumerable<Inventory> stock, int foodKept, int kitsKept, IReadOnlyDictionary<string, int> machineNeeds)
+    public TownReserve(IEnumerable<Inventory> stock, int foodKept, int kitsKept, IReadOnlyDictionary<string, int> machineNeeds, int robotKitsKept = 0)
     {
         _food = -foodKept;
         _kits = -kitsKept;
+        _robotKits = -robotKitsKept;
         foreach (var (record, units) in machineNeeds) _machines[record] = -units;
 
         foreach (var box in stock)
@@ -40,6 +46,7 @@ sealed class TownReserve
             {
                 if (item.IsFood) _food += item.Quantity;
                 if (IsFirstAidKit(item)) _kits += item.Quantity;
+                if (IsRobotKit(item)) _robotKits += item.Quantity;
                 if (_machines.ContainsKey(item.Record)) _machines[item.Record] += item.Quantity;
             }
         }
@@ -58,6 +65,7 @@ sealed class TownReserve
         int units = item.Quantity;
         if (item.IsFood) units = Math.Min(units, _food);
         if (IsFirstAidKit(item)) units = Math.Min(units, _kits);
+        if (IsRobotKit(item)) units = Math.Min(units, _robotKits);
         if (_machines.TryGetValue(item.Record, out int machines)) units = Math.Min(units, machines);
 
         return Math.Max(0, units);
@@ -70,6 +78,7 @@ sealed class TownReserve
     {
         if (item.IsFood) _food -= units;
         if (IsFirstAidKit(item)) _kits -= units;
+        if (IsRobotKit(item)) _robotKits -= units;
         if (_machines.ContainsKey(item.Record)) _machines[item.Record] -= units;
     }
 
@@ -77,4 +86,9 @@ sealed class TownReserve
     /// Whether an item is a first aid kit (the game's item function 1).
     /// </summary>
     public static bool IsFirstAidKit(ItemInstance item) => item.ItemFunction == ItemInfo.FirstAidKitFunction;
+
+    /// <summary>
+    /// Whether an item is a robot repair kit (the game's item function 12).
+    /// </summary>
+    public static bool IsRobotKit(ItemInstance item) => item.ItemFunction == ItemInfo.RobotKitFunction;
 }

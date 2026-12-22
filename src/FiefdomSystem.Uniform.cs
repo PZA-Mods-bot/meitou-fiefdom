@@ -209,7 +209,7 @@ public sealed partial class FiefdomSystem
             return;
         }
         var table = world.Characters;
-        if (!table.TryResolveNext(source, out int slot) || table.Cold(slot) is not { IsPlayer: true, Inventory: { } inv } cold) return;
+        if (!table.TryResolveNext(source, out int slot) || table.Cold(slot) is not { Inventory: { } inv } cold || cold.Faction != town.Owner) return;
 
         bool isSlave = jobKey == SlaveUniformKey;
         var entries = new List<string>();
@@ -243,8 +243,8 @@ public sealed partial class FiefdomSystem
         TraderTitleKey => "caravan trader",
         CaravanGuardTitleKey => "caravan guard",
         HandlerTitleKey => "beast handler",
-        PatrolLeaderTitleKey => "patrol leader",
-        RoadGuardTitleKey => "road guard",
+        PatrolLeaderTitleKey => "road patrol leader",
+        RoadGuardTitleKey => "road patrol guard",
         StewardTitleKey => "steward",
         _ when jobKey.StartsWith(CustomJobLine, StringComparison.Ordinal)
             && _customJobs.TryGetValue(jobKey[CustomJobLine.Length..], out var cjDef) => cjDef.Name,
@@ -304,7 +304,7 @@ public sealed partial class FiefdomSystem
             return;
         }
         var table = world.Characters;
-        if (!table.TryResolveNext(from, out int slot) || table.Cold(slot) is not { IsPlayer: true, Inventory: { } inv } cold) return;
+        if (!table.TryResolveNext(from, out int slot) || table.Cold(slot) is not { Inventory: { } inv } cold || cold.Faction != town.Owner) return;
         if (requireInTown && !InTown(table.Next[slot].Position, town)) return;
 
         var entries = new List<string>();
@@ -336,10 +336,9 @@ public sealed partial class FiefdomSystem
     List<(string Id, Inventory Stock)> ArmoriesOf(World world, BuildSite house)
     {
         var found = new List<(string Id, Inventory Stock)>();
-        foreach (var m in world.Machines.All)
+        foreach (var (m, site) in GetWorldIndex(world).HumanStorageMachines)
         {
-            if (!m.Data.IsStorage || m.Storage is not { } stock) continue;
-            if (world.Buildings.Find(m.Site) is { Complete: true } site && site.Parent == house.Id && site.Owner == house.Owner)
+            if (site.Parent == house.Id && site.Owner == house.Owner && m.Storage is { } stock)
                 found.Add((site.Id, stock));
         }
         found.Sort((a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
@@ -381,7 +380,7 @@ public sealed partial class FiefdomSystem
                 foreach (var member in squad.Members)
                 {
                     if (!table.TryResolveNext(member, out int slot) || !table.Next[slot].Alive) continue;
-                    if (table.Cold(slot) is not { IsPlayer: true, LastingId.IsNone: false, Medical.Dead: false, Inventory: { } inv } cold) continue;
+                    if (table.Cold(slot) is not { LastingId.IsNone: false, Medical.Dead: false, Inventory: { } inv } cold || cold.Faction != town.Owner) continue;
                     ulong id = cold.LastingId.Value;
                     // If this guard-class custom job holder has their own custom job uniform configured, let StepJobUniforms dress them instead.
                     if (_customJobHolders.TryGetValue(id, out var cjId) && state.JobUniforms.TryGetValue(CustomJobLine + cjId, out var cjU) && cjU.Count > 0)
@@ -537,6 +536,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void HandInGuardUniform(World world, CharacterCold cold, string houseId, string townKey)
     {
+        if (cold.Medical is { Dead: true }) return;
         if (!cold.LastingId.IsNone && IsResidentAwayCaptured(world, cold.LastingId.Value, townKey)) return;
         var state = TownOf(townKey);
         var entries = AllGuardUniformEntries(state);
@@ -555,6 +555,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void HandInUniform(World world, PlayerTown town, TownState state, CharacterCold cold, BuildSite? house, IReadOnlyList<string>? entriesOverride = null)
     {
+        if (cold.Medical is { Dead: true }) return;
         var entries = entriesOverride ?? state.Uniform;
         if (entries.Count == 0 || cold.Inventory is not { } inv) return;
         var armories = house is null ? [] : ArmoriesOf(world, house);
@@ -564,13 +565,7 @@ public sealed partial class FiefdomSystem
             if (UniformPieceOn(inv, slotName, record) is not { } piece) continue;
             Inventory? to = armories.FirstOrDefault(a => a.Stock.HasRoomIn(Carried, piece)).Stock;
             if (to is null && FindTidyBox(world, town.Number, piece) is { } boxId) to = world.Machines.Find(boxId)?.Storage;
-            if (to is null) continue;
-            inv.Remove(piece);
-            if (!to.AddTo(Carried, piece))
-            {
-                inv.Items.Add(piece);
-                continue;
-            }
+            if (to is null || ItemMoves.Move(inv, piece, 1, to, Carried) == 0) continue;
             handedIn = true;
             Log($"{cold.Name}: handed in the uniform's {piece.Name}");
             world.Machines.Touch();
@@ -583,7 +578,7 @@ public sealed partial class FiefdomSystem
     /// no porter is already bringing, taken from a town-stock box that is not an armory, and only when the porter has room for it. Returns the box to fetch from, the armory box to bring it
     /// to, and the record; null when no armory needs anything town stock has.
     /// </summary>
-    (string From, string To, string Record)? ArmoryNeed(World world, PlayerTown town, TownState state, Inventory porter)
+    (string From, string To, string Record, int Count)? ArmoryNeed(World world, PlayerTown town, TownState state, Inventory porter)
     {
         var townUniform = UniformOf(state).ToList();
         var gateUniform = state.JobUniforms.TryGetValue(GateGuardUniformKey, out var gateEntries) && gateEntries.Count > 0
@@ -621,15 +616,20 @@ public sealed partial class FiefdomSystem
                 }
                 if (missing == 0) continue;
                 int held = armories.Sum(a => a.Stock.Items.Where(i => i.Record == record).Sum(i => i.Quantity));
-                int coming = _rounds.Values.Count(r => r.SupplyRecord == record && r.TidyBox is { } to && armories.Any(a => a.Id == to));
-                if (held + coming >= missing) continue;
+                int coming = _rounds.Values
+                    .Where(r => r.SupplyRecord == record && r.TidyBox is { } to && armories.Any(a => a.Id == to))
+                    .Sum(r => Math.Max(1, r.PlannedUnits));
+                int deficit = missing - held - coming;
+                if (deficit <= 0) continue;
                 var source = TownStock(world, town.Number).FirstOrDefault(b => !allArmories.Contains(b.Site.Id) && b.Stock.Items.Any(i => i.Record == record));
                 if (source.Site is null) continue;
                 var sample = source.Stock.Items.First(i => i.Record == record);
                 if (!HasRoomForItem(porter, sample)) continue;
                 var target = armories.FirstOrDefault(a => a.Stock.HasRoomIn(Carried, sample));
                 if (target.Id is null) continue;
-                return (source.Site.Id, target.Id, record);
+                int available = source.Stock.Items.Where(i => i.Record == record).Sum(i => i.Quantity);
+                int count = Math.Min(deficit, available);
+                return (source.Site.Id, target.Id, record, Math.Max(1, count));
             }
         }
         return null;
@@ -672,7 +672,7 @@ public sealed partial class FiefdomSystem
 
                 var c = world.LastingIds.Find(new LastingId(id));
                 if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
-                if (table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false, Inventory: { } inv } cold) continue;
+                if (table.Cold(slot) is not { Medical.Dead: false, Inventory: { } inv } cold || cold.Faction != town.Owner) continue;
                 if (cold.InCombat || cold.Medical.Incapacitated || cold.InSomething != HeldState.None
                     || table.Next[slot].Task == (byte)CharacterTask.Sleep
                     || IsResidentAwayCaptured(world, id, state.Key)) continue;
@@ -694,7 +694,7 @@ public sealed partial class FiefdomSystem
                     if (rec.Town != state.Key) continue;
                     var c = world.LastingIds.Find(new LastingId(slaveId));
                     if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
-                    if (table.Cold(slot) is not { IsPlayer: false, Medical.Dead: false, Inventory: { } inv } cold) continue;
+                    if (table.Cold(slot) is not { Medical.Dead: false, Inventory: { } inv } cold || cold.Faction == town.Owner) continue;
                     if (cold.SlaveState != 1 || cold.SlaveOwner != town.Owner) continue;
                     if (cold.InCombat || cold.Medical.Incapacitated || table.Next[slot].Task == (byte)CharacterTask.Sleep) continue;
                     if (!InTown(table.Next[slot].Position, town)) continue;
@@ -862,6 +862,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void HandInJobUniform(World world, CharacterCold cold, string townKey, string? jobKey)
     {
+        if (cold.Medical is { Dead: true }) return;
         if (!cold.LastingId.IsNone && IsResidentAwayCaptured(world, cold.LastingId.Value, townKey)) return;
         if (string.IsNullOrEmpty(jobKey) || cold.Inventory is not { } inv) return;
         var state = TownOf(townKey);
@@ -875,12 +876,7 @@ public sealed partial class FiefdomSystem
             if (UniformPieceOn(inv, slotName, record) is not { LockedOn: false } piece) continue;
             if (FindTidyBox(world, town.Number, piece) is not { } boxId || allArmories.Contains(boxId)) continue;
             if (world.Machines.Find(boxId)?.Storage is not { } to || !to.HasRoomIn(Carried, piece)) continue;
-            inv.Remove(piece);
-            if (!to.AddTo(Carried, piece))
-            {
-                inv.Items.Add(piece);
-                continue;
-            }
+            if (ItemMoves.Move(inv, piece, 1, to, Carried) == 0) continue;
             handedIn = true;
             Log($"{cold.Name}: handed in the job uniform's {piece.Name}");
             world.Machines.Touch();

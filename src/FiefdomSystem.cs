@@ -81,7 +81,18 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     const int ClosedWindowRefreshEvery = 300;
 
     static int s_viewRequested;
+    static FiefdomSystem? s_uiSystem;
     long _lastViewBuildTick = -1000;
+    volatile FiefdomView _publishedView = FiefdomView.Empty;
+
+    bool IsUiSystem => ReferenceEquals(Volatile.Read(ref s_uiSystem), this);
+
+    void PublishBuiltView(World world)
+    {
+        var built = Build(world);
+        _publishedView = built;
+        if (IsUiSystem) View = built;
+    }
 
     /// <summary>
     /// Requests a fresh <see cref="View"/> snapshot on the next slow step (for example, when the player opens the Town window).
@@ -212,6 +223,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
         _hookWorld = world;
+        Interlocked.CompareExchange(ref s_uiSystem, this, null);
         s_byWorld.AddOrUpdate(world, this);
         foreach (var command in commands)
         {
@@ -327,6 +339,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             }
         }
         if (command.On != was) TownOf(key).Tell(world.GameHours, $"{ActorPrefix(world, command)}{(command.On ? "became a Fiefdom town" : "stopped being a Fiefdom town")}");
+        InvalidateWorldIndex();
         _dirty = true;
     }
 
@@ -388,9 +401,10 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         IsHumanFaction(world, town.Owner) && town.ModTags.TryGetValue(ModId, out string? tag) && tag.StartsWith(OnPrefix, StringComparison.Ordinal);
 
     /// <summary>
-    /// Publishes <see cref="View"/> into <see cref="WorldSnapshot.Extras"/> so a multiplayer server replicates it to replica clients.
+    /// Publishes this world's latest <see cref="FiefdomView"/> into <see cref="WorldSnapshot.Extras"/> so a multiplayer server replicates it to replica clients
+    /// without cross-world static leakage.
     /// </summary>
-    public object? Publish(World world) => View;
+    public object? Publish(World world) => _publishedView;
 
     /// <summary>
     /// The town's key from its tag (on or off), or null when it has none.
@@ -473,6 +487,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     void SlowWorldSteps(World world)
     {
         _hookWorld = world;
+        Interlocked.CompareExchange(ref s_uiSystem, this, null);
         long phase = world.Tick % SettlerEvery;
         bool settle = phase == 0;
         if (_captiveJobs.Count > 0) CatchCaptivePickups(world);
@@ -503,15 +518,15 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         bool built = world.Buildings.Revision != _seenRevision;
         bool dirtyOrBuilt = _dirty || built;
         bool simRefresh = dirtyOrBuilt || world.Tick % RefreshEvery == 0;
-        bool viewRequested = Interlocked.Exchange(ref s_viewRequested, 0) != 0;
+        bool viewRequested = IsUiSystem && Interlocked.Exchange(ref s_viewRequested, 0) != 0;
 
         if (!simRefresh)
         {
             if (settle) BuildStores(world, rebuildBoxes: StoresBoxesDue(world));
-            if (viewRequested && ReferenceEquals(_hookWorld, world))
+            if (viewRequested)
             {
                 _lastViewBuildTick = world.Tick;
-                View = Build(world);
+                PublishBuiltView(world);
             }
             return;
         }
@@ -524,14 +539,14 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
 
         bool viewDue = dirtyOrBuilt
             || viewRequested
-            || FiefdomUi.IsWindowOpen
+            || (IsUiSystem && FiefdomUi.IsWindowOpen)
             || MpBridge.SeatCount(world) > 1
             || world.Tick < _lastViewBuildTick
             || world.Tick - _lastViewBuildTick >= ClosedWindowRefreshEvery;
         if (viewDue)
         {
             _lastViewBuildTick = world.Tick;
-            View = Build(world);
+            PublishBuiltView(world);
         }
     }
 
@@ -574,6 +589,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     public void Ready(World world, bool fromSave)
     {
         _hookWorld = world;
+        Volatile.Write(ref s_uiSystem, this);
+        InvalidateWorldIndex();
         ConnectDynamicNamesFromWorld(world);
         _brokenDecisions.Clear();
         _brokenCrime.Clear();
@@ -593,6 +610,9 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _seenStates.Clear();
         _lastDistance.Clear();
         _trips.Clear();
+        _kitTripAmmo.Clear();
+        _kitFetchedHoldUntil.Clear();
+        _animalBoxSkip.Clear();
         ClearRunnersRuntime();
         _idleSince.Clear();
         ClearUnloadRuntime();
@@ -619,6 +639,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _slaveUnwatchedSince.Clear();
         _traderCooldown.Clear();
         _caravanReturnWalk.Clear();
+        _kitTripAmmo.Clear();
+        _kitFetchedHoldUntil.Clear();
         _bedHealing.Clear();
         _bedHealingReloadPending = true;
         _bedRedirected.Clear();
@@ -631,6 +653,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         ReattachLent(world);
         if (fromSave)
         {
+            MigrateLocalizedLineKeys(world);
             ClearMusterRowsOnLoad(world);
             AdoptReloadedBedHealers(world, clearPending: false);
             RecoverOrphanedTownAnimals(world);
@@ -638,7 +661,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         BuildStores(world, rebuildBoxes: true);
         RebuildBedFilter();
         _lastViewBuildTick = world.Tick;
-        View = Build(world);
+        PublishBuiltView(world);
     }
 
     /// <summary>
@@ -925,10 +948,20 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _slaves.Clear();
         _slaveUnwatchedSince.Clear();
         _townSlaveOwners = [];
-        MapHiddenCharacters = [];
+        _publishedView = FiefdomView.Empty;
+        _charTitles = [];
+        InvalidateWorldIndex();
+        if (IsUiSystem)
+        {
+            MapHiddenCharacters = [];
+            s_charTitles = [];
+            View = FiefdomView.Empty;
+            Interlocked.CompareExchange(ref s_uiSystem, null, this);
+        }
         _animals.Clear();
         _handlers.Clear();
         _handlerRounds.Clear();
+        _animalBoxSkip.Clear();
         _animalTrainedTick.Clear();
         _packManifests.Clear();
         _packCargoRepairPending = true;
@@ -957,6 +990,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _traderTrips.Clear();
         _traderCooldown.Clear();
         _caravanReturnWalk.Clear();
+        _kitTripAmmo.Clear();
+        _kitFetchedHoldUntil.Clear();
         _bedHealing.Clear();
         _bedHealingReloadPending = true;
         _directTakingsToday.Clear();

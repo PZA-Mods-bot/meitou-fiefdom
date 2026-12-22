@@ -117,14 +117,19 @@ public sealed partial class FiefdomSystem
     {
         public HandlerTask Task;
         public CharacterId Target;
+        public List<CharacterId>? FeedQueue;
+        public readonly Dictionary<string, int> CarriedFeed = new(StringComparer.Ordinal);
         public string? BoxId;
         public string? FeederId;
+        public int PlannedUnits = 1;
         public bool HasFood;
         public long StartedTick;
         public long LastWalkTick;
+        public long WalkLimit;
     }
 
     readonly Dictionary<ulong, HandlerRound> _handlerRounds = [];
+    readonly Dictionary<(ulong Id, string BoxId), long> _animalBoxSkip = [];
     readonly Dictionary<ulong, long> _animalTrainedTick = [];
     readonly Dictionary<ulong, List<string>> _packManifests = [];
     bool _packCargoRepairPending = true;
@@ -147,6 +152,12 @@ public sealed partial class FiefdomSystem
         int count = AnimalsOf(state.Key);
         if (count == 0 && state.AnimalCap <= 0) return 0;
         return Math.Max(1, (count + 3) / 4);
+    }
+
+    int EffectiveHandlerPlaces(TownState state)
+    {
+        int all = HandlerPlaces(state);
+        return PlacesLimit(state.Key, HandlerLine + state.Key) is { } lim ? Math.Min(all, lim) : all;
     }
 
     /// <summary>Whether an animal is wearing a backpack in its backpack_attach section.</summary>
@@ -285,7 +296,7 @@ public sealed partial class FiefdomSystem
     {
         var table = world.Characters;
         if (_player is null || !table.TryResolveNext(character, out int slot) || !table.Next[slot].Alive) return;
-        if (table.Cold(slot) is not { IsPlayer: true, DiedTick: < 0, IsImprisoned: false } cold || !SquadRegistry.IsAnimal(cold)) return;
+        if (table.Cold(slot) is not { DiedTick: < 0, IsImprisoned: false } cold || cold.Faction != town.Owner || !SquadRegistry.IsAnimal(cold)) return;
         if (world.Squads.Find(cold.SquadId) is not { Independent: false, Dead: false } fromSquad || fromSquad.Faction != town.Owner) return;
 
         ulong id = world.LastingIds.GetOrGive(character).Value;
@@ -295,9 +306,9 @@ public sealed partial class FiefdomSystem
         if (Vector2.Distance(new Vector2(at.X, at.Z), Centre(town)) > town.Radius) return;
 
         int controllable = 0;
-        for (int i = 0; i < table.Next.Length; i++)
+        for (int i = 0; i < table.HighWater; i++)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0 } other) continue;
+            if (!table.Next[i].Alive || table.Cold(i) is not { DiedTick: < 0 } other || other.Faction != town.Owner) continue;
             if (world.Squads.Find(other.SquadId) is { Independent: false, Dead: false } s && s.Faction == town.Owner) controllable++;
         }
         if (controllable <= 1)
@@ -341,12 +352,12 @@ public sealed partial class FiefdomSystem
     {
         var table = world.Characters;
         if (_player is null || !table.TryResolveNext(animal, out int slot) || !table.Next[slot].Alive) return;
-        if (table.Cold(slot) is not { IsPlayer: true, DiedTick: < 0, IsImprisoned: false, LastingId.IsNone: false } cold) return;
+        if (table.Cold(slot) is not { DiedTick: < 0, IsImprisoned: false, LastingId.IsNone: false } cold) return;
         ulong id = cold.LastingId.Value;
         if (!_animals.TryGetValue(id, out var rec) || !rec.FromPlayer) return;
 
         int ownerIndex = TownOwnerIndex(world, rec.Town);
-        if (!IsHumanFaction(world, ownerIndex)) return;
+        if (!IsHumanFaction(world, ownerIndex) || cold.Faction != ownerIndex) return;
         var seat = SeatOf(world, source);
 
         if (MpBridge.CappedHeads(world, ownerIndex) >= MpBridge.MaxFactionSize(world, ownerIndex, _data))
@@ -354,7 +365,7 @@ public sealed partial class FiefdomSystem
             PostFactionMessage(world, ownerIndex, "Your faction is at its maximum size.");
             return;
         }
-        int maxSquad = MpBridge.MaxSquadSize(_data);
+        int maxSquad = MpBridge.MaxSquadSize(world, _data);
         bool MayUseSquad(Squad s) => !s.Dead && !s.Independent && s.Faction == ownerIndex && s.Members.Count < maxSquad
             && seat.MayControl(s.Id);
         var active = world.Squads.Find(seat.Squad);
@@ -378,13 +389,15 @@ public sealed partial class FiefdomSystem
     void ApplyEvictAnimal(World world, CharacterId animal)
     {
         var table = world.Characters;
-        if (_player is null || !table.TryResolveNext(animal, out int slot) || table.Cold(slot) is not { IsPlayer: true, LastingId.IsNone: false } cold) return;
+        if (_player is null || !table.TryResolveNext(animal, out int slot) || table.Cold(slot) is not { LastingId.IsNone: false } cold || !IsHumanMember(world, cold)) return;
         ulong id = cold.LastingId.Value;
         if (!_animals.TryGetValue(id, out var rec)) return;
+        int ownerFaction = TownOwnerIndex(world, rec.Town);
+        if (cold.Faction != ownerFaction) return;
 
         ClearAnimalJobs(world, slot, cold);
-        DismissMember(world, animal, TownOwnerIndex(world, rec.Town));
-        if (cold.IsPlayer) return;
+        DismissMember(world, animal, ownerFaction);
+        if (cold.Faction == ownerFaction) return;
 
         _animals.Remove(id);
         _packManifests.Remove(id);
@@ -462,7 +475,7 @@ public sealed partial class FiefdomSystem
         int pickedSlot = -1;
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: false, Medical: { Dead: false, Incapacitated: false } } c) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: false, Medical: { Dead: false, Incapacitated: false } } c || IsHumanMember(world, c)) continue;
             if (!SquadRegistry.IsAnimal(c)) continue;
             picked = table.IdOf(s);
             pickedSlot = s;
@@ -507,16 +520,18 @@ public sealed partial class FiefdomSystem
     {
         if (world.Buildings.FindTown(townNum) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
         var state = TownOf(key);
-        if (_handlers.Count(h => h.Value == key) >= HandlerPlaces(state)) return;
+        if (_handlers.Count(h => h.Value == key) >= EffectiveHandlerPlaces(state)) return;
 
         string hLine = HandlerLine + key;
         ulong id = character.IsNone ? FirstEligibleIdle(world, key, hLine) : ResidentLasting(world, character);
-        if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, hLine, id)) return;
+        if (id == 0 || _residents[id].Town != key || _handlers.ContainsKey(id) || (character.IsNone && IsGuard(id))
+            || !EligibleForLine(world, key, hLine, id)) return;
         if (RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: false, automatic: false, out string? bhWhy))
         {
             if (bhWhy is not null) PostFactionMessage(world, town.Owner, bhWhy);
             return;
         }
+        if (!EnsureOffGuardDuty(world, town, id)) return;
 
         ClearOtherRoles(world, id);
         _handlers[id] = key;
@@ -539,8 +554,13 @@ public sealed partial class FiefdomSystem
         var c = world.LastingIds.Find(new LastingId(id));
         if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
         {
+            CancelButcherRound(world, id, slot, cold, dropRow: true);
             HandInJobUniform(world, cold, key, HandlerTitleKey);
             DropRow(world, slot, cold, BeastHandlerRow);
+        }
+        else
+        {
+            CancelButcherRound(world, id);
         }
         if (_residents.TryGetValue(id, out var r)) TownOf(key).Tell(world.GameHours, $"{r.Name} is no longer a beast handler");
         _dirty = true;
@@ -562,7 +582,7 @@ public sealed partial class FiefdomSystem
                 continue;
             }
             if (!world.Characters.TryResolveNext(c, out int slot) || !world.Characters.Next[slot].Alive
-                || world.Characters.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold)
+                || world.Characters.Cold(slot) is not { Medical.Dead: false } cold || !IsHumanMember(world, cold))
             {
                 _handlers.Remove(id);
                 _handlerRounds.Remove(id);
@@ -571,19 +591,22 @@ public sealed partial class FiefdomSystem
             if (!ShouldFiefdomPay(world, id)) continue;
             int wage = WorkerShiftWageOf(key) * 2;
             var pay = PayOf(id);
-            if (!TryPayRoleWage(world, id, key, wage, pay, world.Squads.Find(cold.SquadId), out _, out bool shouldLeave))
+            bool wasUnpaid = pay.Unpaid > 0;
+            if (TryPayRoleWage(world, id, key, wage, pay, world.Squads.Find(cold.SquadId), out _, out bool shouldLeave))
             {
-                if (shouldLeave)
-                {
-                    TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
-                    StopHandler(world, id);
-                    _pay.Remove(id);
-                    Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);
-                }
-                else if (StoppedUnpaid(id, pay.Unpaid))
-                {
-                    TownOf(key).Tell(world.GameHours, $"{r.Name} went unpaid and stopped working");
-                }
+                if (wasUnpaid && pay.Unpaid == 0) TownOf(key).Tell(world.GameHours, $"{r.Name} was paid and tends beasts again");
+                continue;
+            }
+            if (shouldLeave)
+            {
+                TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
+                StopHandler(world, id);
+                _pay.Remove(id);
+                Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);
+            }
+            else if (StoppedUnpaid(id, pay.Unpaid))
+            {
+                TownOf(key).Tell(world.GameHours, $"{r.Name} went unpaid and stopped working");
             }
         }
     }
@@ -592,21 +615,29 @@ public sealed partial class FiefdomSystem
     /// Counts player-packed trade goods in a pack animal's worn backpack matching <paramref name="allowed"/> (excluding weapons/armour, worth at
     /// least <see cref="TraderMinUnitValue"/>, keeping up to 2 food items for the animal's road rations).
     /// </summary>
-    int CountPackAnimalTradeGoods(Inventory inv, Goods allowed)
+    static bool IsPackSupplyItem(ItemInstance item) =>
+        IsFirstAidKit(item) || (item.ItemFunction == ItemInfo.SplintKitFunction && item.Charges > 0f) || IsRobotRepairKit(item);
+
+    int CountPackAnimalTradeGoods(Inventory inv, Goods allowed, bool isRobot = false)
     {
         Goods bagAllowed = allowed & ~(Goods.Weapons | Goods.Armour);
         if (bagAllowed == Goods.None || inv.Backpack?.Contents is not { } bag) return 0;
-        int keepFood = 2;
+        int keepFoodItems = isRobot ? 0 : 2;
+        float keepFoodNutr = isRobot ? 0f : 150f;
         int units = 0;
         foreach (var item in bag.Items)
         {
             if (PriceOf(item) < TraderMinUnitValue) continue;
             if ((KindOf(item) & bagAllowed) == 0) continue;
+            if (IsPackSupplyItem(item)) continue;
             int qty = item.Quantity;
-            if (KindOf(item) == Goods.Food && keepFood > 0)
+            if (KindOf(item) == Goods.Food && (keepFoodItems > 0 || keepFoodNutr > 0f))
             {
-                int save = Math.Min(keepFood, qty);
-                keepFood -= save;
+                float per = MathF.Max(item.Charges, 1f);
+                int byNutr = keepFoodNutr > 0f ? (int)MathF.Ceiling(keepFoodNutr / per) : 0;
+                int save = Math.Min(qty, Math.Max(keepFoodItems, byNutr));
+                keepFoodItems = Math.Max(0, keepFoodItems - save);
+                keepFoodNutr = MathF.Max(0f, keepFoodNutr - save * per);
                 qty -= save;
             }
             units += qty;
@@ -629,7 +660,7 @@ public sealed partial class FiefdomSystem
             var ac = world.LastingIds.Find(new LastingId(aid));
             if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive) continue;
             if (!InTown(table.Next[aslot].Position, town)) continue;
-            if (table.Cold(aslot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, Inventory: { } inv } acold) continue;
+            if (table.Cold(aslot) is not { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, Inventory: { } inv } acold || acold.Faction != town.Owner) continue;
             if (!HasBackpack(acold)) continue;
             PrunePackManifest(aid, inv);
 
@@ -641,7 +672,7 @@ public sealed partial class FiefdomSystem
             }
             if (bagAllowed != Goods.None && inv.Backpack?.Contents is { } bag)
             {
-                int keepFood = 2;
+                int keepFood = IsRoboticAnimal(acold) ? 0 : 2;
                 foreach (var item in bag.Items)
                 {
                     int qty = item.Quantity;
@@ -703,7 +734,7 @@ public sealed partial class FiefdomSystem
             if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive) continue;
             var apos = table.Next[aslot].Position;
             if (!InTown(apos, town)) continue;
-            if (table.Cold(aslot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, Inventory: { } inv } acold) continue;
+            if (table.Cold(aslot) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, Inventory: { } inv } acold || acold.Faction != town.Owner) continue;
             if (!acold.CarriedBy.IsNone || !HasBackpack(acold)) continue;
 
             PrunePackManifest(aid, inv);
@@ -728,7 +759,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         var ac = world.LastingIds.Find(new LastingId(animalId));
         if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive) return 0;
-        if (table.Cold(aslot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, Inventory: { } ainv } acold) return 0;
+        if (table.Cold(aslot) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, Inventory: { } ainv } acold || !IsHumanMember(world, acold)) return 0;
         if (!acold.CarriedBy.IsNone || !HasBackpack(acold)) return 0;
 
         if (ainv.Backpack?.Contents is not { } bagInv) return 0;
@@ -786,15 +817,17 @@ public sealed partial class FiefdomSystem
             if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive) continue;
             var apos = table.Next[aslot].Position;
             if (Vector2.DistanceSquared(new(apos.X, apos.Z), new(traderPos.X, traderPos.Z)) > NearbySq) continue;
-            if (table.Cold(aslot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, Inventory: { } inv }) continue;
+            if (table.Cold(aslot) is not { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, Inventory: { } inv } acold || !IsHumanMember(world, acold)) continue;
 
             var manifestCounts = new Dictionary<string, int>(StringComparer.Ordinal);
             if (_packManifests.TryGetValue(aid, out var pm))
                 foreach (string r in pm) manifestCounts[r] = manifestCounts.GetValueOrDefault(r) + 1;
 
+            bool robotPack = IsRoboticAnimal(acold);
             void ScoreBox(Inventory box, bool mainOnly, bool checkExtra)
             {
-                int keepFood = 2;
+                int keepFoodItems = robotPack ? 0 : 2;
+                float keepFoodNutr = robotPack ? 0f : 150f;
                 foreach (var item in box.Items)
                 {
                     if (mainOnly && item.Section != "main") continue;
@@ -806,13 +839,16 @@ public sealed partial class FiefdomSystem
                         qty += mQty;
                     }
                     int rem = item.Quantity - qty;
-                    if (rem > 0 && checkExtra && bagAllowed != Goods.None && PriceOf(item) >= TraderMinUnitValue && (KindOf(item) & bagAllowed) != 0)
+                    if (rem > 0 && checkExtra && bagAllowed != Goods.None && !IsPackSupplyItem(item) && PriceOf(item) >= TraderMinUnitValue && (KindOf(item) & bagAllowed) != 0)
                     {
                         int extra = rem;
-                        if (KindOf(item) == Goods.Food && keepFood > 0)
+                        if (KindOf(item) == Goods.Food && (keepFoodItems > 0 || keepFoodNutr > 0f))
                         {
-                            int save = Math.Min(keepFood, extra);
-                            keepFood -= save;
+                            float per = MathF.Max(item.Charges, 1f);
+                            int byNutr = keepFoodNutr > 0f ? (int)MathF.Ceiling(keepFoodNutr / per) : 0;
+                            int save = Math.Min(extra, Math.Max(keepFoodItems, byNutr));
+                            keepFoodItems = Math.Max(0, keepFoodItems - save);
+                            keepFoodNutr = MathF.Max(0f, keepFoodNutr - save * per);
                             extra -= save;
                         }
                         qty += extra;
@@ -849,7 +885,7 @@ public sealed partial class FiefdomSystem
             var apos = table.Next[aslot].Position;
             float d2 = Vector2.DistanceSquared(new(apos.X, apos.Z), new(fromPos.X, fromPos.Z));
             if (d2 > nearbySq) continue;
-            if (table.Cold(aslot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, Inventory: { } inv } acold) continue;
+            if (table.Cold(aslot) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, Inventory: { } inv } acold || !IsHumanMember(world, acold)) continue;
             if (!acold.CarriedBy.IsNone) continue;
 
             bool hasCargo = false;
@@ -863,7 +899,7 @@ public sealed partial class FiefdomSystem
                         if (recs.Contains(it.Record) && it.Quantity > 0) { hasCargo = true; break; }
                 if (!hasCargo) pm.Clear();
             }
-            if (!hasCargo && CountPackAnimalTradeGoods(inv, traderGoods) > 0)
+            if (!hasCargo && CountPackAnimalTradeGoods(inv, traderGoods, IsRoboticAnimal(acold)) > 0)
                 hasCargo = true;
             if (!hasCargo) continue;
 
@@ -886,7 +922,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         var ac = world.LastingIds.Find(new LastingId(animalId));
         if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive) return 0;
-        if (table.Cold(aslot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, Inventory: { } ainv } acold) return 0;
+        if (table.Cold(aslot) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, Inventory: { } ainv } acold || !IsHumanMember(world, acold)) return 0;
         if (!acold.CarriedBy.IsNone) return 0;
 
         int movedTotal = 0;
@@ -927,17 +963,22 @@ public sealed partial class FiefdomSystem
         Goods bagAllowed = traderGoods & ~(Goods.Weapons | Goods.Armour);
         if (movedTotal < maxUnits && bagAllowed != Goods.None && ainv.Backpack?.Contents is { } extraBag)
         {
-            int keepFood = 2;
+            int keepFoodItems = IsRoboticAnimal(acold) ? 0 : 2;
+            float keepFoodNutr = IsRoboticAnimal(acold) ? 0f : 150f;
             for (int i = extraBag.Items.Count - 1; i >= 0 && movedTotal < maxUnits; i--)
             {
                 var item = extraBag.Items[i];
+                if (IsPackSupplyItem(item)) continue;
                 if (PriceOf(item) < TraderMinUnitValue) continue;
                 if ((KindOf(item) & bagAllowed) == 0) continue;
                 int avail = item.Quantity;
-                if (KindOf(item) == Goods.Food && keepFood > 0)
+                if (KindOf(item) == Goods.Food && (keepFoodItems > 0 || keepFoodNutr > 0f))
                 {
-                    int save = Math.Min(keepFood, avail);
-                    keepFood -= save;
+                    float per = MathF.Max(item.Charges, 1f);
+                    int byNutr = keepFoodNutr > 0f ? (int)MathF.Ceiling(keepFoodNutr / per) : 0;
+                    int save = Math.Min(avail, Math.Max(keepFoodItems, byNutr));
+                    keepFoodItems = Math.Max(0, keepFoodItems - save);
+                    keepFoodNutr = MathF.Max(0f, keepFoodNutr - save * per);
                     avail -= save;
                 }
                 if (avail <= 0) continue;
@@ -983,7 +1024,7 @@ public sealed partial class FiefdomSystem
         {
             var ac = world.LastingIds.Find(new LastingId(aid));
             if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive) continue;
-            if (table.Cold(aslot) is not { IsPlayer: true, Inventory: { } ainv } || ainv.Backpack?.Contents is not { } bagInv) continue;
+            if (table.Cold(aslot) is not { Inventory: { } ainv } acold || !IsHumanMember(world, acold) || ainv.Backpack?.Contents is not { } bagInv) continue;
 
             int recovered = 0;
             // 1. Items inside Backpack.Contents with a non-backpack_content section (invisible in the backpack grid UI).
@@ -1032,7 +1073,7 @@ public sealed partial class FiefdomSystem
             foreach (var member in squad.Members)
             {
                 if (!table.TryResolveNext(member, out int slot) || !table.Next[slot].Alive) continue;
-                if (table.Cold(slot) is not { IsPlayer: true, DiedTick: < 0, Medical.Dead: false } cold) continue;
+                if (table.Cold(slot) is not { DiedTick: < 0, Medical.Dead: false } cold || !IsHumanMember(world, cold)) continue;
                 if (!SquadRegistry.IsAnimal(cold)) continue;
 
                 ulong lid = world.LastingIds.GetOrGive(member).Value;
@@ -1069,7 +1110,7 @@ public sealed partial class FiefdomSystem
                 continue;
             }
             if (!table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
-                || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold)
+                || table.Cold(slot) is not { Medical.Dead: false } cold || !IsHumanMember(world, cold))
             {
                 _animals.Remove(id);
                 _packManifests.Remove(id);
@@ -1151,7 +1192,7 @@ public sealed partial class FiefdomSystem
             }
             else if (rec.Role == AnimalRole.ModJob)
             {
-                if (rec.ModJobSite.Length == 0 || world.Buildings.Find(rec.ModJobSite) is not { Complete: true })
+                if (rec.ModJobSite.Length == 0 || world.Buildings.Find(rec.ModJobSite) is not { Complete: true, Destroyed: false })
                 {
                     ClearAnimalRole(world, id);
                 }
@@ -1179,7 +1220,7 @@ public sealed partial class FiefdomSystem
         }
         foreach (var (rid, r) in _residents)
         {
-            if (r.Town != townKey || !IsGuard(rid)) continue;
+            if (r.Town != townKey || !IsGuardOrCustomGuard(rid)) continue;
             var rc = world.LastingIds.Find(new LastingId(rid));
             if (!rc.IsNone && world.Characters.TryResolveNext(rc, out int rs) && world.Characters.Next[rs].Alive
                 && world.Characters.Cold(rs) is { Medical: { Dead: false, Incapacitated: false } })
@@ -1192,6 +1233,9 @@ public sealed partial class FiefdomSystem
 
     void StepHandlers(World world)
     {
+        if (_animalBoxSkip.Count > 0)
+            foreach (var (k, until) in _animalBoxSkip.ToList())
+                if (until <= world.Tick) _animalBoxSkip.Remove(k);
         if (_handlers.Count == 0 && _customJobHolders.Count == 0) return;
         _handlerStepScratch.Clear();
         foreach (var (hid, hkey) in _handlers) _handlerStepScratch.Add((hid, hkey, false));
@@ -1215,7 +1259,7 @@ public sealed partial class FiefdomSystem
                 continue;
             }
             if (!table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
-                || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold)
+                || table.Cold(slot) is not { Medical.Dead: false } cold || !IsHumanMember(world, cold))
             {
                 if (!isCustom) _handlers.Remove(id);
                 _handlerRounds.Remove(id);
@@ -1237,7 +1281,9 @@ public sealed partial class FiefdomSystem
 
             if (!_handlerRounds.TryGetValue(id, out var round))
             {
-                round = PlanHandlerRound(world, town, key);
+                // Built-in handlers finish an active butcher round before starting a new animal care round (custom-job duties stay hermetic).
+                if (!isCustom && _butcherRounds.ContainsKey(id)) continue;
+                round = PlanHandlerRound(world, town, key, id, table.Next[slot].Position, cold.Inventory);
                 if (round is not null)
                 {
                     _handlerRounds[id] = round;
@@ -1252,7 +1298,7 @@ public sealed partial class FiefdomSystem
 
             if (world.Tick - round.StartedTick > 3600)
             {
-                _handlerRounds.Remove(id);
+                EndHandlerRound(world, id, slot, cold);
                 continue;
             }
 
@@ -1260,35 +1306,180 @@ public sealed partial class FiefdomSystem
         }
     }
 
-    HandlerRound? PlanHandlerRound(World world, PlayerTown town, string townKey)
+    static bool IsValidAnimalFeed(ItemInstance item) =>
+        !item.LockedOn && !item.Death && item.Contents is null && item.Charges >= 5f
+        && item.ItemFunction is FeedSystem.FoodFunction or FeedSystem.RawFoodFunction;
+
+    static bool IsUsableCarriedAnimalFeed(ItemInstance item) =>
+        !item.LockedOn && !item.Death && item.Contents is null && item.Charges > 0.5f
+        && item.ItemFunction is FeedSystem.FoodFunction or FeedSystem.RawFoodFunction;
+
+    static bool HasAnimalFeedAnywhere(Inventory inv)
+    {
+        foreach (var (_, it) in CarriedItems(inv))
+            if (IsValidAnimalFeed(it)) return true;
+        return false;
+    }
+
+    static float AnimalReachFor(CharacterCold? targetCold, bool stopped)
+    {
+        float fp = targetCold is null ? 0f : MathF.Max(targetCold.FootprintRadius, targetCold.Race?.PathfindFootprintRadius ?? 0f);
+        return (stopped ? 50f : 36f) + MathF.Max(0f, fp);
+    }
+
+    static bool IsAnimalFeeder(BuildSite site, string baseName) =>
+        baseName.Contains("Animal Feeder", StringComparison.OrdinalIgnoreCase)
+        || site.Name.Contains("Animal Feeder", StringComparison.OrdinalIgnoreCase);
+
+    (BuildSite Site, Inventory Stock)? PickAnimalFeedBox(World world, PlayerTown town, ulong handlerId, Vector3 from, Inventory handlerInv, string? excludeId = null, Machine? feederMachine = null)
+    {
+        var needs = MachineNeeds(world, town.Number);
+        var stocks = TownStock(world, town.Number);
+        Dictionary<string, int>? totals = null;
+        if (needs.Count > 0)
+        {
+            totals = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (_, st) in stocks)
+                foreach (var it in st.Items)
+                    if (IsValidAnimalFeed(it))
+                        totals[it.Record] = totals.GetValueOrDefault(it.Record) + it.Quantity;
+        }
+        var from2 = new Vector2(from.X, from.Z);
+        BuildSite? bestSite = null;
+        Inventory? bestStock = null;
+        bool bestRaw = false;
+        bool bestSpare = false;
+        long bestVal = long.MaxValue;
+        float bestD2 = float.MaxValue;
+
+        foreach (var (site, stock) in stocks)
+        {
+            if (excludeId is not null && site.Id == excludeId) continue;
+            if (_animalBoxSkip.TryGetValue((handlerId, site.Id), out long skipUntil) && skipUntil > world.Tick) continue;
+            bool hasAny = false, hasRaw = false, hasSpare = false;
+            long minVal = long.MaxValue;
+            foreach (var it in stock.Items)
+            {
+                if (!IsValidAnimalFeed(it) || !HasRoomForItem(handlerInv, it)) continue;
+                if (feederMachine is not null && !feederMachine.Data.Accepts(it.Record, it.Type)) continue;
+                hasAny = true;
+                bool raw = it.ItemFunction == FeedSystem.RawFoodFunction;
+                bool spare = needs.Count == 0 || !needs.TryGetValue(it.Record, out int need)
+                    || (totals is not null && totals.GetValueOrDefault(it.Record) > need);
+                if (raw) hasRaw = true;
+                if (spare) hasSpare = true;
+                long itVal = PriceOf(it);
+                if (itVal < minVal) minVal = itVal;
+            }
+            if (!hasAny) continue;
+            float d2 = Vector2.DistanceSquared(from2, new(site.Position.X, site.Position.Z));
+            bool better = bestSite is null
+                || (hasSpare && !bestSpare)
+                || (hasSpare == bestSpare && (hasRaw && !bestRaw))
+                || (hasSpare == bestSpare && hasRaw == bestRaw && (d2 < bestD2 - 1f
+                    || (MathF.Abs(d2 - bestD2) <= 1f && (minVal < bestVal
+                        || (minVal == bestVal && StringComparer.Ordinal.Compare(site.Id, bestSite.Id) < 0)))));
+            if (better)
+            {
+                bestSite = site;
+                bestStock = stock;
+                bestRaw = hasRaw;
+                bestSpare = hasSpare;
+                bestVal = minVal;
+                bestD2 = d2;
+            }
+        }
+        return bestSite is not null && bestStock is not null ? (bestSite, bestStock) : null;
+    }
+
+    static int RoundCarriedAnimalFeed(Dictionary<string, int> carried, Inventory inv)
+    {
+        if (carried.Count == 0) return 0;
+        Dictionary<string, int>? byRec = null;
+        foreach (var (_, item) in CarriedItems(inv))
+        {
+            if (IsUsableCarriedAnimalFeed(item) && item.Quantity > 0 && carried.ContainsKey(item.Record))
+            {
+                byRec ??= new Dictionary<string, int>(StringComparer.Ordinal);
+                byRec[item.Record] = byRec.GetValueOrDefault(item.Record) + item.Quantity;
+            }
+        }
+        if (byRec is null) return 0;
+        int total = 0;
+        foreach (var (rec, qty) in byRec)
+            total += Math.Min(qty, carried.GetValueOrDefault(rec));
+        return total;
+    }
+
+    HandlerRound? PlanHandlerRound(World world, PlayerTown town, string townKey, ulong handlerId, Vector3 handlerPos, Inventory? handlerInv)
     {
         var table = world.Characters;
 
-        // 1. Feed hungry organic town animals inside town from town stock.
-        foreach (var (aid, rec) in _animals)
+        // 1. Feed hungry organic town animals inside town from town stock (skip digesting and backpack-fed animals; hungriest first, batched).
+        if (handlerInv is not null)
         {
-            if (rec.Town != townKey) continue;
-            var ac = world.LastingIds.Find(new LastingId(aid));
-            if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive) continue;
-            if (!InTown(table.Next[aslot].Position, town)) continue;
-            if (table.Cold(aslot) is not { Medical: { Dead: false, Hunger: < Hungry } } acold || IsRoboticAnimal(acold)) continue;
-            var foodBox = TownStock(world, town.Number).FirstOrDefault(b => b.Stock.Items.Any(i => i.ItemFunction == FeedSystem.FoodFunction));
-            if (foodBox.Site is null) break;
-            return new HandlerRound { Task = HandlerTask.FeedAnimal, Target = ac, BoxId = foodBox.Site.Id, StartedTick = world.Tick };
-        }
+            var hungry = new List<(CharacterId Id, float Hunger)>();
+            foreach (var (aid, rec) in _animals)
+            {
+                if (rec.Town != townKey) continue;
+                var ac = world.LastingIds.Find(new LastingId(aid));
+                if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive) continue;
+                if (!InTown(table.Next[aslot].Position, town)) continue;
+                if (table.Cold(aslot) is not { Medical: { Dead: false, Hunger: < Hungry, Fed: <= 0 } } acold || IsRoboticAnimal(acold)) continue;
+                if (acold.Inventory is { } ainv && HasAnimalFeedAnywhere(ainv)) continue;
+                if (_handlerRounds.Values.Any(r => r.Task == HandlerTask.FeedAnimal && (r.Target == ac || (r.FeedQueue is { } q && q.Contains(ac))))) continue;
+                hungry.Add((ac, acold.Medical.Hunger));
+            }
+            if (hungry.Count > 0)
+            {
+                hungry.Sort(static (a, b) =>
+                {
+                    int cmp = a.Hunger.CompareTo(b.Hunger);
+                    return cmp != 0 ? cmp : a.Id.Slot.CompareTo(b.Id.Slot);
+                });
+                int batchCap = handlerInv.Backpack?.Contents is not null ? 6 : 4;
+                var batch = hungry.Take(batchCap).ToList();
+                var picked = PickAnimalFeedBox(world, town, handlerId, handlerPos, handlerInv);
+                if (picked is not null)
+                {
+                    var queue = batch.Count > 1 ? batch.Skip(1).Select(x => x.Id).ToList() : null;
+                    return new HandlerRound
+                    {
+                        Task = HandlerTask.FeedAnimal,
+                        Target = batch[0].Id,
+                        FeedQueue = queue,
+                        BoxId = picked.Value.Site.Id,
+                        PlannedUnits = batch.Count,
+                        HasFood = false,
+                        StartedTick = world.Tick,
+                    };
+                }
+            }
 
-        // 2. Top up an Animal Feeder marked town stock from another town-stock box holding food.
-        var feeders = TownStock(world, town.Number)
-            .Where(b => b.Site.Name.Contains("Animal Feeder", StringComparison.OrdinalIgnoreCase)
-                && b.Stock.Items.Where(i => i.ItemFunction == FeedSystem.FoodFunction).Sum(i => i.Quantity) < 4)
-            .ToList();
-        if (feeders.Count > 0)
-        {
-            var targetFeeder = feeders[0];
-            var foodSrc = TownStock(world, town.Number)
-                .FirstOrDefault(b => b.Site.Id != targetFeeder.Site.Id && b.Stock.Items.Any(i => i.ItemFunction == FeedSystem.FoodFunction));
-            if (foodSrc.Site is not null)
-                return new HandlerRound { Task = HandlerTask.FillFeeder, BoxId = foodSrc.Site.Id, FeederId = targetFeeder.Site.Id, StartedTick = world.Tick };
+            // 2. Top up an Animal Feeder marked town stock to 8 units (refill when < 4), counting both FoodFunction and valid RawFoodFunction.
+            foreach (var (site, fStock) in TownStock(world, town.Number))
+            {
+                if (!IsAnimalFeeder(site, BaseNameOf(site.Record))) continue;
+                if (_animalBoxSkip.TryGetValue((handlerId, site.Id), out long skipUntil) && skipUntil > world.Tick) continue;
+                if (world.Machines.Find(site.Id) is not { Closed: false } fMachine) continue;
+                int current = 0;
+                foreach (var it in fStock.Items)
+                    if (IsValidAnimalFeed(it)) current += it.Quantity;
+                if (current >= 4) continue;
+                int want = 8 - current;
+                var src = PickAnimalFeedBox(world, town, handlerId, handlerPos, handlerInv, excludeId: site.Id, feederMachine: fMachine);
+                if (src is not null)
+                {
+                    return new HandlerRound
+                    {
+                        Task = HandlerTask.FillFeeder,
+                        BoxId = src.Value.Site.Id,
+                        FeederId = site.Id,
+                        PlannedUnits = want,
+                        StartedTick = world.Tick,
+                    };
+                }
+            }
         }
 
         // 3. Basic beast training up to BeastTrainingCap (organic and robotic animals alike).
@@ -1301,7 +1492,7 @@ public sealed partial class FiefdomSystem
                 if (_animalTrainedTick.TryGetValue(aid, out long last) && world.Tick - last < 450) continue;
                 var ac = world.LastingIds.Find(new LastingId(aid));
                 if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive) continue;
-                if (table.Cold(aslot) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, Stats: { } stats } acold) continue;
+                if (table.Cold(aslot) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, Stats: { } stats }) continue;
                 if (!InTown(table.Next[aslot].Position, town)) continue;
                 if (NextTrainableStat(stats, cap) is not null)
                     return new HandlerRound { Task = HandlerTask.TrainAnimal, Target = ac, StartedTick = world.Tick };
@@ -1321,7 +1512,7 @@ public sealed partial class FiefdomSystem
                 StatsEnumerated.Strength => stats.Strength,
                 StatsEnumerated.Toughness => stats.Toughness,
                 StatsEnumerated.Athletics => stats.Athletics,
-                _ => stats.ToArray()[(int)stat],
+                _ => stats[stat],
             };
             if (v < lowest) { lowest = v; best = stat; }
         }
@@ -1343,26 +1534,57 @@ public sealed partial class FiefdomSystem
                     if (round.BoxId is null || world.Buildings.Find(round.BoxId) is not { Complete: true } boxSite
                         || world.Machines.Find(round.BoxId)?.Storage is not { } stock)
                     {
-                        _handlerRounds.Remove(id);
+                        EndHandlerRound(world, id, slot, cold);
                         return;
                     }
                     float dist = Vector2.Distance(new(pos.X, pos.Z), new(boxSite.Position.X, boxSite.Position.Z));
-                    if (dist <= 28f)
+                    float boxReach = table.Next[slot].Task != (byte)CharacterTask.GoTo ? 50f : PorterBoxReach;
+                    if (dist <= boxReach)
                     {
-                        var meal = stock.Items.FirstOrDefault(i => i.ItemFunction == FeedSystem.FoodFunction);
-                        if (meal is null || ItemMoves.Move(stock, meal, 1, inv, null) <= 0)
+                        Machine? feederMach = round.Task == HandlerTask.FillFeeder && round.FeederId is not null
+                            ? world.Machines.Find(round.FeederId) : null;
+                        int want = Math.Max(1, round.PlannedUnits) - RoundCarriedAnimalFeed(round.CarriedFeed, inv);
+                        int took = 0;
+                        var candidates = stock.Items
+                            .Where(i => IsValidAnimalFeed(i) && (feederMach is null || feederMach.Data.Accepts(i.Record, i.Type)))
+                            .OrderByDescending(i => i.ItemFunction == FeedSystem.RawFoodFunction)
+                            .ThenBy(i => PriceOf(i))
+                            .ToList();
+                        foreach (var meal in candidates)
                         {
-                            _handlerRounds.Remove(id);
-                            return;
+                            if (took >= want) break;
+                            if (!HasRoomForItem(inv, meal)) continue;
+                            int moved = MoveIntoCarrier(stock, meal, want - took, inv);
+                            if (moved > 0)
+                            {
+                                round.CarriedFeed[meal.Record] = round.CarriedFeed.GetValueOrDefault(meal.Record) + moved;
+                                took += moved;
+                            }
                         }
-                        world.Machines.Touch();
-                        round.HasFood = true;
-                        round.LastWalkTick = 0;
+                        if (took > 0)
+                        {
+                            world.Machines.Touch();
+                            round.HasFood = true;
+                            round.LastWalkTick = 0;
+                            round.WalkLimit = 0;
+                        }
+                        else
+                        {
+                            _animalBoxSkip[(id, round.BoxId)] = world.Tick + TidySkipTicks;
+                            EndHandlerRound(world, id, slot, cold);
+                        }
                     }
-                    else if (world.Tick - round.LastWalkTick > 180)
+                    else if (round.WalkLimit > 0 && world.Tick > round.WalkLimit)
                     {
-                        WalkForJob(world, slot, cold, (TaskType)BeastHandlerRow, boxSite.Position);
+                        _animalBoxSkip[(id, round.BoxId)] = world.Tick + TidySkipTicks;
+                        EndHandlerRound(world, id, slot, cold);
+                    }
+                    else if (round.LastWalkTick == 0 || table.Next[slot].Task != (byte)CharacterTask.GoTo)
+                    {
+                        WalkForJob(world, slot, cold, (TaskType)BeastHandlerRow, boxSite.Position, SpeedMode.Free);
                         round.LastWalkTick = world.Tick;
+                        if (round.WalkLimit == 0)
+                            round.WalkLimit = world.Tick + TidyWalkTimeoutTicks + (long)(TidyTicksPerUnit * dist);
                     }
                     return;
                 }
@@ -1370,23 +1592,44 @@ public sealed partial class FiefdomSystem
                 if (round.Task == HandlerTask.FillFeeder)
                 {
                     if (round.FeederId is null || world.Buildings.Find(round.FeederId) is not { Complete: true } fSite
-                        || world.Machines.Find(round.FeederId)?.Storage is not { } fStock)
+                        || world.Machines.Find(round.FeederId) is not { Closed: false, Storage: { } fStock } fMachine)
                     {
                         EndHandlerRound(world, id, slot, cold);
                         return;
                     }
                     float dist = Vector2.Distance(new(pos.X, pos.Z), new(fSite.Position.X, fSite.Position.Z));
-                    if (dist <= 28f)
+                    float feederReach = table.Next[slot].Task != (byte)CharacterTask.GoTo ? 50f : PorterBoxReach;
+                    if (dist <= feederReach)
                     {
-                        if (FindCarriedFood(inv) is { } found)
-                            ItemMoves.Move(found.Container, found.Item, 1, fStock, null);
-                        world.Machines.Touch();
+                        int movedTotal = 0;
+                        foreach (var (container, item) in CarriedItems(inv).ToList())
+                        {
+                            int tracked = round.CarriedFeed.GetValueOrDefault(item.Record);
+                            if (tracked <= 0 || !IsValidAnimalFeed(item)) continue;
+                            if (!fMachine.Data.Accepts(item.Record, item.Type)) continue;
+                            int put = ItemMoves.Move(container, item, Math.Min(item.Quantity, tracked), fStock, Carried);
+                            if (put > 0)
+                            {
+                                int left = tracked - put;
+                                if (left <= 0) round.CarriedFeed.Remove(item.Record);
+                                else round.CarriedFeed[item.Record] = left;
+                                movedTotal += put;
+                            }
+                        }
+                        if (movedTotal > 0) world.Machines.Touch();
                         EndHandlerRound(world, id, slot, cold);
                     }
-                    else if (world.Tick - round.LastWalkTick > 180)
+                    else if (round.WalkLimit > 0 && world.Tick > round.WalkLimit)
                     {
-                        WalkForJob(world, slot, cold, (TaskType)BeastHandlerRow, fSite.Position);
+                        _animalBoxSkip[(id, round.FeederId)] = world.Tick + TidySkipTicks;
+                        EndHandlerRound(world, id, slot, cold);
+                    }
+                    else if (round.LastWalkTick == 0 || table.Next[slot].Task != (byte)CharacterTask.GoTo)
+                    {
+                        WalkForJob(world, slot, cold, (TaskType)BeastHandlerRow, fSite.Position, SpeedMode.Free);
                         round.LastWalkTick = world.Tick;
+                        if (round.WalkLimit == 0)
+                            round.WalkLimit = world.Tick + TidyWalkTimeoutTicks + (long)(TidyTicksPerUnit * dist);
                     }
                     return;
                 }
@@ -1396,25 +1639,50 @@ public sealed partial class FiefdomSystem
                         || table.Cold(ts) is not { Medical: { Dead: false } med } tCold
                         || !InTown(table.Next[ts].Position, town))
                     {
-                        EndHandlerRound(world, id, slot, cold);
+                        AdvanceHandlerFeedQueue(world, id, slot, cold, round);
                         return;
                     }
                     var tPos = table.Next[ts].Position;
                     float dist = Vector2.Distance(new(pos.X, pos.Z), new(tPos.X, tPos.Z));
-                    if (dist <= 28f)
+                    float reach = AnimalReachFor(tCold, table.Next[slot].Task != (byte)CharacterTask.GoTo);
+                    if (dist <= reach)
                     {
-                        if (FindCarriedFood(inv) is { } found)
+                        if (FindTrackedAnimalFeed(round.CarriedFeed, inv) is { } found && med.Hunger < MedicalState.MaxHunger)
                         {
-                            inv.RemoveOne(found.Item);
-                            med.Hunger = MathF.Min(Meitou.Simulation.Bodies.MedicalState.MaxHunger, med.Hunger + 0.75f);
-                            Log($"{town.Name}: beast handler {cold.Name} fed {tCold.Name}");
+                            // Scale hunger strictly by real runtime Charges (100 charges = 1.0f), never deleting a 125-charge Ration Pack for +0.75.
+                            float needCharges = MathF.Max(1f, (MedicalState.MaxHunger - med.Hunger) * 100f);
+                            float used = MathF.Min(found.Item.Charges, needCharges);
+                            med.Hunger = MathF.Min(MedicalState.MaxHunger, med.Hunger + used * 0.01f);
+                            found.Item.Charges -= used;
+                            if (found.Item.Charges <= 0.5f)
+                            {
+                                if (found.Item.Quantity > 1)
+                                {
+                                    found.Item.Quantity -= 1;
+                                    found.Item.Charges = found.Item.MaxCharges;
+                                }
+                                else
+                                {
+                                    found.Container.Remove(found.Item);
+                                }
+                                int left = round.CarriedFeed.GetValueOrDefault(found.Item.Record) - 1;
+                                if (left <= 0) round.CarriedFeed.Remove(found.Item.Record);
+                                else round.CarriedFeed[found.Item.Record] = left;
+                            }
+                            Log($"{town.Name}: beast handler {cold.Name} fed {tCold.Name} ({used:0} nutrition)");
                         }
-                        EndHandlerRound(world, id, slot, cold);
+                        AdvanceHandlerFeedQueue(world, id, slot, cold, round);
                     }
-                    else if (world.Tick - round.LastWalkTick > 180)
+                    else if (round.WalkLimit > 0 && world.Tick > round.WalkLimit)
                     {
-                        WalkForJob(world, slot, cold, (TaskType)BeastHandlerRow, tPos);
+                        AdvanceHandlerFeedQueue(world, id, slot, cold, round);
+                    }
+                    else if (round.LastWalkTick == 0 || table.Next[slot].Task != (byte)CharacterTask.GoTo)
+                    {
+                        WalkForJob(world, slot, cold, (TaskType)BeastHandlerRow, tPos, SpeedMode.Free);
                         round.LastWalkTick = world.Tick;
+                        if (round.WalkLimit == 0)
+                            round.WalkLimit = world.Tick + TidyWalkTimeoutTicks + (long)(TidyTicksPerUnit * dist);
                     }
                     return;
                 }
@@ -1429,7 +1697,8 @@ public sealed partial class FiefdomSystem
                 }
                 var aPos = table.Next[ats].Position;
                 float td = Vector2.Distance(new(pos.X, pos.Z), new(aPos.X, aPos.Z));
-                if (td <= 32f)
+                float trainReach = AnimalReachFor(aCold, table.Next[slot].Task != (byte)CharacterTask.GoTo);
+                if (td <= trainReach)
                 {
                     if (NextTrainableStat(stats, cap) is { } stat)
                     {
@@ -1440,25 +1709,48 @@ public sealed partial class FiefdomSystem
                     }
                     EndHandlerRound(world, id, slot, cold);
                 }
-                else if (world.Tick - round.LastWalkTick > 180)
+                else if (round.WalkLimit > 0 && world.Tick > round.WalkLimit)
                 {
-                    WalkForJob(world, slot, cold, (TaskType)BeastHandlerRow, aPos);
+                    EndHandlerRound(world, id, slot, cold);
+                }
+                else if (round.LastWalkTick == 0 || table.Next[slot].Task != (byte)CharacterTask.GoTo)
+                {
+                    WalkForJob(world, slot, cold, (TaskType)BeastHandlerRow, aPos, SpeedMode.Free);
                     round.LastWalkTick = world.Tick;
+                    if (round.WalkLimit == 0)
+                        round.WalkLimit = world.Tick + TidyWalkTimeoutTicks + (long)(TidyTicksPerUnit * td);
                 }
                 return;
         }
     }
 
-    static (Inventory Container, ItemInstance Item)? FindCarriedFood(Inventory inv)
+    static (Inventory Container, ItemInstance Item)? FindTrackedAnimalFeed(Dictionary<string, int> carried, Inventory inv)
     {
-        var main = inv.Items.FirstOrDefault(i => i.ItemFunction == FeedSystem.FoodFunction);
-        if (main is not null) return (inv, main);
-        if (inv.Backpack?.Contents is { } bag)
+        foreach (var entry in CarriedItems(inv))
         {
-            var inner = bag.Items.FirstOrDefault(i => i.ItemFunction == FeedSystem.FoodFunction);
-            if (inner is not null) return (bag, inner);
+            if (IsUsableCarriedAnimalFeed(entry.Item) && carried.GetValueOrDefault(entry.Item.Record) > 0)
+                return entry;
         }
         return null;
+    }
+
+    void AdvanceHandlerFeedQueue(World world, ulong id, int slot, CharacterCold cold, HandlerRound round)
+    {
+        var table = world.Characters;
+        var inv = cold.Inventory;
+        while (round.FeedQueue is { Count: > 0 } && inv is not null && RoundCarriedAnimalFeed(round.CarriedFeed, inv) > 0)
+        {
+            var next = round.FeedQueue[0];
+            round.FeedQueue.RemoveAt(0);
+            if (!table.TryResolveNext(next, out int ns) || !table.Next[ns].Alive
+                || table.Cold(ns) is not { Medical: { Dead: false, Hunger: < Hungry, Fed: <= 0 } } nc
+                || IsRoboticAnimal(nc) || (nc.Inventory is { } ni && HasAnimalFeedAnywhere(ni))) continue;
+            round.Target = next;
+            round.LastWalkTick = 0;
+            round.WalkLimit = 0;
+            return;
+        }
+        EndHandlerRound(world, id, slot, cold);
     }
 
     void EndHandlerRound(World world, ulong id, int slot, CharacterCold cold)

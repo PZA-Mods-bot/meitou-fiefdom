@@ -3860,3 +3860,99 @@ msgstr "已付 {1} 开币，{2} 开币从今后工资中扣除"
 
 msgid "{1}c paid"
 msgstr "已付 {1} 开币"
+
+msgid "Town guard patrol"
+msgstr "城镇守卫巡逻"
+
+msgid "Paid from your money at each day change to every Road patrol leader and Road patrol guard. Three days unpaid and they leave."
+msgstr "每天换日时从你的资金中支付给每位道路巡逻队长和道路巡逻守卫。连续三天未付，他们就会离开。"
+
+msgid "{1} was paid and tends beasts again"
+msgstr "{1} 已领工资，重新开始照料牲畜"
+
+msgid "{1} was paid and is back on {2}"
+msgstr "{1} 已领工资，回到 {2}"
+
+msgid "{1} went unpaid and stopped working ({2})"
+msgstr "{1} 未领到工资，停止了工作（{2}）"
+
+msgid "{1} was paid and works as a jailor again"
+msgstr "{1} 已领工资，重新担任狱卒"
+
+msgid "{1} leads Road patrol {2}; pick its road on the Work tab (Road patrol leaders)"
+msgstr "{1} 带领道路巡逻队 {2}；请在工作标签页（道路巡逻队长）中选择路线"
+
+msgid "{1} is no longer a road patrol leader"
+msgstr "{1} 不再是道路巡逻队长"
+
+msgid "{1} is no longer a road patrol guard"
+msgstr "{1} 不再是道路巡逻守卫"
+
+msgid "{1} is now a road patrol leader"
+msgstr "{1} 现在是道路巡逻队长"
+
+msgid "{1} is now a road patrol guard"
+msgstr "{1} 现在是道路巡逻守卫"
+
+msgid "road patrol guards rearranged evenly over the road patrols at home"
+msgstr "已将道路巡逻守卫均匀分配到在家的巡逻队"
+
+msgid "{1} was paid and is back on road patrol"
+msgstr "{1} 已领工资，重返道路巡逻"
+
+msgid "caravan traders now trade with {1}"
+msgstr "商队商人现在与 {1} 交易"
+
+msgid "{1} is now a caravan trader"
+msgstr "{1} 现在是商队商人"
+
+msgid "{1} was paid and guards caravans again"
+msgstr "{1} 已领工资，重新护送商队"
+
+msgid "{1} is no longer a caravan trader"
+msgstr "{1} 不再是商队商人"
+
+msgid "{1} was paid and trades by caravan again"
+msgstr "{1} 已领工资，重新开展商队贸易"
+
+msgid "Prison Warden (Captain + Jailor + Town Guard)"
+msgstr "典狱长（队长 + 狱卒 + 城镇守卫）"
+
+msgid "Road patrol leaders"
+msgstr "道路巡逻队长"
+
+msgid "Road patrol guards"
+msgstr "道路巡逻守卫"
+
+msgid "road patrol leader, Road patrol {1} ({2})"
+msgstr "道路巡逻队长，道路巡逻队 {1}（{2}）"
+
+msgid "road patrol leader"
+msgstr "道路巡逻队长"
+
+msgid "road patrol guard, Road patrol {1}"
+msgstr "道路巡逻守卫，道路巡逻队 {1}"
+
+msgid "road patrol guard, in no patrol"
+msgstr "道路巡逻守卫，未编入巡逻队"
+
+msgid "{1}c/day (road: {2}c)"
+msgstr "{1} 开币/天（道路：{2} 开币）"
+
+msgid "1 road patrol guard"
+msgstr "1 名道路巡逻守卫"
+
+msgid "{1} road patrol guards"
+msgstr "{1} 名道路巡逻守卫"
+
+msgid "Feeds, heals, repairs, trains town animals up to skill {1}, and butchers fallen wild animals ({2}c/day)."
+msgstr "喂养、治疗、维修并训练城镇动物至技能 {1}，并宰杀倒下的野生动物（{2} 开币/天）。"
+
+msgid "No road patrols yet: assign a road patrol leader."
+msgstr "尚无道路巡逻队：请指派一名道路巡逻队长。"
+
+msgid "{1} resident enslaved or missing!"
+msgstr "{1} 名居民被奴役或失踪！"
+
+msgid "{1} residents enslaved or missing!"
+msgstr "{1} 名居民被奴役或失踪！"

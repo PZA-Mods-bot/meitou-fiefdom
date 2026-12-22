@@ -3876,3 +3876,99 @@ msgstr "{1} к уплачено, {2} к удержат из будущего ж�
 
 msgid "{1}c paid"
 msgstr "{1} к уплачено"
+
+msgid "Town guard patrol"
+msgstr "Патрулирование городской стражи"
+
+msgid "Paid from your money at each day change to every Road patrol leader and Road patrol guard. Three days unpaid and they leave."
+msgstr "Выплачивается из ваших денег при смене дня каждому командиру и стражнику дорожного патруля. Три дня без оплаты - и они уйдут."
+
+msgid "{1} was paid and tends beasts again"
+msgstr "{1} получил(а) жалование и снова ухаживает за зверями"
+
+msgid "{1} was paid and is back on {2}"
+msgstr "{1} получил(а) жалование и вернулся(лась) на пост {2}"
+
+msgid "{1} went unpaid and stopped working ({2})"
+msgstr "{1} не получил(а) жалование и прекратил(а) работу ({2})"
+
+msgid "{1} was paid and works as a jailor again"
+msgstr "{1} получил(а) жалование и снова работает тюремщиком"
+
+msgid "{1} leads Road patrol {2}; pick its road on the Work tab (Road patrol leaders)"
+msgstr "{1} возглавляет дорожный патруль {2}; выберите его дорогу на вкладке «Работа» (Командиры дорожных патрулей)"
+
+msgid "{1} is no longer a road patrol leader"
+msgstr "{1} больше не командир дорожного патруля"
+
+msgid "{1} is no longer a road patrol guard"
+msgstr "{1} больше не стражник дорожного патруля"
+
+msgid "{1} is now a road patrol leader"
+msgstr "{1} теперь командир дорожного патруля"
+
+msgid "{1} is now a road patrol guard"
+msgstr "{1} теперь стражник дорожного патруля"
+
+msgid "road patrol guards rearranged evenly over the road patrols at home"
+msgstr "стражники дорожных патрулей равномерно распределены по патрулям дома"
+
+msgid "{1} was paid and is back on road patrol"
+msgstr "{1} получил(а) жалование и снова в дорожном патруле"
+
+msgid "caravan traders now trade with {1}"
+msgstr "торговцы караванов теперь торгуют с {1}"
+
+msgid "{1} is now a caravan trader"
+msgstr "{1} теперь торговец каравана"
+
+msgid "{1} was paid and guards caravans again"
+msgstr "{1} получил(а) жалование и снова охраняет караваны"
+
+msgid "{1} is no longer a caravan trader"
+msgstr "{1} больше не торговец каравана"
+
+msgid "{1} was paid and trades by caravan again"
+msgstr "{1} получил(а) жалование и снова торгует караванами"
+
+msgid "Prison Warden (Captain + Jailor + Town Guard)"
+msgstr "Начальник тюрьмы (капитан + тюремщик + стражник)"
+
+msgid "Road patrol leaders"
+msgstr "Командиры дорожных патрулей"
+
+msgid "Road patrol guards"
+msgstr "Стражники дорожных патрулей"
+
+msgid "road patrol leader, Road patrol {1} ({2})"
+msgstr "командир дорожного патруля, дорожный патруль {1} ({2})"
+
+msgid "road patrol leader"
+msgstr "командир дорожного патруля"
+
+msgid "road patrol guard, Road patrol {1}"
+msgstr "стражник дорожного патруля, дорожный патруль {1}"
+
+msgid "road patrol guard, in no patrol"
+msgstr "стражник дорожного патруля, без патруля"
+
+msgid "{1}c/day (road: {2}c)"
+msgstr "{1} к/день (дорога: {2} к)"
+
+msgid "1 road patrol guard"
+msgstr "1 стражник дорожного патруля"
+
+msgid "{1} road patrol guards"
+msgstr "{1} стражников дорожных патрулей"
+
+msgid "Feeds, heals, repairs, trains town animals up to skill {1}, and butchers fallen wild animals ({2}c/day)."
+msgstr "Кормит, лечит, чинит и тренирует городских животных до навыка {1}, а также разделывает павших диких зверей ({2} к/день)."
+
+msgid "No road patrols yet: assign a road patrol leader."
+msgstr "Дорожных патрулей пока нет: назначьте командира дорожного патруля."
+
+msgid "{1} resident enslaved or missing!"
+msgstr "{1} житель порабощён или пропал!"
+
+msgid "{1} residents enslaved or missing!"
+msgstr "{1} жителей порабощено или пропало!"

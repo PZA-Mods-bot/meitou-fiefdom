@@ -56,9 +56,13 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } cold) continue;
-            if (world.Buildings.Find(cageId) is not { } site || site.Owner != town.Owner || TownOf(world, site) != town.Number) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } cold || cold.Faction == town.Owner) continue;
+            if (cold.Medical is { Dead: true } || Meitou.Simulation.Factions.SquadRegistry.IsAnimal(cold)) continue;
+            if (CageBuildingOf(world, cageId) is not { Complete: true, Destroyed: false } site || site.Owner != town.Owner || TownOf(world, site) != town.Number || !CageAllowed(world, cageId))
+                continue;
             ulong lid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
+            if (lid != 0 && _slaves.ContainsKey(lid)) continue;
+            if (cold.SlaveState != 0 && cold.SlaveOwner == town.Owner) continue;
             var sentence = lid != 0 && _sentences.TryGetValue(lid, out var mark) ? mark.Sentence : Sentence.None;
             list.Add(new FiefdomPrisonerInfo(table.IdOf(s), lid, cold.Name, cageId, sentence));
         }
@@ -162,7 +166,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         var cid = world.LastingIds.Find(new LastingId(lid));
         if (cid.IsNone || !table.TryResolveNext(cid, out int slot) || !table.Next[slot].Alive) return false;
-        if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, Inventory: { } inv } cold)
+        if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, Inventory: { } inv } cold || cold.Faction != town.Owner)
             return false;
         if (!InTown(table.Next[slot].Position, town)) return false;
         if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true, Money: > 0 } buyerSquad) return false;

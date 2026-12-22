@@ -288,7 +288,7 @@ public sealed partial class FiefdomSystem
                 || _lastFight.TryGetValue(state.Key, out long last) && world.Tick - last < FightOverTicks) continue;
             for (int s = 0; s < table.HighWater; s++)
             {
-                if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: false, Medical: { } medical, Inventory: { } inv } cold) continue;
+                if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: false, Medical: { } medical, Inventory: { } inv } cold || cold.Faction == town.Owner) continue;
                 if (!(medical.Dead || medical.Incapacitated) || !cold.CarriedBy.IsNone || SquadRegistry.IsAnimal(cold)) continue;
                 if (cold.SlaveState != 0 && cold.SlaveOwner == town.Owner) continue;
                 var pos = table.Next[s].Position;
@@ -361,9 +361,9 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: true, InWhat: { } cageId } cold) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } cold) continue;
             if (cold.Medical is { Dead: true } || SquadRegistry.IsAnimal(cold)) continue;
-            if (world.Buildings.Find(cageId) is not { Complete: true } site || !CageAllowed(world, cageId)) continue;
+            if (CageBuildingOf(world, cageId) is not { Complete: true, Destroyed: false } site || cold.Faction == site.Owner || !CageAllowed(world, cageId)) continue;
             int number = TownOf(world, site);
             if (number <= 0 || world.Buildings.FindTown(number) is not { } town || town.Owner != site.Owner || !IsFiefdom(world, town)
                 || KeyOf(town) is not { } key) continue;
@@ -486,9 +486,12 @@ public sealed partial class FiefdomSystem
         StopWalk(world, slot);
         if (!MpBridge.JoinPlayerSquad(world, _population, _data, id, homeSquad)) return false;
         GiveOwnName(world, id, cold, faction, usedNames);
-        CapSettlerCombatStats(world, id, cold);
+        CapSettlerCombatStats(world, id, cold, state);
+        ApplyGenerousWageSkills(world, state, id, cold);
         ulong lid = world.LastingIds.GetOrGive(id).Value;
         _residents[lid] = new Resident(state.Key, home.Site.Id, world.GameHours, cold.Name);
+        RebuildBedFilter();
+        _dirty = true;
         EmitTownEvent(world, FiefdomTownEventKind.SettlerAdmitted, state.Key, town.Name, actorLastingId: lid, detail: cold.Name);
         return true;
     }
@@ -520,7 +523,7 @@ public sealed partial class FiefdomSystem
 
             for (int s = 0; s < table.HighWater; s++)
             {
-                if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, Medical: { Dead: false } medical } cold) continue;
+                if (!table.Next[s].Alive || table.Cold(s) is not { Medical: { Dead: false } medical } cold || cold.Faction == town.Owner) continue;
                 var id = table.IdOf(s);
                 if (targeted.Contains(id)) continue;
                 var pos = table.Next[s].Position;
@@ -528,7 +531,7 @@ public sealed partial class FiefdomSystem
                 if (cold.IsImprisoned)
                 {
                     if (cold.LastingId.IsNone || !_sentences.TryGetValue(cold.LastingId.Value, out var mark) || mark.Sentence != Sentence.Execute) continue;
-                    if (cold.InWhat is not { } cageId || world.Buildings.Find(cageId) is not { Complete: true } site || TownOf(world, site) != town.Number
+                    if (cold.InWhat is not { } cageId || CageBuildingOf(world, cageId) is not { Complete: true, Destroyed: false } site || TownOf(world, site) != town.Number
                         || site.Owner != town.Owner || !CageAllowed(world, cageId)) continue;
                     (condemned ??= []).Add((id, pos, cold.Name, true));
                     continue;
@@ -565,14 +568,15 @@ public sealed partial class FiefdomSystem
         var list = new List<(ulong, CharacterId, int, Vector3)>();
         foreach (var (id, resident) in _residents)
         {
-            if (resident.Town != state.Key || !IsGuard(id) || _executions.ContainsKey(id)) continue;
+            if (resident.Town != state.Key || !IsGuardOrCustomGuard(id) || _executions.ContainsKey(id)) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
-            if (table.Cold(slot) is not { IsPlayer: true, InCombat: false, Medical: { Dead: false, Incapacitated: false } } cold || !cold.Carrying.IsNone) continue;
+            if (table.Cold(slot) is not { InCombat: false, Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner || !cold.Carrying.IsNone) continue;
             if (_captiveJobs.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id)
                 || _bedHealing.ContainsKey(id) || _hunts.ContainsKey(c)) continue;
             if (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0) continue;
-            if (table.Next[slot].Task == (byte)CharacterTask.Sleep || !GuardOnShift(world, state.Key, id)) continue;
+            bool onShift = ResidentOnShiftNow(world, id, state.Key);
+            if (table.Next[slot].Task == (byte)CharacterTask.Sleep || !onShift) continue;
             var at = table.Next[slot].Position;
             if (!InTown(at, town)) continue;
             list.Add((id, c, slot, at));

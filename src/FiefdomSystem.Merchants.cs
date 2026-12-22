@@ -506,10 +506,9 @@ public sealed partial class FiefdomSystem : IChooserOwner
     /// </summary>
     IEnumerable<(BuildSite Site, Inventory Stock)> TownStock(World world, int town)
     {
-        foreach (var m in world.Machines.All)
+        foreach (var (m, site) in GetWorldIndex(world).ForTown(town).CompleteMachines)
         {
             if (!m.Data.IsStorage || m.Storage is not { } stock) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
             if (IsTownStock(site)) yield return (site, stock);
         }
     }
@@ -532,16 +531,35 @@ public sealed partial class FiefdomSystem : IChooserOwner
     Dictionary<string, int> MachineNeeds(World world, int town)
     {
         var needs = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var m in world.Machines.All)
+        foreach (var (m, _) in GetWorldIndex(world).ForTown(town).CompleteMachines)
         {
             if (m.Inputs.Length == 0) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || !IsHumanFaction(world, site.Owner) || TownOf(world, site) != town) continue;
 
             foreach (var input in m.Inputs)
             {
                 if (input.Idle || string.IsNullOrEmpty(input.Item)) continue;
 
                 needs[input.Item] = needs.GetValueOrDefault(input.Item) + MachineFillsKept * input.Recipe.Capacity;
+            }
+        }
+
+        // Reserve 2 quivers of ammo per armed crossbow defender / turret gunner in this town so merchants and traders never sell the last bolts.
+        if (world.Buildings.FindTown(town) is { } ammoTown && KeyOf(ammoTown) is { } ammoKey)
+        {
+            var table = world.Characters;
+            foreach (var (rid, res) in _residents)
+            {
+                if (res.Town != ammoKey) continue;
+                bool defender = IsGuardOrCustomGuard(rid) || _caravanGuards.ContainsKey(rid) || _traders.ContainsKey(rid)
+                    || _patrolLeaders.ContainsKey(rid) || _roadGuards.ContainsKey(rid);
+                var rc = world.LastingIds.Find(new LastingId(rid));
+                if (rc.IsNone || !table.TryResolveNext(rc, out int rslot) || !table.Next[rslot].Alive
+                    || table.Cold(rslot) is not { Medical.Dead: false, Inventory: { } rinv } rcold) continue;
+                if (!defender && !IsTurretGunner(world, rid, rcold)) continue;
+                if (EquippedCrossbowAmmo(rinv) is not { Count: > 0 } ammoRecs) continue;
+                string? primaryAmmo = ammoRecs.OrderBy(a => a, StringComparer.Ordinal).FirstOrDefault();
+                if (!string.IsNullOrEmpty(primaryAmmo))
+                    needs[primaryAmmo] = needs.GetValueOrDefault(primaryAmmo) + 2;
             }
         }
 
@@ -562,7 +580,8 @@ public sealed partial class FiefdomSystem : IChooserOwner
             bool useGateUniform = gateUniform.Count > 0;
             if (state.Uniform.Count > 0)
             {
-                int guards = _residents.Count(r => r.Value.Town == key && IsGuard(r.Key) && (!useGateUniform || !IsGateGuard(r.Key)));
+                int guards = _residents.Count(r => r.Value.Town == key && ((IsGuard(r.Key) && (!useGateUniform || !IsGateGuard(r.Key)))
+                    || (IsGuardClassCustomHolder(r.Key) && (JobUniformKeyOf(world, r.Key) is not { } cjk || !state.JobUniforms.TryGetValue(cjk, out var cju) || cju.Count == 0))));
                 if (guards > 0)
                     foreach (var (_, record) in UniformOf(state)) needs[record] = needs.GetValueOrDefault(record) + guards;
             }
@@ -591,7 +610,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
                         needs[record] = needs.GetValueOrDefault(record) + count;
             }
         }
-        return new(boxes.Select(b => b.Stock), FoodReserve(world, key), KitReserve(key), needs);
+        return new(boxes.Select(b => b.Stock), FoodReserve(world, key), KitReserve(key), needs, RobotKitReserve(world, key));
     }
 
     /// <summary>
@@ -616,10 +635,16 @@ public sealed partial class FiefdomSystem : IChooserOwner
                 reserve ??= ReserveOf(world, town.Number, state.Key, boxes);
                 var sells = SellsAt(holder.Site);
                 int surplusPct = SurplusPercent(world, holderId, state.Key);
+                Inventory? merchantInv = null;
+                var mc = world.LastingIds.Find(new LastingId(holderId));
+                if (!mc.IsNone && world.Characters.TryResolveNext(mc, out int mslot) && world.Characters.Cold(mslot) is { Inventory: { } mi })
+                    merchantInv = mi;
                 foreach (var (site, stock) in boxes)
                 {
                     if (IsArmory(site)) continue;   // the guards' armory is never sold from
-                    if (stock.Items.Any(i => Wanted(i, sells, reserve) && shop.Stock.HasRoomIn("main", i) && WholesalePriceOf(i, surplusPct) <= squad.Money))
+                    if (stock.Items.Any(i => Wanted(i, sells, reserve) && shop.Stock.HasRoomIn("main", i)
+                        && (merchantInv is null || HasRoomForItem(merchantInv, i))
+                        && WholesalePriceOf(i, surplusPct) <= squad.Money))
                     {
                         _restockFrom[holder.Site] = site.Id;
                         break;
@@ -690,7 +715,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
     /// </summary>
     bool CarriesFor(CharacterCold cold, string counter) =>
         !cold.LastingId.IsNone && cold.Inventory is { } inv
-        && inv.Items.Any(i => i.Section == Carried && CarriedUnits(cold.LastingId.Value, i.Record) > 0);
+        && CarriedItems(inv).Any(p => CarriedUnits(cold.LastingId.Value, p.Item.Record) > 0);
 
     /// <summary>
     /// The serial part of the merchant's system: keeps merchant squads and faction shops in sync, runs trickle-in outside restocking, plans
@@ -750,12 +775,12 @@ public sealed partial class FiefdomSystem : IChooserOwner
             if (toCounter && ShopSquadOf(world, holder.Site) is { Shop: { } shop })
             {
                 int moved = 0;
-                foreach (var item in inv.Items.Where(i => i.Section == Carried).ToList())
+                foreach (var (container, item) in CarriedItems(inv).ToList())
                 {
                     int units = Math.Min(item.Quantity, CarriedUnits(id, item.Record));
                     if (units <= 0 || !shop.Stock.HasRoomIn("main", item)) continue;
 
-                    int put = ItemMoves.Move(inv, item, units, shop.Stock, null);
+                    int put = ItemMoves.Move(container, item, units, shop.Stock, null);
                     Carry(id, item.Record, -put);
                     moved += put;
                 }
@@ -776,13 +801,13 @@ public sealed partial class FiefdomSystem : IChooserOwner
                 foreach (var item in box.Items.ToList())
                 {
                     if (!Wanted(item, sells, reserve)) continue;
-                    if (!shopRoom.Stock.HasRoomIn("main", item) || !inv.HasRoomIn(Carried, item)) continue;
+                    if (!shopRoom.Stock.HasRoomIn("main", item) || !HasRoomForItem(inv, item)) continue;
 
                     long unitWholesale = WholesalePriceOf(item, SurplusPercent(world, id, holder.Town));
                     int affordable = (int)Math.Min(reserve.Spare(item), squad.Money / unitWholesale);
                     if (affordable <= 0) continue;
 
-                    int units = ItemMoves.Move(box, item, affordable, inv, Carried);
+                    int units = MoveIntoCarrier(box, item, affordable, inv);
                     if (units <= 0) continue;
 
                     long cost = unitWholesale * units;

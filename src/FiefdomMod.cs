@@ -23,9 +23,7 @@ public sealed class FiefdomMod : IMod
         FiefdomSystem.RollPurpose = context.RngPurpose;
         FiefdomSettings.Group = context.AddSettings(FiefdomSettings.Current);
         Placement.Register(context);
-        context.Log(GuardOptions.Available
-            ? "town squads get their own squad options"
-            : "this game has no per-squad options: town squads follow the player's AI tab");
+        context.Log("town squads get their own squad options");
         SortBuildings(context.Data);
         string settlers = SettlerData.Load(context.Data, context.Log);
         string catalog = ShopCatalog.Load(context.Data, context.Log);
@@ -146,8 +144,8 @@ public sealed class FiefdomMod : IMod
         AddRow(context, "Fiefdom: spawn test pack bull in squad (testing)", SpawnTestAnimalNow);
         AddRow(context, "Fiefdom: add a caravan trader (testing)", context => AddToLineNow(context, PostKind.Trader));
         AddRow(context, "Fiefdom: add a caravan guard (testing)", context => AddToLineNow(context, PostKind.CaravanGuard));
-        AddRow(context, "Fiefdom: add a patrol leader (testing)", context => AddToLineNow(context, PostKind.PatrolLeader));
-        AddRow(context, "Fiefdom: add a road guard (testing)", context => AddToLineNow(context, PostKind.RoadGuard));
+        AddRow(context, "Fiefdom: add a road patrol leader (testing)", context => AddToLineNow(context, PostKind.PatrolLeader));
+        AddRow(context, "Fiefdom: add a road patrol guard (testing)", context => AddToLineNow(context, PostKind.RoadGuard));
         AddRow(context, "Fiefdom: add a jailor (testing)", context => AddToLineNow(context, PostKind.Jailor));
         AddRow(context, "Fiefdom: add a gate guard (testing)", context => AddToLineNow(context, PostKind.GateGuard));
         AddRow(context, "Fiefdom: add a guard to the first guardhouse, by name (testing)", context =>
@@ -620,7 +618,7 @@ public sealed class FiefdomMod : IMod
         foreach (var town in FiefdomSystem.View.Details.Values.OrderBy(t => t.Number))
             if (town.People.Count > 0)
             {
-                var target = town.People.FirstOrDefault(p => !p.Post.StartsWith("trader (", StringComparison.Ordinal)) ?? town.People[0];
+                var target = town.People.FirstOrDefault(p => !p.Post.StartsWith("caravan trader", StringComparison.OrdinalIgnoreCase)) ?? town.People[0];
                 context.Enqueue(new Meitou.Simulation.Carrying.OpenLootOrder([], target.Id) { Tick = context.Tick });
                 return $"Opening inventory of {target.Name}.";
             }
@@ -777,8 +775,9 @@ public sealed class FiefdomMod : IMod
         if (town is null) return "No Fiefdom town.";
         if (w[0] == "new")
         {
-            context.Enqueue(new CreateCustomJob(town.Number, "Test job") { Tick = context.Tick });
-            return $"{town.Name}: custom job made.";
+            string baseKey = w.Length > 1 ? w[1].Trim() : "";
+            context.Enqueue(new CreateCustomJob(town.Number, "Test job", baseKey) { Tick = context.Tick });
+            return $"{town.Name}: custom job made{(baseKey.Length > 0 ? $" (baseline {baseKey})" : "")}.";
         }
         if (town.CustomJobs.Count == 0) return "No custom job.";
         var job = town.CustomJobs[^1];

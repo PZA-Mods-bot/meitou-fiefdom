@@ -379,7 +379,7 @@ public sealed partial class FiefdomSystem
             var downed = new List<(CharacterId Id, Vector3 Pos, string Name, bool Inside, bool MayCarryOut)>();
             for (int s = 0; s < table.HighWater; s++)
             {
-                if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: false } cold || cold.Medical is { Dead: true }) continue;
+                if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: false } cold || cold.Faction == playerFaction || cold.Medical is { Dead: true }) continue;
                 var pos = table.Next[s].Position;
                 float d2 = Vector2.DistanceSquared(new(pos.X, pos.Z), centre);
                 if (d2 > reach2) continue;
@@ -390,7 +390,7 @@ public sealed partial class FiefdomSystem
                 {
                     if (!cold.CarriedBy.IsNone || cold.InSomething == HeldState.Imprisoned) continue;
                     if (cold.InCombat && combat is not null && combat.StateOf(id) is { TargetSlot: >= 0 } cs
-                        && table.Next[cs.TargetSlot].Alive && table.Cold(cs.TargetSlot) is { IsPlayer: true })
+                        && table.Next[cs.TargetSlot].Alive && table.Cold(cs.TargetSlot) is { } targetCold && targetCold.Faction == playerFaction)
                     {
                         _foughtTown[id] = world.Tick;
                         fighting = true;
@@ -417,16 +417,16 @@ public sealed partial class FiefdomSystem
             var carrying = new List<(ulong Id, CharacterCold Cold, int Slot)>();
             foreach (var (id, resident) in _residents)
             {
-                if (resident.Town != state.Key || !IsGuard(id)) continue;
+                if (resident.Town != state.Key || !IsGuardOrCustomGuard(id)) continue;
                 var c = world.LastingIds.Find(new LastingId(id));
                 if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
-                if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold) continue;
+                if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != playerFaction) continue;
                 if (cold.InCombat) { fighting = true; continue; }
                 if (_captiveJobs.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id)
                     || _bedHealing.ContainsKey(id) || _hunts.ContainsKey(c) || _executions.ContainsKey(id)) continue;
                 if (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0)
                 {
-                    if (CarriesCaptive(table, cold)) PutCaptiveDown(world, c, slot, cold.Carrying);
+                    if (CarriesCaptive(table, cold, playerFaction)) PutCaptiveDown(world, c, slot, cold.Carrying);
                     continue;
                 }
                 if (!cold.Carrying.IsNone) { carrying.Add((id, cold, slot)); continue; }
@@ -450,12 +450,15 @@ public sealed partial class FiefdomSystem
 
             // Free cages in the town, nearest first is not needed: the cage order walks to the one named.
             var cages = new List<string>();
-            foreach (var site in world.Buildings.All)
+            if (AutoCagingAllowed(state))
             {
-                if (!site.Complete || site.Owner != playerFaction || TownOf(world, site) != town.Number || claimedCages.Contains(site.Id)
-                    || CageGivenUp(site.Id)) continue;
-                if (world.Fixtures.Find(site.Id) is { Kind: FixtureKind.Cage } cage && FixtureRegistry.IsFree(table, cage)
-                    && AutoCagingAllowed(state) && CageAllowed(world, site.Id)) cages.Add(site.Id);
+                var reservedCages = ReservedSlaveCages(world, town.Number, playerFaction);
+                foreach (var cage in TownCages(world, town.Number, playerFaction))
+                {
+                    if (claimedCages.Contains(cage.Id) || CageGivenUp(cage.Id) || reservedCages.Contains(cage.Id)) continue;
+                    if (FixtureRegistry.IsFree(table, cage) && CageAllowed(world, cage.Id))
+                        cages.Add(cage.Id);
+                }
             }
 
             // A guard still carrying a living captive (after a reload, or a hand-off from a fight) carries on to a cage. Only Fiefdom's own hauls give
@@ -463,7 +466,7 @@ public sealed partial class FiefdomSystem
             // out of town when the guard is inside it, else put down to be fetched later.
             foreach (var (id, cold, slot) in carrying)
             {
-                if (!CarriesCaptive(table, cold) || !table.TryResolveNext(cold.Carrying, out int bs) || table.Cold(bs) is not { } body) continue;
+                if (!CarriesCaptive(table, cold, playerFaction) || !table.TryResolveNext(cold.Carrying, out int bs) || table.Cold(bs) is not { } body) continue;
                 if (cages.Count == 0)
                 {
                     var at = table.Next[slot].Position;
@@ -596,7 +599,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         var gc = world.LastingIds.Find(new LastingId(guardId));
         if (gc.IsNone || !table.TryResolveNext(gc, out int slot) || !table.Next[slot].Alive
-            || table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold
+            || table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || !IsHumanMember(world, cold)
             || cold.InCombat)
         {
             Log($"{TownName(world, job.Town)}: {(_residents.TryGetValue(guardId, out var gr) ? gr.Name : "a guard")} stopped hauling {job.TargetName} (guard gone, down or fighting)");
@@ -696,15 +699,17 @@ public sealed partial class FiefdomSystem
                 // down to try later.
                 cage = null;
                 var town = FindTown(world, job.Town);
-                if (town is not null)
-                    foreach (var site in world.Buildings.All)
+                if (town is not null && AutoCagingAllowed(TownOf(KeyOf(town)!)))
+                {
+                    var reservedCages = ReservedSlaveCages(world, town.Number, town.Owner);
+                    foreach (var c in TownCages(world, town.Number, town.Owner))
                     {
-                        if (!site.Complete || site.Owner != town.Owner || TownOf(world, site) != town.Number) continue;
-                        if (world.Fixtures.Find(site.Id) is { Kind: FixtureKind.Cage } c && FixtureRegistry.IsFree(table, c)
-                            && AutoCagingAllowed(TownOf(KeyOf(town)!)) && CageAllowed(world, site.Id)
-                            && !CageGivenUp(site.Id) && !_captiveJobs.Values.Any(j => j != job && j.CageId == site.Id)
-                            && !_jailorRounds.Values.Any(r => r.CageId == site.Id)) { cage = c; break; }
+                        if (FixtureRegistry.IsFree(table, c) && CageAllowed(world, c.Id)
+                            && !CageGivenUp(c.Id) && !reservedCages.Contains(c.Id)
+                            && !_captiveJobs.Values.Any(j => j != job && j.CageId == c.Id)
+                            && !_jailorRounds.Values.Any(r => r.CageId == c.Id)) { cage = c; break; }
                     }
+                }
                 if (cage is null)
                 {
                     var at = table.Next[slot].Position;
@@ -781,9 +786,9 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Whether <paramref name="cold"/> is carrying a living, knocked-out non-player who is not imprisoned.
     /// </summary>
-    static bool CarriesCaptive(CharacterTable table, CharacterCold cold) =>
+    static bool CarriesCaptive(CharacterTable table, CharacterCold cold, int townOwner) =>
         !cold.Carrying.IsNone && table.TryResolveNext(cold.Carrying, out int bs) && table.Next[bs].Alive
-        && table.Cold(bs) is { IsPlayer: false, IsImprisoned: false, Medical: { Dead: false, Incapacitated: true } };
+        && table.Cold(bs) is { IsImprisoned: false, Medical: { Dead: false, Incapacitated: true } } b && b.Faction != townOwner;
 
     #endregion
 }

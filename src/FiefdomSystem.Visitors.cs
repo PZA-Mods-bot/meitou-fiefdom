@@ -88,10 +88,9 @@ public sealed partial class FiefdomSystem
     /// </summary>
     IEnumerable<(BuildSite Site, Inventory Stock)> PublicCounters(World world, PlayerTown town)
     {
-        foreach (var m in world.Machines.All)
+        foreach (var (m, site) in GetWorldIndex(world).ForTown(town.Number).CompleteMachines)
         {
             if (m.Data.Function != ShopCounterFunction || m.Storage is not { } stock) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || site.Owner != town.Owner) continue;
             if (!SellsToVisitors(world, town, site)) continue;
             yield return (site, stock);
         }
@@ -378,9 +377,9 @@ public sealed partial class FiefdomSystem
             if (world.Buildings.Find(id) is not { Complete: true, Destroyed: false, Ruined: false, Public: true } building) continue;
             if (TownOf(world, building) != town.Number) continue;
             var freeBeds = new List<Fixture>();
-            foreach (var site in world.Buildings.All)
+            foreach (var site in GetWorldIndex(world).ChildrenOf(id))
             {
-                if (site.Parent != id || !site.Complete || site.Destroyed || !IsBedAllowedForVisitor(site.Id)) continue;
+                if (!IsBedAllowedForVisitor(site.Id)) continue;
                 if (world.Fixtures.Find(site.Id + "@bed0") is { Kind: FixtureKind.Bed, Occupant.IsNone: true } bed) freeBeds.Add(bed);
             }
             if (freeBeds.Count > 0)
@@ -402,9 +401,9 @@ public sealed partial class FiefdomSystem
             if ((rules & BuildingRule.Guests) == 0) continue;
             if (world.Buildings.Find(id) is not { Complete: true, Destroyed: false, Ruined: false, Public: true } building) continue;
             if (TownOf(world, building) != town.Number) continue;
-            foreach (var site in world.Buildings.All)
+            foreach (var site in GetWorldIndex(world).ChildrenOf(id))
             {
-                if (site.Parent == id && site.Complete && !site.Destroyed && IsBedAllowedForVisitor(site.Id)
+                if (IsBedAllowedForVisitor(site.Id)
                     && world.Fixtures.Find(site.Id + "@bed0") is { Kind: FixtureKind.Bed })
                     return true;
             }
@@ -579,19 +578,17 @@ public sealed partial class FiefdomSystem
     /// Complete, standing player-owned furniture in <paramref name="town"/> that stands inside a complete public building (or outdoors in the
     /// public town); <see cref="ProductionSystem.CanSit"/> filters to chairs, stools and thrones and checks doors and occupancy.
     /// </summary>
-    static List<(BuildSite Site, bool Indoors)> PublicSeats(World world, PlayerTown town)
+    List<(BuildSite Site, bool Indoors)> PublicSeats(World world, PlayerTown town)
     {
         var list = new List<(BuildSite Site, bool Indoors)>();
-        foreach (var site in world.Buildings.All)
+        foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
         {
-            if (!site.Complete || site.Destroyed || site.Owner != town.Owner) continue;
             if (site.Parent is { } parentId)
             {
-                if (world.Buildings.Find(parentId) is not { Complete: true, Destroyed: false, Ruined: false, Public: true } parent) continue;
-                if (TownOf(world, parent) != town.Number) continue;
+                if (world.Buildings.Find(parentId) is not { Complete: true, Destroyed: false, Ruined: false, Public: true }) continue;
                 list.Add((site, true));
             }
-            else if (TownOf(world, site) == town.Number)
+            else
             {
                 list.Add((site, false));
             }

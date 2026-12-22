@@ -117,9 +117,22 @@ public sealed partial class FiefdomSystem
     internal int GuardDailyWageOf(string townKey) =>
         _towns.TryGetValue(townKey, out var st) ? GuardDailyWageOf(st) : Math.Clamp(FiefdomSettings.Current.GuardWagePerDay, MinGuardWage, MaxGuardWage);
 
-    /// <summary>Effective daily road patrol wage in cats for <paramref name="state"/> (follows guard override when set, else global patrol wage).</summary>
-    internal static int PatrolDailyWageOf(TownState state) =>
-        Math.Clamp(state.GuardWageOverride ?? FiefdomSettings.Current.PatrolWagePerDay, MinGuardWage, MaxGuardWage);
+    /// <summary>
+    /// Effective daily road patrol wage in cats for <paramref name="state"/>: uses the global road patrol wage when no per-town guard override is
+    /// set, and scales proportionally with the town's guard wage ratio when an override is active (so configured road patrol hazard pay scales
+    /// cleanly instead of dropping below town guard pay).
+    /// </summary>
+    internal static int PatrolDailyWageOf(TownState state)
+    {
+        int basePatrol = Math.Clamp(FiefdomSettings.Current.PatrolWagePerDay, MinGuardWage, MaxGuardWage);
+        if (state.GuardWageOverride is not { } guardOverride)
+            return basePatrol;
+        int baseGuard = Math.Clamp(FiefdomSettings.Current.GuardWagePerDay, MinGuardWage, MaxGuardWage);
+        if (baseGuard <= 0)
+            return Math.Clamp(guardOverride, MinGuardWage, MaxGuardWage);
+        int scaled = (int)Math.Round(basePatrol * ((double)Math.Clamp(guardOverride, MinGuardWage, MaxGuardWage) / baseGuard));
+        return Math.Clamp(scaled, MinGuardWage, MaxGuardWage);
+    }
 
     /// <summary>Effective daily road patrol wage in cats for town <paramref name="townKey"/>.</summary>
     internal int PatrolDailyWageOf(string townKey) =>
@@ -451,8 +464,6 @@ public sealed partial class FiefdomSystem
                 Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid, reason: leaveReason);
                 if (!_residents.ContainsKey(id))
                 {
-                    ClearOtherRoles(world, id);
-                    _pay.Remove(id);
                     state.Leavings.Add(world.GameHours);
                     Log($"{townName}: {r.Name} left town due to low {(guardRole ? "guard" : "worker")} wages (ratio {ratio:0.00})");
                     _dirty = true;
@@ -481,7 +492,6 @@ public sealed partial class FiefdomSystem
                                 reason: zeroRefusal ? "refuses guard duty for 0 cats" : "low guard pay");
                             if (!_residents.ContainsKey(id))
                             {
-                                _pay.Remove(id);
                                 state.Leavings.Add(world.GameHours);
                                 Log($"{townName}: {r.Name} left town after failing to step down from guards on low pay (ratio {ratio:0.00})");
                                 _dirty = true;

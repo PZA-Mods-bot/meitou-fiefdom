@@ -454,16 +454,20 @@ sealed class FiefdomUi : IUiExtension
         bool OwnsTownNumber(int townNum) =>
             !view.Details.TryGetValue(townNum, out var tv) || viewer.OwnsFaction(tv.OwnerFaction);
 
-        if (!target.IsPlayer)
+        if (view.Slaves.TryGetValue(target.Id, out int slaveTown))
         {
-            if (view.Slaves.TryGetValue(target.Id, out int slaveTown) && OwnsTownNumber(slaveTown))
-            {
-                var sid = target.Id;
-                var srows = new List<UiMenuVerb> { new("Manage inventory", () => Send(new Meitou.Simulation.Carrying.OpenLootOrder([], sid) { Tick = 0 })) };
-                if (CanManageTownNumber(slaveTown))
-                    srows.Add(new UiMenuVerb("Free slave", () => Send(new FreeTownSlave(slaveTown, sid) { Tick = 0 })));
-                return srows;
-            }
+            if (!OwnsTownNumber(slaveTown)) return [];
+            var sid = target.Id;
+            var srows = new List<UiMenuVerb> { new("Manage inventory", () => Send(new Meitou.Simulation.Carrying.OpenLootOrder([], sid) { Tick = 0 })) };
+            if (CanManageTownNumber(slaveTown))
+                srows.Add(new UiMenuVerb("Free slave", () => Send(new FreeTownSlave(slaveTown, sid) { Tick = 0 })));
+            return srows;
+        }
+        if (!target.IsPlayer
+            && !view.Animals.ContainsKey(target.Id)
+            && !view.Residents.ContainsKey(target.Id)
+            && !view.Settleable.Contains(target.Id))
+        {
             return [];
         }
 
@@ -1883,7 +1887,11 @@ sealed class FiefdomUi : IUiExtension
             FiefdomText.T(econ.WorkerWageStatus), econ.WorkerWageTone, "worker",
             "Per-town shift wage for workstations, town roles, and non-guard custom jobs. Higher pay attracts skilled workers and raises pull; stingy pay risks quitting.");
         ey = AddEconomyRow(econCard, keys, "ov-e-guard", ey, 1, cardKvW, canManage,
-            "Guard wage", FiefdomText.T($"{econ.EffectiveGuardWage}c/day"), econ.GuardWageOverride.HasValue,
+            "Guard wage",
+            econ.EffectivePatrolWage != econ.EffectiveGuardWage
+                ? FiefdomText.T($"{econ.EffectiveGuardWage}c/day (road: {econ.EffectivePatrolWage}c)")
+                : FiefdomText.T($"{econ.EffectiveGuardWage}c/day"),
+            econ.GuardWageOverride.HasValue,
             FiefdomText.T(econ.GuardWageStatus), econ.GuardWageTone, "guard",
             "Per-town daily wage for town guards, gate guards, guard custom jobs, and road patrols. Higher pay attracts tougher recruits and raises pull; low pay causes resignations.");
         AddEconomyRow(econCard, keys, "ov-e-inn", ey, 2, cardKvW, canManage,
@@ -2700,7 +2708,7 @@ sealed class FiefdomUi : IUiExtension
             foreach (var pt in line.Patrols)
             {
                 string leader = pt.Leader.Length > 0 ? pt.Leader : "no leader";
-                string guards = pt.Guards == 1 ? "1 road guard" : FiefdomText.T($"{pt.Guards} road guards");
+                string guards = pt.Guards == 1 ? "1 road patrol guard" : FiefdomText.T($"{pt.Guards} road patrol guards");
                 string regionSuffix = pt.RoadRegion.Length > 0 ? $" ({pt.RoadRegion})" : "";
                 string road = pt.RoadName.Length > 0 ? FiefdomText.T($"road to {pt.RoadName}{regionSuffix}") : "no road";
                 AddWrappedLines(into, keys, $"insp-patrol-{pt.Number}",
@@ -2709,13 +2717,15 @@ sealed class FiefdomUi : IUiExtension
         }
         else
         {
+            if (line.AllPlaces >= 0 && line.Kind is PostKind.Runner or PostKind.Jailor or PostKind.BeastHandler)
+                into.Children.Add(MakePlacesRow(keys, line, inspW));
             int roleDayWage = town.Economy.EffectiveWorkerWage * 2;
             int roadGuardDayWage = town.Economy.EffectivePatrolWage;
             string roleNote = line.Kind switch
             {
                 PostKind.Jailor => FiefdomText.T($"Cages hostiles and feeds prisoners ({roleDayWage}c/day)."),
                 PostKind.CaravanGuard => FiefdomText.T($"Each walks with their own caravan and rescues its downed ({roleDayWage}c/day). Click a guard's caravan to move them (* = set by hand)."),
-                PostKind.BeastHandler => FiefdomText.T($"Feeds and trains town animals up to skill {FiefdomSettings.Current.BeastTrainingCap} ({roleDayWage}c/day)."),
+                PostKind.BeastHandler => FiefdomText.T($"Feeds, heals, repairs, trains town animals up to skill {FiefdomSettings.Current.BeastTrainingCap}, and butchers fallen wild animals ({roleDayWage}c/day)."),
                 PostKind.Runner => FiefdomText.T($"Delivers food, tidies loose items (including near gates), fills workstations, and hauls to storage ({roleDayWage}c/day)."),
                 PostKind.RoadGuard => FiefdomText.T($"Each walks the road with their own Road patrol, keeping its hours, and carries its downed home ({roadGuardDayWage}c/day). Click a guard's patrol to move them (* = set by hand)."),
                 _ when line.Key.StartsWith(FiefdomSystem.PackAnimalLine, StringComparison.Ordinal) => "Pack animals wearing a backpack haul extra goods for their own caravan's trader. Click an animal's caravan to move it (* = set by hand).",
@@ -2739,7 +2749,7 @@ sealed class FiefdomUi : IUiExtension
             }
             if (line.Kind == PostKind.RoadGuard)
             {
-                string summary = line.Patrols.Count == 0 ? "No road patrols yet: assign a patrol leader."
+                string summary = line.Patrols.Count == 0 ? "No road patrols yet: assign a road patrol leader."
                     : string.Join("  ", line.Patrols.Select(pt => $"{pt.Number}: {(pt.Leader.Length > 0 ? pt.Leader : "no leader")} ({pt.Guards})"));
                 AddWrappedLines(into, keys, "insp-patrol-summary", summary, inspW, keys.Note, 0.85f, 17f);
                 var arrangeRow = new UiNode(keys.Node("insp-patrol-arrange")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
@@ -4683,9 +4693,11 @@ sealed class FiefdomUi : IUiExtension
     {
         var view = FiefdomSystem.View;
         if (view.Details.Count == 0) yield break;
+        var viewer = FiefdomSystem.LocalViewer;
         var colour = new Vector4(1f, 0.82f, 0.25f, 1f);
         foreach (var town in view.Details.Values)
         {
+            if (!viewer.OwnsFaction(town.OwnerFaction)) continue;
             foreach (var line in town.Lines)
             {
                 if (line.Kind != PostKind.PatrolLeader) continue;

@@ -11,6 +11,7 @@ public sealed record OfferedJob(int Type, IReadOnlySet<string> Buildings, string
 
 /// <summary>
 /// The jobs code mods offer to people and animals, read once per world from <see cref="PlayerSystem.Extensions"/>.
+/// Multiple registrations sharing the same <c>TaskType</c> (for example, when an expansion mod extends another mod's building list) are merged cleanly.
 /// </summary>
 static class JobOffers
 {
@@ -27,7 +28,8 @@ static class JobOffers
         var all = Read();
         var people = all.Where(o => o.ForPeople).ToList();
         var animals = all.Where(o => o.ForAnimals).ToList();
-        s_byType = all.ToDictionary(o => o.Type);
+        s_byType = new Dictionary<int, OfferedJob>(all.Count);
+        foreach (var offer in all) s_byType[offer.Type] = offer;
         s_buildings = new HashSet<string>(people.SelectMany(o => o.Buildings), StringComparer.Ordinal);
         s_offers = people;
         s_animalOffers = animals;
@@ -86,15 +88,30 @@ static class JobOffers
         var offers = new List<OfferedJob>();
         if (s_player?.Extensions?.JobOffers is not { } list) return offers;
 
+        var indexByType = new Dictionary<int, int>();
         foreach (var offer in list)
         {
             bool forPeople = (offer.Takers & ModJobTakers.People) != 0;
             bool forAnimals = (offer.Takers & ModJobTakers.Animals) != 0;
             if (!forPeople && !forAnimals) continue;
+
+            int type = (int)offer.Type;
+            string caption = offer.Caption ?? "";
+            if (indexByType.TryGetValue(type, out int idx))
+            {
+                var prev = offers[idx];
+                var union = new HashSet<string>(prev.Buildings, StringComparer.Ordinal);
+                if (offer.Buildings is not null) union.UnionWith(offer.Buildings);
+                string mergedCaption = prev.Caption.Length > 0 ? prev.Caption : caption;
+                offers[idx] = new OfferedJob(type, union, mergedCaption, prev.ForPeople || forPeople, prev.ForAnimals || forAnimals);
+                continue;
+            }
+
             var buildings = offer.Buildings is null
                 ? new HashSet<string>(StringComparer.Ordinal)
                 : new HashSet<string>(offer.Buildings, StringComparer.Ordinal);
-            offers.Add(new OfferedJob((int)offer.Type, buildings, offer.Caption ?? "", forPeople, forAnimals));
+            indexByType[type] = offers.Count;
+            offers.Add(new OfferedJob(type, buildings, caption, forPeople, forAnimals));
         }
         return offers;
     }

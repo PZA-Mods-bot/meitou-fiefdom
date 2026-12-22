@@ -90,8 +90,10 @@ public sealed partial class FiefdomSystem
         public int GroundId;
         public string? TidyBox;
         public string? TidyRecord;
+        public List<string>? TidyRecords;
         public string? SupplyBox;
         public string? SupplyRecord;
+        public int PlannedUnits = 1;
         public bool Walking;
         public long WalkStarted;
         public long WalkLimit;
@@ -143,7 +145,7 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Horizontal radius for scooping additional loose ground items of the same record from the same pile on one tidy trip.
     /// </summary>
-    const float PileScoopRadius = 35f;
+    const float PileScoopRadius = 40f;
 
     /// <summary>
     /// Clears runtime-only porter and butcher skip caches on world load or reset.
@@ -193,7 +195,7 @@ public sealed partial class FiefdomSystem
         var state = TownOf(key);
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: false, Medical: { Dead: false, Incapacitated: false } } other)
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: false, Medical: { Dead: false, Incapacitated: false } } other || other.Faction == town.Owner)
                 continue;
             var op = table.Next[s].Position;
             if (Vector2.DistanceSquared(pos2, new(op.X, op.Z)) > r2) continue;
@@ -208,7 +210,13 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// How many porters a town may have: one for every five people at work or on guard, and at least one.
     /// </summary>
-    int RunnerPlaces(string key) => Math.Max(1, (_holders.Values.Count(h => h.Town == key) + _residents.Count(r => r.Value.Town == key && IsGuard(r.Key))) / 5 + 1);
+    int RunnerPlaces(string key) => Math.Max(1, _residents.Count(r => r.Value.Town == key && HasRole(r.Key) && !_runners.ContainsKey(r.Key)) / 5 + 1);
+
+    int EffectiveRunnerPlaces(string key)
+    {
+        int all = RunnerPlaces(key);
+        return PlacesLimit(key, RunnerLine + key) is { } lim ? Math.Min(all, lim) : all;
+    }
 
     /// <summary>
     /// Applies a porter line command; false when it is not one.
@@ -220,13 +228,15 @@ public sealed partial class FiefdomSystem
             case AddWorker add when add.Line.StartsWith(RunnerLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
-                if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)
-                    || _runners.Count(r => r.Value == key) >= RunnerPlaces(key)) return true;
+                if (id == 0 || _residents[id].Town != key || _runners.ContainsKey(id) || (add.Character.IsNone && IsGuard(id))
+                    || !EligibleForLine(world, key, add.Line, id)
+                    || _runners.Count(r => r.Value == key) >= EffectiveRunnerPlaces(key)) return true;
                 if (RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: false, automatic: false, out string? runWhy))
                 {
                     if (runWhy is not null) PostFactionMessage(world, town.Owner, runWhy);
                     return true;
                 }
+                if (!EnsureOffGuardDuty(world, town, id)) return true;
                 ClearOtherRoles(world, id);
                 _runners[id] = key;
                 TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} is now a town porter");
@@ -318,14 +328,22 @@ public sealed partial class FiefdomSystem
                 if (i.Section == "backpack_content") yield return (bag, i);
     }
 
+    static int CountFoodUnitsAnywhere(Inventory inv)
+    {
+        int total = 0;
+        foreach (var (_, i) in CarriedItems(inv))
+            if (i.IsFood && i.Charges > 0f && i.Quantity > 0) total += i.Quantity;
+        return total;
+    }
+
     /// <summary>
     /// The people of a town to bring a meal to now: its residents and guards (not robots, not an unpaid worker), in town, alive and awake, below
-    /// <see cref="BringFoodBelow"/> (counting food currently digesting) and carrying no food in pockets or backpack, nobody already being brought
-    /// one or on skip cooldown; in lasting-id order.
+    /// <see cref="BringFoodBelow"/> (or turret gunners keeping a 2-meal buffer below 2.45/2.55 so Acquire Food at 2.40 never pulls them off the wall),
+    /// counting food currently digesting, nobody already being brought one or on skip cooldown; sorted hungriest first (then by lasting id).
     /// </summary>
     List<ulong> NeedMeals(World world, PlayerTown town, string key, HashSet<ulong> served)
     {
-        var list = new List<ulong>();
+        var entries = new List<(ulong Id, float Hunger)>();
         var table = world.Characters;
         var centre = Centre(town);
         float r2 = town.Radius * town.Radius;
@@ -339,33 +357,42 @@ public sealed partial class FiefdomSystem
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
             if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } medical, Inventory: { } inv } cold || IsRobot(cold)) continue;
-            if (medical.Fed > 0 || medical.Hunger >= BringFoodBelow) continue;
-            if (HasFoodAnywhere(inv)) continue;
+            if (medical.Fed > 0) continue;
+            int foodUnits = CountFoodUnitsAnywhere(inv);
+            bool gunner = IsTurretGunner(world, id, cold);
+            bool needsMeal = gunner
+                ? (foodUnits == 0 && medical.Hunger < 2.55f) || (foodUnits < 2 && medical.Hunger < 2.45f)
+                : foodUnits == 0 && medical.Hunger < BringFoodBelow;
+            if (!needsMeal) continue;
             var at = table.Next[slot].Position;
             if (Vector2.DistanceSquared(new(at.X, at.Z), centre) > r2) continue;
-            list.Add(id);
+            entries.Add((id, medical.Hunger));
         }
 
-        // Also feed hungry living prisoners held in our town's cages when the town has no assigned jailor.
-        bool hasJailor = false;
-        foreach (var jk in _jailors.Values)
-            if (jk == key) { hasJailor = true; break; }
-        if (!hasJailor)
+        // Feed hungry living prisoners held in our town's cages when there is no active, conscious, paid jailor,
+        // and act as an emergency starvation backstop (< 1.45) even when a jailor is on duty.
+        bool hasJailor = ActiveJailorSquad(world, key) >= 0;
+        float prisonThreshold = hasJailor ? 1.45f : BringFoodBelow;
+        for (int s = 0; s < table.HighWater; s++)
         {
-            for (int s = 0; s < table.HighWater; s++)
-            {
-                if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: true, InWhat: { } cageId } pc || IsRobot(pc)) continue;
-                if (pc.Medical is not { Dead: false } med || med.Fed > 0 || med.Hunger >= BringFoodBelow) continue;
-                if (pc.Inventory is not { } pinv || HasFoodAnywhere(pinv)) continue;
-                if (world.Buildings.Find(cageId) is not { Complete: true } cageSite
-                    || cageSite.Owner != town.Owner || TownOf(world, cageSite) != town.Number || !CageAllowed(world, cageId)) continue;
-                var cid = table.IdOf(s);
-                if (IsClaimedByOtherJailor(cid)) continue;
-                ulong pid = world.LastingIds.GetOrGive(cid).Value;
-                if (served.Contains(pid) || (_mealSkip.TryGetValue(pid, out long pSkip) && pSkip > world.Tick)) continue;
-                list.Add(pid);
-            }
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } pc || pc.Faction == town.Owner || IsRobot(pc)) continue;
+            if (pc.Medical is not { Dead: false } med || med.Fed > 0 || med.Hunger >= prisonThreshold) continue;
+            if (pc.Inventory is not { } pinv || HasFoodAnywhere(pinv)) continue;
+            if (CageBuildingOf(world, cageId) is not { Complete: true, Destroyed: false } cageSite
+                || cageSite.Owner != town.Owner || TownOf(world, cageSite) != town.Number || !CageAllowed(world, cageId)) continue;
+            var cid = table.IdOf(s);
+            if (!hasJailor && IsClaimedByOtherJailor(cid)) continue;
+            ulong pid = world.LastingIds.GetOrGive(cid).Value;
+            if (served.Contains(pid) || (_mealSkip.TryGetValue(pid, out long pSkip) && pSkip > world.Tick)) continue;
+            entries.Add((pid, med.Hunger));
         }
+        entries.Sort(static (a, b) =>
+        {
+            int cmp = a.Hunger.CompareTo(b.Hunger);
+            return cmp != 0 ? cmp : a.Id.CompareTo(b.Id);
+        });
+        var list = new List<ulong>(entries.Count);
+        for (int i = 0; i < entries.Count; i++) list.Add(entries[i].Id);
         return list;
     }
 
@@ -373,13 +400,14 @@ public sealed partial class FiefdomSystem
     /// Whether a loose ground item should be left alone by porters: severed limbs, world/shop slot displays, camp debris, locked or non-empty
     /// containers, items owned by another faction, or classic junk (foul or rotten food, severed parts).
     /// </summary>
-    static bool IsTidyJunk(GroundItem g, int playerFaction)
+    bool IsTidyJunk(GroundItem g, int playerFaction)
     {
         if (g.Fall is not null || g.Slot is not null || g.Camp is not null) return true;
         if (g.OwnedBy >= 0 && g.OwnedBy != playerFaction) return true;
         var item = g.Item;
         if (item.LockedOn || item.Contents is not null) return true;
-        string name = item.Name;
+        string baseName = BaseNameOf(item.Record);
+        string name = baseName.Length > 0 ? baseName : item.Name;
         return name.Contains("Foul ", StringComparison.OrdinalIgnoreCase)
             || name.Contains("Rotten ", StringComparison.OrdinalIgnoreCase)
             || name.Contains("Severed ", StringComparison.OrdinalIgnoreCase);
@@ -394,34 +422,159 @@ public sealed partial class FiefdomSystem
     /// Finds a complete town-stock storage container in <paramref name="town"/>, not a guardhouse's armory, that accepts <paramref name="item"/>
     /// and has room for it: specialized storage (item-limited or non-Item record type) first, then general town-stock chests. Ties break by building id.
     /// </summary>
-    string? FindTidyBox(World world, int town, ItemInstance item)
+    string? FindTidyBox(World world, int town, ItemInstance item, Vector3? near = null, string? excludeBox = null)
     {
         string? bestSpec = null, bestGen = null;
-        foreach (var m in world.Machines.All)
+        float bestSpecD2 = float.MaxValue, bestGenD2 = float.MaxValue;
+        Vector2 from2 = near is { } np ? new(np.X, np.Z) : default;
+        bool useDist = near.HasValue;
+        foreach (var (m, site) in GetWorldIndex(world).ForTown(town).CompleteMachines)
         {
+            if (excludeBox is not null && site.Id == excludeBox) continue;
             if (!m.Data.IsStorage || m.Closed || m.Storage is not { } stock) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true, Destroyed: false } site || !IsHumanFaction(world, site.Owner)) continue;
-            if (TownOf(world, site) != town || !IsTownStock(site)) continue;
+            if (!IsTownStock(site)) continue;
             if (IsArmory(site)) continue;   // a guardhouse's armory holds the guard uniform only
 
             bool specialized = m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != Meitou.Data.Fcs.FcsRecordType.Item;
             if (specialized)
             {
                 if (!m.Data.Accepts(item.Record, item.Type)) continue;
-                if (bestSpec is not null && StringComparer.Ordinal.Compare(site.Id, bestSpec) >= 0) continue;
+                float d2 = useDist ? Vector2.DistanceSquared(from2, new(site.Position.X, site.Position.Z)) : 0f;
+                if (bestSpec is not null && (useDist ? (d2 > bestSpecD2 || (d2 == bestSpecD2 && StringComparer.Ordinal.Compare(site.Id, bestSpec) >= 0)) : StringComparer.Ordinal.Compare(site.Id, bestSpec) >= 0)) continue;
                 if (!stock.HasRoomIn(Carried, item)) continue;
                 bestSpec = site.Id;
+                bestSpecD2 = d2;
             }
             else
             {
                 if (!m.Data.TakesByHand(item.Record, item.Type)) continue;
                 if (bestSpec is not null) continue;
-                if (bestGen is not null && StringComparer.Ordinal.Compare(site.Id, bestGen) >= 0) continue;
+                float d2 = useDist ? Vector2.DistanceSquared(from2, new(site.Position.X, site.Position.Z)) : 0f;
+                if (bestGen is not null && (useDist ? (d2 > bestGenD2 || (d2 == bestGenD2 && StringComparer.Ordinal.Compare(site.Id, bestGen) >= 0)) : StringComparer.Ordinal.Compare(site.Id, bestGen) >= 0)) continue;
                 if (!stock.HasRoomIn(Carried, item)) continue;
                 bestGen = site.Id;
+                bestGenD2 = d2;
             }
         }
         return bestSpec ?? bestGen;
+    }
+
+    string? FindArmoryBoxForPiece(World world, string? prevArmoryId, ItemInstance piece)
+    {
+        if (prevArmoryId is null || world.Buildings.Find(prevArmoryId)?.Parent is not { } parentId
+            || world.Buildings.Find(parentId) is not { } houseSite) return null;
+        foreach (var armory in ArmoriesOf(world, houseSite))
+        {
+            if (armory.Id == prevArmoryId) continue;
+            if (world.Machines.Find(armory.Id) is { Closed: false } bm && BoxAcceptsWorkerItem(bm, piece))
+                return armory.Id;
+        }
+        return null;
+    }
+
+    int RunnerWorkerOffset(string townKey, ulong runnerId)
+    {
+        int idx = 0;
+        foreach (var (rid, rkey) in _runners)
+        {
+            if (rkey != townKey) continue;
+            if (rid == runnerId) return idx;
+            idx++;
+        }
+        return 0;
+    }
+
+    void OrderMealTargetsNearest(World world, Vector3 start, List<ulong> targets)
+    {
+        if (targets.Count <= 1) return;
+        var table = world.Characters;
+        var remaining = new List<ulong>(targets);
+        targets.Clear();
+        var cur = new Vector2(start.X, start.Z);
+        while (remaining.Count > 0)
+        {
+            int bestIdx = 0;
+            float bestD2 = float.MaxValue;
+            ulong bestId = ulong.MaxValue;
+            Vector2 bestPos = cur;
+            for (int i = 0; i < remaining.Count; i++)
+            {
+                ulong tid = remaining[i];
+                var c = world.LastingIds.Find(new LastingId(tid));
+                float d2 = float.MaxValue;
+                Vector2 p = cur;
+                if (!c.IsNone && table.TryResolveNext(c, out int s))
+                {
+                    var pos = table.Next[s].Position;
+                    p = new(pos.X, pos.Z);
+                    d2 = Vector2.DistanceSquared(cur, p);
+                }
+                if (d2 < bestD2 || (d2 == bestD2 && tid < bestId))
+                {
+                    bestD2 = d2;
+                    bestId = tid;
+                    bestIdx = i;
+                    bestPos = p;
+                }
+            }
+            targets.Add(remaining[bestIdx]);
+            remaining.RemoveAt(bestIdx);
+            cur = bestPos;
+        }
+    }
+
+    (BuildSite Site, Inventory Stock)? PickMealBox(World world, PlayerTown town, Vector3 from, Inventory inv)
+    {
+        var needs = MachineNeeds(world, town.Number);
+        var from2 = new Vector2(from.X, from.Z);
+        BuildSite? bestSite = null;
+        Inventory? bestStock = null;
+        bool bestSpare = false;
+        float bestMaxCharges = -1f;
+        float bestDist2 = float.MaxValue;
+
+        Dictionary<string, int>? totals = null;
+        var stocks = TownStock(world, town.Number);
+        if (needs.Count > 0)
+        {
+            totals = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (_, st) in stocks)
+                foreach (var it in st.Items)
+                    if (it.IsFood && it.Charges > 0)
+                        totals[it.Record] = totals.GetValueOrDefault(it.Record) + it.Quantity;
+        }
+
+        foreach (var (site, stock) in stocks)
+        {
+            if (_foodBoxSkip.TryGetValue(site.Id, out long bSkip) && bSkip > world.Tick) continue;
+            bool hasFitting = false, hasSpare = false;
+            float topCharges = -1f;
+            foreach (var it in stock.Items)
+            {
+                if (!it.IsFood || it.Charges <= 0 || !HasRoomForItem(inv, it)) continue;
+                hasFitting = true;
+                bool spare = needs.Count == 0 || !needs.TryGetValue(it.Record, out int need)
+                    || (totals is not null && totals.GetValueOrDefault(it.Record) > need);
+                if (spare) hasSpare = true;
+                if (it.Charges > topCharges) topCharges = it.Charges;
+            }
+            if (!hasFitting) continue;
+            float d2 = Vector2.DistanceSquared(from2, new(site.Position.X, site.Position.Z));
+            bool better = bestSite is null
+                || (hasSpare && !bestSpare)
+                || (hasSpare == bestSpare && (d2 < bestDist2 - 1f
+                    || (MathF.Abs(d2 - bestDist2) <= 1f && (topCharges > bestMaxCharges
+                        || (MathF.Abs(topCharges - bestMaxCharges) <= 0.01f && StringComparer.Ordinal.Compare(site.Id, bestSite.Id) < 0)))));
+            if (better)
+            {
+                bestSite = site;
+                bestStock = stock;
+                bestSpare = hasSpare;
+                bestMaxCharges = topCharges;
+                bestDist2 = d2;
+            }
+        }
+        return bestSite is not null && bestStock is not null ? (bestSite, bestStock) : null;
     }
 
     /// <summary>
@@ -509,7 +662,7 @@ public sealed partial class FiefdomSystem
                 if (!isCustom) { _runners.Remove(id); DropGiven(world, id); }
                 continue;
             }
-            if (!table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold)
+            if (!table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { Medical.Dead: false } cold || !IsHumanMember(world, cold))
             {
                 if (table.TryResolveNext(c, out int s2) && table.Cold(s2) is { } gone) DropRunnerJob(world, c, s2, gone);
                 if (!isCustom) { _runners.Remove(id); DropGiven(world, id); }
@@ -549,8 +702,9 @@ public sealed partial class FiefdomSystem
                 _rowRanks.Add((RunnerRow, 0));
                 if (!rhungry && !StoppedUnpaid(id, rpay.Unpaid) && !_mustered.ContainsKey(key))
                 {
-                    AppendTownFillWorkstations(world, town);
-                    AppendTownHaulStorage(world, town);
+                    int off = RunnerWorkerOffset(key, id);
+                    AppendTownFillWorkstations(world, town, off);
+                    AppendTownHaulStorage(world, town, off);
                     OrderMachineFillsBeforeStorage(world);
                 }
                 KeepJobs(world, id, c, cold, keepOrder: true);
@@ -566,17 +720,24 @@ public sealed partial class FiefdomSystem
                     var hungry = NeedMeals(world, town, key, served);
                     if (hungry.Count > 0)
                     {
-                        round = new Round { To = [.. hungry.Take(MealsPerRound)], LastActiveTick = world.Tick };
+                        int batchCap = inv.Backpack?.Contents is not null ? 6 : MealsPerRound;
+                        round = new Round { To = [.. hungry.Take(batchCap)], LastActiveTick = world.Tick };
                         if (CarriedFood(id, inv) < round.To.Count)
                         {
-                            var box = TownStock(world, town.Number).FirstOrDefault(b =>
-                                (!_foodBoxSkip.TryGetValue(b.Site.Id, out long bSkip) || bSkip <= world.Tick)
-                                && b.Stock.Items.Any(i => i.IsFood && HasRoomForItem(inv, i)));
-                            if (box.Site is null)
+                            var picked = PickMealBox(world, town, table.Next[slot].Position, inv);
+                            if (picked is null)
                             {
                                 if (CarriedFood(id, inv) == 0) round = null;
                             }
-                            else round.Box = box.Site.Id;
+                            else
+                            {
+                                round.Box = picked.Value.Site.Id;
+                                OrderMealTargetsNearest(world, picked.Value.Site.Position, round.To);
+                            }
+                        }
+                        else
+                        {
+                            OrderMealTargetsNearest(world, table.Next[slot].Position, round.To);
                         }
                         if (round is not null)
                         {
@@ -603,9 +764,9 @@ public sealed partial class FiefdomSystem
                 }
                 if (!supplyRest && ArmoryNeed(world, town, TownOf(key), inv) is { } need)
                 {
-                    round = new Round { SupplyBox = need.From, SupplyRecord = need.Record, TidyBox = need.To, TidyRecord = need.Record, LastActiveTick = world.Tick };
+                    round = new Round { SupplyBox = need.From, SupplyRecord = need.Record, TidyBox = need.To, TidyRecord = need.Record, PlannedUnits = need.Count, LastActiveTick = world.Tick };
                     _rounds[id] = round;
-                    Log($"{cold.Name}: armory round for {_data.Db.Find(need.Record)?.Name ?? need.Record}: {need.From} -> {need.To}");
+                    Log($"{cold.Name}: armory round for {_data.Db.Find(need.Record)?.Name ?? need.Record} x{need.Count}: {need.From} -> {need.To}");
                     if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(world, slot);
                     continue;
                 }
@@ -683,31 +844,44 @@ public sealed partial class FiefdomSystem
                             float yaw = 2 * MathF.Atan2(r.Y, r.W);
                             world.GroundItems.Place(item, taken.Position, yaw, null, taken.OwnedBy);
                         }
-                        if (took > 0) Carry(id, item.Record, took);
-                        if (all && took > 0)
+                        if (took > 0)
                         {
-                            // Scoop up additional loose items of the same record from the same pile (such as animal skins outside a gate)
+                            Carry(id, item.Record, took);
+                            round.TidyRecords = [item.Record];
+                        }
+                        if (took > 0)
+                        {
+                            // Scoop up additional loose items from the same pile (including mixed records such as meat + animal skins outside a gate)
                             // so one trip clears an entire pack-load instead of walking back after a single item.
                             var pilePos = taken.Position;
                             string pileRec = item.Record;
                             float pileR2 = PileScoopRadius * PileScoopRadius;
-                            List<int>? extras = null;
+                            var extras = new List<(int Id, bool SameRec, float D2)>();
                             foreach (var other in world.GroundItems.All)
                             {
-                                if (claimedGround.Contains(other.Id) || other.Item.Record != pileRec) continue;
+                                if (claimedGround.Contains(other.Id)) continue;
                                 if (_tidySkip.TryGetValue(other.Id, out long skipUntil) && skipUntil > world.Tick) continue;
                                 if (IsTidyJunk(other, town.Owner)) continue;
-                                if (Vector2.DistanceSquared(new(other.Position.X, other.Position.Z), new(pilePos.X, pilePos.Z)) > pileR2) continue;
-                                (extras ??= []).Add(other.Id);
+                                float d2 = Vector2.DistanceSquared(new(other.Position.X, other.Position.Z), new(pilePos.X, pilePos.Z));
+                                if (d2 > pileR2) continue;
+                                if (!InTownOrNearGate(world, other.Position, town) || !OutsideSpotSafe(world, town, key, other.Position)) continue;
+                                if (FindTidyBox(world, town.Number, other.Item) is null) continue;
+                                extras.Add((other.Id, other.Item.Record == pileRec, d2));
                             }
-                            if (extras is not null)
+                            if (extras.Count > 0)
                             {
-                                extras.Sort();
+                                extras.Sort(static (a, b) =>
+                                {
+                                    if (a.SameRec != b.SameRec) return a.SameRec ? -1 : 1;
+                                    int dc = a.D2.CompareTo(b.D2);
+                                    return dc != 0 ? dc : a.Id.CompareTo(b.Id);
+                                });
                                 for (int ei = 0; ei < extras.Count; ei++)
                                 {
-                                    var extra = world.GroundItems.Find(extras[ei]);
-                                    if (extra is null || !HasRoomForItem(inv, extra.Item)) break;
-                                    var extraTaken = world.GroundItems.Take(extras[ei]);
+                                    var extra = world.GroundItems.Find(extras[ei].Id);
+                                    if (extra is null || !HasRoomForItem(inv, extra.Item)) continue;
+                                    if (FindTidyBox(world, town.Number, extra.Item) is null) continue;
+                                    var extraTaken = world.GroundItems.Take(extras[ei].Id);
                                     if (extraTaken is null) continue;
                                     var eitem = extraTaken.Item;
                                     int eBefore = eitem.Quantity;
@@ -724,9 +898,10 @@ public sealed partial class FiefdomSystem
                                     if (eTook > 0)
                                     {
                                         Carry(id, eitem.Record, eTook);
+                                        round.TidyRecords ??= [];
+                                        if (!round.TidyRecords.Contains(eitem.Record)) round.TidyRecords.Add(eitem.Record);
                                         took += eTook;
                                     }
-                                    if (!eAll) break;
                                 }
                             }
                         }
@@ -734,8 +909,8 @@ public sealed partial class FiefdomSystem
                         round.GroundId = 0;
                         round.WalkStarted = 0;
                         var carriedNow = CarriedItems(inv).FirstOrDefault(p => p.Item.Record == item.Record).Item;
-                        if (carriedNow is not null) round.TidyBox = FindTidyBox(world, town.Number, carriedNow) ?? round.TidyBox;
-                        Log($"{cold.Name}: picked up {item.Name} x{took} from ground -> {round.TidyBox}");
+                        if (carriedNow is not null) round.TidyBox = FindTidyBox(world, town.Number, carriedNow, at) ?? round.TidyBox;
+                        Log($"{cold.Name}: picked up {item.Name} (total x{took}) from ground -> {round.TidyBox}");
                         if (took == 0) _rounds.Remove(id);   // the item lies again under a new id; the next round finds it
                     }
                     else _rounds.Remove(id);
@@ -765,38 +940,49 @@ public sealed partial class FiefdomSystem
                         continue;
                     }
                 }
-                else if (stock.Items.FirstOrDefault(i => i.Record == round.SupplyRecord) is { } piece && HasRoomForItem(inv, piece))
+                else
                 {
-                    int put = MoveIntoCarrier(stock, piece, 1, inv);
-                    if (put > 0)
+                    int want = Math.Max(1, round.PlannedUnits), took = 0;
+                    string? pieceName = null;
+                    foreach (var piece in stock.Items.Where(i => i.Record == round.SupplyRecord).ToList())
                     {
-                        Carry(id, piece.Record, put);
+                        if (took >= want) break;
+                        if (!HasRoomForItem(inv, piece)) continue;
+                        int put = MoveIntoCarrier(stock, piece, want - took, inv);
+                        if (put > 0)
+                        {
+                            pieceName ??= piece.Name;
+                            Carry(id, piece.Record, put);
+                            took += put;
+                        }
+                    }
+                    if (took > 0)
+                    {
+                        round.PlannedUnits = took;
                         world.Machines.Touch();
-                        Log($"{cold.Name}: took {piece.Name} from town stock {supplyId} for the armory {round.TidyBox}");
+                        Log($"{cold.Name}: took {pieceName} x{took} from town stock {supplyId} for the armory {round.TidyBox}");
                         round.SupplyBox = null;
                         round.WalkStarted = 0;
                     }
                     else
                     {
+                        if (stock.Items.Any(i => i.Record == round.SupplyRecord)) Log($"{cold.Name}: no room in the pack for the armory piece; armory rounds wait");
                         _supplySkip[id] = world.Tick + TidySkipTicks;
                         _rounds.Remove(id);
                     }
                 }
-                else
-                {
-                    if (stock.Items.Any(i => i.Record == round.SupplyRecord)) Log($"{cold.Name}: no room in the pack for the armory piece; armory rounds wait");
-                    _supplySkip[id] = world.Tick + TidySkipTicks;
-                    _rounds.Remove(id);
-                }
             }
             else if (round.TidyBox is { } tidyBoxId)
             {
-                if (world.Buildings.Find(tidyBoxId) is not { } site || world.Machines.Find(tidyBoxId)?.Storage is not { } stock)
+                if (world.Buildings.Find(tidyBoxId) is not { } site || world.Machines.Find(tidyBoxId) is not { Storage: { } stock } boxMachine)
                 {
                     var carried = round.TidyRecord is { } rec
                         ? CarriedItems(inv).FirstOrDefault(p => p.Item.Record == rec && CarriedUnits(id, p.Item.Record) > 0).Item
                         : null;
-                    if (carried is not null && FindTidyBox(world, town.Number, carried) is { } alt)
+                    string? alt = carried is null ? null
+                        : round.SupplyRecord is not null ? FindArmoryBoxForPiece(world, tidyBoxId, carried)
+                        : FindTidyBox(world, town.Number, carried, at, excludeBox: tidyBoxId);
+                    if (alt is not null)
                     {
                         round.TidyBox = alt;
                         round.WalkStarted = 0;
@@ -827,42 +1013,91 @@ public sealed partial class FiefdomSystem
                             continue;
                         }
                     }
+                    else if (round.SupplyRecord is { } supplyRec)
+                    {
+                        // Armory round: deposit only SupplyRecord into armories (never spilling into non-armory town stock).
+                        int moved = 0;
+                        string? movedName = null;
+                        foreach (var (container, piece) in CarriedItems(inv).Where(p => p.Item.Record == supplyRec).ToList())
+                        {
+                            int want = Math.Min(piece.Quantity, CarriedUnits(id, supplyRec));
+                            if (want <= 0) break;
+                            if (!BoxAcceptsWorkerItem(boxMachine, piece)) break;
+                            int put = ItemMoves.Move(container, piece, want, stock, Carried);
+                            if (put > 0)
+                            {
+                                movedName ??= piece.Name;
+                                Carry(id, supplyRec, -put);
+                                moved += put;
+                            }
+                            if (put < want) break;
+                        }
+                        if (moved > 0)
+                        {
+                            world.Machines.Touch();
+                            Log($"{cold.Name}: brought {movedName} x{moved} to the armory {tidyBoxId}");
+                        }
+                        var rem = CarriedItems(inv).FirstOrDefault(p => p.Item.Record == supplyRec && CarriedUnits(id, supplyRec) > 0).Item;
+                        if (rem is not null && FindArmoryBoxForPiece(world, tidyBoxId, rem) is { } altArm)
+                        {
+                            round.TidyBox = altArm;
+                            round.WalkStarted = 0;
+                            round.Walking = false;
+                            TaskStart.End(world, slot, TaskEnd.Done);
+                            DecisionSystem.Request(world, slot);
+                            continue;
+                        }
+                        _rounds.Remove(id);
+                    }
                     else
                     {
-                        var carried = round.TidyRecord is { } rec
-                            ? CarriedItems(inv).FirstOrDefault(p => p.Item.Record == rec && CarriedUnits(id, p.Item.Record) > 0).Item
-                            : null;
-                        if (carried is not null)
+                        // Non-armory tidy/unload round: deposit all tracked _carrying records that this box accepts, then chain to the nearest box for any remaining.
+                        int movedTotal = 0;
+                        foreach (var (container, piece) in CarriedItems(inv).ToList())
                         {
-                            // Goods that do not stack in a pack lie there one unit to an item: every item of the record goes in, up to the units
-                            // carried for the town, until the box is full.
-                            int moved = 0;
-                            foreach (var (container, piece) in CarriedItems(inv).Where(p => p.Item.Record == carried.Record).ToList())
+                            int tracked = CarriedUnits(id, piece.Record);
+                            if (tracked <= 0) continue;
+                            if (round.TidyRecords is { Count: > 0 } recs && !recs.Contains(piece.Record)) continue;
+                            if (!BoxAcceptsWorkerItem(boxMachine, piece)) continue;
+                            int want = Math.Min(piece.Quantity, tracked);
+                            int put = ItemMoves.Move(container, piece, want, stock, Carried);
+                            if (put > 0)
                             {
-                                int want = Math.Min(piece.Quantity, CarriedUnits(id, carried.Record));
-                                if (want <= 0) break;
-                                int put = ItemMoves.Move(container, piece, want, stock, Carried);
-                                if (put > 0) Carry(id, carried.Record, -put);
-                                moved += put;
-                                if (put < want) break;
+                                Carry(id, piece.Record, -put);
+                                movedTotal += put;
                             }
-                            if (moved > 0)
+                        }
+                        if (movedTotal > 0)
+                        {
+                            world.Machines.Touch();
+                            Log($"{cold.Name}: tidied x{movedTotal} into town stock {tidyBoxId}");
+                        }
+                        string? nextBox = null;
+                        string? nextRec = null;
+                        float nextD2 = float.MaxValue;
+                        foreach (var (_, rem) in CarriedItems(inv))
+                        {
+                            if (CarriedUnits(id, rem.Record) <= 0) continue;
+                            if (round.TidyRecords is { Count: > 0 } recs && !recs.Contains(rem.Record)) continue;
+                            if (FindTidyBox(world, town.Number, rem, at, excludeBox: tidyBoxId) is not { } candId) continue;
+                            if (world.Buildings.Find(candId) is not { } candSite) continue;
+                            float d2 = Vector2.DistanceSquared(new(at.X, at.Z), new(candSite.Position.X, candSite.Position.Z));
+                            if (d2 < nextD2 || (d2 == nextD2 && StringComparer.Ordinal.Compare(candId, nextBox) < 0))
                             {
-                                world.Machines.Touch();
-                                Log(round.SupplyRecord is not null
-                                    ? $"{cold.Name}: brought {carried.Name} x{moved} to the armory {tidyBoxId}"
-                                    : $"{cold.Name}: tidied {carried.Name} x{moved} into town stock {tidyBoxId}");
+                                nextD2 = d2;
+                                nextBox = candId;
+                                nextRec = rem.Record;
                             }
-                            if (CarriedUnits(id, carried.Record) > 0 && CarriedItems(inv).Any(p => p.Item.Record == carried.Record)
-                                && FindTidyBox(world, town.Number, carried) is { } alt && alt != tidyBoxId)
-                            {
-                                round.TidyBox = alt;
-                                round.WalkStarted = 0;
-                                round.Walking = false;
-                                TaskStart.End(world, slot, TaskEnd.Done);
-                                DecisionSystem.Request(world, slot);
-                                continue;
-                            }
+                        }
+                        if (nextBox is not null)
+                        {
+                            round.TidyBox = nextBox;
+                            round.TidyRecord = nextRec;
+                            round.WalkStarted = 0;
+                            round.Walking = false;
+                            TaskStart.End(world, slot, TaskEnd.Done);
+                            DecisionSystem.Request(world, slot);
+                            continue;
                         }
                         _rounds.Remove(id);
                     }
@@ -895,9 +1130,23 @@ public sealed partial class FiefdomSystem
                 else
                 {
                     int want = round.To.Count - CarriedFood(id, inv), taken = 0;
-                    // The most filling meals first (an item's full charges are its nutrition, as the eating rule scores it), so cooked food goes out
-                    // before raw produce rather than whatever the box lists first.
-                    var meals = stock.Items.Where(i => i.IsFood).OrderByDescending(i => i.MaxCharges).ToList();
+                    var needs = MachineNeeds(world, town.Number);
+                    Dictionary<string, int>? totals = null;
+                    if (needs.Count > 0)
+                    {
+                        totals = new Dictionary<string, int>(StringComparer.Ordinal);
+                        foreach (var (_, st) in TownStock(world, town.Number))
+                            foreach (var it in st.Items)
+                                if (it.IsFood && it.Charges > 0)
+                                    totals[it.Record] = totals.GetValueOrDefault(it.Record) + it.Quantity;
+                    }
+                    // Prefer spare food above MachineNeeds, then highest runtime nutrition (Charges) so cooked meals go out first.
+                    var meals = stock.Items
+                        .Where(i => i.IsFood && i.Charges > 0)
+                        .OrderByDescending(i => needs.Count == 0 || !needs.TryGetValue(i.Record, out int need) || (totals is not null && totals.GetValueOrDefault(i.Record) > need))
+                        .ThenByDescending(i => i.Charges)
+                        .ThenByDescending(i => i.MaxCharges)
+                        .ToList();
                     foreach (var item in meals)
                     {
                         if (taken >= want) break;
@@ -914,6 +1163,7 @@ public sealed partial class FiefdomSystem
                     round.Box = null;
                     round.WalkStarted = 0;
                     if (CarriedFood(id, inv) == 0) _rounds.Remove(id);
+                    else OrderMealTargetsNearest(world, at, round.To);
                 }
             }
             else
@@ -954,30 +1204,50 @@ public sealed partial class FiefdomSystem
                         if (mealEntry.Item is { } meal)
                         {
                             var one = meal.Quantity == 1 ? meal : meal.WithQuantity(1);
+                            bool placed = false;
                             if (theirs.HasRoomIn(Carried, one))
                             {
                                 if (one == meal) mealEntry.Container.Remove(meal);
                                 else meal.Quantity -= 1;
-                                theirs.AddTo(Carried, one);
-                                Carry(id, one.Record, -1);
-                                Log($"{cold.Name}: brought {them.Name} a {one.Name} (hunger {them.Medical?.Hunger ?? 0:0.00})");
+                                if (theirs.AddTo(Carried, one))
+                                {
+                                    placed = true;
+                                    Carry(id, one.Record, -1);
+                                    Log($"{cold.Name}: brought {them.Name} a {one.Name} (hunger {them.Medical?.Hunger ?? 0:0.00})");
+                                }
+                                else
+                                {
+                                    if (one == meal) mealEntry.Container.Items.Add(meal);
+                                    else meal.Quantity += 1;
+                                }
                             }
-                            else if (theirs.Backpack?.Contents is { } theirBag && one.Contents is null && theirBag.HasRoomIn("backpack_content", one))
+                            if (!placed && theirs.Backpack?.Contents is { } theirBag && one.Contents is null && theirBag.HasRoomIn("backpack_content", one))
                             {
                                 if (one == meal) mealEntry.Container.Remove(meal);
                                 else meal.Quantity -= 1;
-                                theirBag.AddTo("backpack_content", one);
-                                Carry(id, one.Record, -1);
-                                Log($"{cold.Name}: put a {one.Name} into {them.Name}'s backpack (hunger {them.Medical?.Hunger ?? 0:0.00})");
+                                if (theirBag.AddTo("backpack_content", one))
+                                {
+                                    placed = true;
+                                    Carry(id, one.Record, -1);
+                                    Log($"{cold.Name}: put a {one.Name} into {them.Name}'s backpack (hunger {them.Medical?.Hunger ?? 0:0.00})");
+                                }
+                                else
+                                {
+                                    if (one == meal) mealEntry.Container.Items.Add(meal);
+                                    else meal.Quantity += 1;
+                                }
                             }
-                            else if (TryFeedDirectly(world, id, cold.Name, mealEntry.Container, meal, ts, them))
+                            if (!placed)
                             {
-                                _mealSkip[to] = world.Tick + FedDigestTicks;
-                            }
-                            else
-                            {
-                                _mealSkip[to] = world.Tick + MealSkipTicks;
-                                Log($"{cold.Name}: {them.Name} could not take a meal right now; skipping briefly");
+                                if (TryFeedDirectly(world, id, cold.Name, mealEntry.Container, meal, ts, them))
+                                {
+                                    _mealSkip[to] = world.Tick + FedDigestTicks;
+                                }
+                                else
+                                {
+                                    _mealSkip[to] = world.Tick + MealSkipTicks;
+                                    Log($"{cold.Name}: {them.Name} could not take a meal right now; skipping briefly");
+                                }
                             }
                         }
                         round.To.RemoveAt(0);
@@ -996,7 +1266,7 @@ public sealed partial class FiefdomSystem
     /// Feeds a hungry resident or prisoner directly from a porter's carried meal when their pockets and backpack are completely full (matching
     /// <see cref="FeedSystem.BiteSize"/> and <see cref="Meitou.Simulation.Bodies.MedicalState.Fed"/> digestion). Returns true when a bite was given.
     /// </summary>
-    bool TryFeedDirectly(World world, ulong porterId, string porterName, Inventory mealContainer, ItemInstance meal, int targetSlot, CharacterCold them)
+    bool TryFeedDirectly(World world, ulong porterId, string porterName, Inventory mealContainer, ItemInstance meal, int targetSlot, CharacterCold them, Dictionary<string, int>? roundCarried = null)
     {
         if (IsRobot(them) || them.Medical is not { Dead: false } med || med.Hunger >= BringFoodBelow || med.Fed > 0) return false;
         if (meal.Charges <= 0) return false;
@@ -1016,7 +1286,16 @@ public sealed partial class FiefdomSystem
             {
                 mealContainer.Remove(meal);
             }
-            Carry(porterId, meal.Record, -1);
+            if (roundCarried is not null)
+            {
+                int left = roundCarried.GetValueOrDefault(meal.Record) - 1;
+                if (left <= 0) roundCarried.Remove(meal.Record);
+                else roundCarried[meal.Record] = left;
+            }
+            else
+            {
+                Carry(porterId, meal.Record, -1);
+            }
         }
 
         med.Fed = bite * 0.01f;
@@ -1038,7 +1317,7 @@ public sealed partial class FiefdomSystem
             if (!ShouldFiefdomPay(world, id)) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             long wage = WorkerShiftWageOf(key) * 2L;
-            if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
+            if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold || !IsHumanMember(world, cold)) continue;
             var pay = PayOf(id);
             if (wage <= 0) { pay.Unpaid = 0; continue; }
             string name = _residents.TryGetValue(id, out var r) ? r.Name : cold.Name;
@@ -1060,8 +1339,9 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// A porter's unload round, when one is due: goods other than food that the porter carries for the town (left from a round whose box was
-    /// full or out of reach) and that a town-stock box can now take. Food stays carried for the next meal round. Null when there is none.
+    /// A porter's unload round, when one is due: goods carried for the town (left from a round whose box was full or out of reach, or food
+    /// scooped off the ground or leftover after a meal round) that a non-armory town-stock box can now take, capped to tracked
+    /// <see cref="CarriedUnits"/>. Null when there is none.
     /// </summary>
     (string Box, string Record)? UnloadRound(World world, PlayerTown town, ulong id, Inventory inv)
     {
@@ -1070,7 +1350,7 @@ public sealed partial class FiefdomSystem
         {
             if (units <= 0) continue;
             var item = CarriedItems(inv).FirstOrDefault(p => p.Item.Record == record).Item;
-            if (item is null || item.IsFood) continue;
+            if (item is null) continue;
             if (FindTidyBox(world, town.Number, item) is { } box) return (box, record);
         }
         return null;

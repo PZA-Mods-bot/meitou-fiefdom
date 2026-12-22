@@ -115,7 +115,7 @@ public readonly record struct JobTitle(
                 ? replace[..(idx + NameToken.Length)].Replace(NameToken, name, StringComparison.OrdinalIgnoreCase).Trim()
                 : replace;
         }
-        return ApplyPrefix(name, (Before ?? "").Trim());
+        return ApplyPrefix(name, FiefdomText.T((Before ?? "").Trim()));
     }
 
     /// <summary>
@@ -262,7 +262,12 @@ public sealed partial class FiefdomSystem
     readonly SortedDictionary<string, JobTitle> _titles = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Active display titles per character lasting id, swapped atomically for thread-safe lookup by <see cref="FormatShownText"/>.
+    /// Per-world active display titles per character lasting id for this <see cref="FiefdomSystem"/>'s published view.
+    /// </summary>
+    Dictionary<ulong, JobTitle> _charTitles = [];
+
+    /// <summary>
+    /// Active display titles per character lasting id for the local UI world, swapped atomically for thread-safe lookup by <see cref="FormatShownText"/>.
     /// </summary>
     static volatile Dictionary<ulong, JobTitle> s_charTitles = [];
 
@@ -526,7 +531,7 @@ public sealed partial class FiefdomSystem
         else _titles[key] = title;
         _dirty = true;
         RebuildTitles(world);
-        View = Build(world);
+        PublishBuiltView(world);
     }
 
     /// <summary>
@@ -614,8 +619,10 @@ public sealed partial class FiefdomSystem
             }
         }
 
-        if (TitlesEqual(s_charTitles, next)) return;
-        s_charTitles = next;
+        if (!TitlesEqual(_charTitles, next))
+            _charTitles = next;
+        if (!IsUiSystem || TitlesEqual(s_charTitles, _charTitles)) return;
+        s_charTitles = _charTitles;
         s_refreshText?.Invoke();
     }
 

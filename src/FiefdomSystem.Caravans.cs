@@ -185,7 +185,7 @@ public sealed partial class FiefdomSystem
         if (tc.IsNone || !table.TryResolveNext(tc, out int ts) || !table.Next[ts].Alive || table.Cold(ts) is not { Medical.Dead: false } tcold)
             return CharacterId.None;
         if (!tcold.CarriedBy.IsNone && table.TryResolveNext(tcold.CarriedBy, out int cs) && table.Next[cs].Alive
-            && table.Cold(cs) is { IsPlayer: true, Medical.Dead: false, LastingId.IsNone: false } carrier
+            && table.Cold(cs) is { Medical.Dead: false, LastingId.IsNone: false } carrier && carrier.Faction == tcold.Faction
             && _caravanGuards.ContainsKey(carrier.LastingId.Value))
             return tcold.CarriedBy;
         return tc;

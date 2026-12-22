@@ -157,7 +157,7 @@ public sealed partial class FiefdomSystem
                 if (!_residents.TryGetValue(lid, out var res) || res.Town != state.Key) continue;
                 var cid = world.LastingIds.Find(new LastingId(lid));
                 if (cid.IsNone || !table.TryResolveNext(cid, out int slot) || !table.Next[slot].Alive) continue;
-                if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false } cold) continue;
+                if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false } cold || cold.Faction != town.Owner) continue;
                 if (cold.InSomething == HeldState.Bed || cold.InCombat) continue;
                 var pos = table.Next[slot].Position;
                 if (!InTown(pos, town)) continue;
@@ -174,7 +174,7 @@ public sealed partial class FiefdomSystem
                 }
 
                 // 2. A guard or jailor letting a prisoner out for a bribe
-                if ((IsGuard(lid) || _jailors.ContainsKey(lid))
+                if ((IsGuardOrCustomGuard(lid) || _jailors.ContainsKey(lid) || HasCustomDuty(lid, CustomDutyKind.Jailor))
                     && (!_lastCrimeAt.TryGetValue(lid, out double lastB) || world.GameHours - lastB >= CrimeCooldownHours * 2)
                     && ScaledCrimeChance(AskCrimeChance(world, lid, state.Key, CrimeKind.AidingEscape), crimeRiskPct) is > 0 and var escapeChance)
                 {
@@ -276,9 +276,10 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, IsImprisoned: true, InWhat: { } cageId } pc) continue;
-            if (world.Buildings.Find(cageId) is not { } cageSite || TownOf(world, cageSite) != town.Number) continue;
-            if (Vector2.DistanceSquared(new(pos.X, pos.Z), new(cageSite.Position.X, cageSite.Position.Z)) > 260f * 260f) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } pc || pc.Faction == town.Owner) continue;
+            if (CageBuildingOf(world, cageId) is not { } cageSite || cageSite.Owner != town.Owner || TownOf(world, cageSite) != town.Number) continue;
+            var cagePos = CagePositionOf(world, cageId, cageSite);
+            if (Vector2.DistanceSquared(new(pos.X, pos.Z), new(cagePos.X, cagePos.Z)) > 260f * 260f) continue;
 
             var prisonerId = table.IdOf(s);
             if (world.Squads.Find(pc.SquadId) is not { Money: >= 50 } psq) continue;
@@ -353,8 +354,8 @@ public sealed partial class FiefdomSystem
         // 1. Player's own controllable squad member nearby sees it directly.
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false } c) continue;
-            if (SquadRegistry.IsAnimal(c) || c.InSomething == HeldState.Bed) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false } c || c.Faction != town.Owner) continue;
+            if (SquadRegistry.IsAnimal(c) || c.InSomething == HeldState.Bed || world.Squads.Find(c.SquadId) is not { Independent: false }) continue;
             ulong wlid = c.LastingId.IsNone ? 0 : c.LastingId.Value;
             if (wlid == culpritLid || _residents.ContainsKey(wlid)) continue;
             if (Vector2.DistanceSquared(new(at.X, at.Z), new(table.Next[s].Position.X, table.Next[s].Position.Z)) <= 260f * 260f)
@@ -372,7 +373,7 @@ public sealed partial class FiefdomSystem
             float range = guards ? 300f : 220f;
             foreach (var (wlid, res) in _residents)
             {
-                if (wlid == culpritLid || res.Town != state.Key || IsGuard(wlid) != guards) continue;
+                if (wlid == culpritLid || res.Town != state.Key || IsGuardOrCustomGuard(wlid) != guards) continue;
                 var wid = world.LastingIds.Find(new LastingId(wlid));
                 if (wid.IsNone || !table.TryResolveNext(wid, out int ws) || !table.Next[ws].Alive) continue;
                 if (table.Cold(ws) is not { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false } wc) continue;
@@ -695,7 +696,7 @@ public sealed partial class FiefdomSystem
                 }
                 StripAllRoles(world, state, rec.Culprit);
                 Evict(world, cid);
-                if (cold.IsPlayer || _residents.ContainsKey(rec.Culprit))
+                if (cold.Faction == town.Owner || _residents.ContainsKey(rec.Culprit))
                 {
                     state.Tell(world.GameHours, $"could not expel {rec.CulpritName} from the faction before enslaving");
                     Log($"{town.Name}: crime #{rec.Serial} enslave aborted (eviction failed)");

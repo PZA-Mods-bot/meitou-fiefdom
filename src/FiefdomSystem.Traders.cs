@@ -240,7 +240,7 @@ public sealed partial class FiefdomSystem
             if (rec.IsSecret || (rec.Residents.Count == 0 && rec.BarSquads.Count == 0)) continue;
             int faction = rec.Faction is { Length: > 0 } fid ? _data.FactionIndex(fid) : -1;
             if (faction < 0 || faction == playerFaction) continue;
-            if (AggroSystem.IsEnemy(_data.Relations, playerFaction, faction)) continue;
+            if (IsLiveEnemy(playerFaction, faction)) continue;
 
             float d = Vector2.Distance(centre, new Vector2(site.Position.X, site.Position.Z));
             if (d < town.Radius + 200f) continue;
@@ -279,7 +279,7 @@ public sealed partial class FiefdomSystem
             string id = !string.IsNullOrEmpty(site.InstanceId) ? site.InstanceId : site.Town.Id;
             if (id != destId) continue;
             int faction = site.Town.Faction is { Length: > 0 } fid ? _data.FactionIndex(fid) : -1;
-            return faction >= 0 && AggroSystem.IsEnemy(_data.Relations, playerFaction, faction);
+            return faction >= 0 && IsLiveEnemy(playerFaction, faction);
         }
         return false;
     }
@@ -298,7 +298,7 @@ public sealed partial class FiefdomSystem
                 string dlabel = string.IsNullOrEmpty(dstate.TraderDestination) ? "nearest friendly town" : dstate.TraderDestination;
                 foreach (var t in FriendlyTradeTowns(world, dt))
                     if (t.Id == dstate.TraderDestination) { dlabel = t.Name; break; }
-                dstate.Tell(world.GameHours, $"town traders now trade with {dlabel}");
+                dstate.Tell(world.GameHours, $"caravan traders now trade with {dlabel}");
                 _dirty = true;
                 return true;
 
@@ -313,19 +313,21 @@ public sealed partial class FiefdomSystem
             case AddWorker add when add.Line.StartsWith(TraderLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
-                if (id == 0 || _residents[id].Town != key || IsGuard(id) || !EligibleForLine(world, key, add.Line, id)
+                if (id == 0 || _residents[id].Town != key || _traders.ContainsKey(id) || (add.Character.IsNone && IsGuard(id))
+                    || !EligibleForLine(world, key, add.Line, id)
                     || _traders.Count(t => t.Value == key) >= TraderPlaces(key)) return true;
                 if (RefusesJobForLowWage(world, key, id, isGuard: false, isMerchant: false, automatic: false, out string? tradeWhy))
                 {
                     if (tradeWhy is not null) PostFactionMessage(world, town.Owner, tradeWhy);
                     return true;
                 }
+                if (!EnsureOffGuardDuty(world, town, id)) return true;
                 ClearOtherRoles(world, id);
                 _traders[id] = key;
                 SeatTrader(world, key, id);
                 ProtectFromDitchNow(world, id);
-                TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} is now a town trader");
-                Log($"{town.Name}: {_residents[id].Name} is a town trader");
+                TownOf(key).Tell(world.GameHours, $"{_residents[id].Name} is now a caravan trader");
+                Log($"{town.Name}: {_residents[id].Name} is a caravan trader");
                 _dirty = true;
                 return true;
 
@@ -342,12 +344,14 @@ public sealed partial class FiefdomSystem
             case AddWorker add when add.Line.StartsWith(CaravanGuardLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } ctown || !IsFiefdom(world, ctown) || KeyOf(ctown) is not { } ckey) return true;
                 ulong cgid = add.Character.IsNone ? FirstEligibleIdle(world, ckey, add.Line) : ResidentLasting(world, add.Character);
-                if (cgid == 0 || _residents[cgid].Town != ckey || IsGuard(cgid) || !EligibleForLine(world, ckey, add.Line, cgid)) return true;
+                if (cgid == 0 || _residents[cgid].Town != ckey || _caravanGuards.ContainsKey(cgid) || (add.Character.IsNone && IsGuard(cgid))
+                    || !EligibleForLine(world, ckey, add.Line, cgid)) return true;
                 if (RefusesJobForLowWage(world, ckey, cgid, isGuard: false, isMerchant: false, automatic: false, out string? cgWhy))
                 {
                     if (cgWhy is not null) PostFactionMessage(world, ctown.Owner, cgWhy);
                     return true;
                 }
+                if (!EnsureOffGuardDuty(world, ctown, cgid)) return true;
                 ClearOtherRoles(world, cgid);
                 _caravanGuards[cgid] = ckey;
                 TownOf(ckey).Tell(world.GameHours, $"{_residents[cgid].Name} is now a caravan guard");
@@ -403,23 +407,26 @@ public sealed partial class FiefdomSystem
             if (!_residents.TryGetValue(id, out var r)) { _caravanGuards.Remove(id); continue; }
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) continue;
-            if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } squad) continue;
+            if (!ShouldFiefdomPay(world, id)) continue;
 
             int wage = WorkerShiftWageOf(key) * 2;
             var pay = PayOf(id);
-            if (!TryPayRoleWage(world, id, key, wage, pay, squad, out _, out bool shouldLeave))
+            bool wasUnpaid = pay.Unpaid > 0;
+            if (TryPayRoleWage(world, id, key, wage, pay, world.Squads.Find(cold.SquadId), out _, out bool shouldLeave))
             {
-                if (shouldLeave)
-                {
-                    TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
-                    StopCaravanGuard(world, id);
-                    _pay.Remove(id);
-                    Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);
-                }
-                else if (StoppedUnpaid(id, pay.Unpaid))
-                {
-                    TownOf(key).Tell(world.GameHours, $"{r.Name} went unpaid and stopped working");
-                }
+                if (wasUnpaid && pay.Unpaid == 0) TownOf(key).Tell(world.GameHours, $"{r.Name} was paid and guards caravans again");
+                continue;
+            }
+            if (shouldLeave)
+            {
+                TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
+                StopCaravanGuard(world, id);
+                _pay.Remove(id);
+                Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);
+            }
+            else if (StoppedUnpaid(id, pay.Unpaid))
+            {
+                TownOf(key).Tell(world.GameHours, $"{r.Name} went unpaid and stopped working");
             }
         }
     }
@@ -439,7 +446,7 @@ public sealed partial class FiefdomSystem
             HandInJobUniform(world, cold, key, TraderTitleKey);
             DropRow(world, slot, cold, TraderRow);
         }
-        if (_residents.TryGetValue(id, out var r)) TownOf(key).Tell(world.GameHours, $"{r.Name} is no longer a town trader");
+        if (_residents.TryGetValue(id, out var r)) TownOf(key).Tell(world.GameHours, $"{r.Name} is no longer a caravan trader");
         _dirty = true;
     }
 
@@ -454,23 +461,26 @@ public sealed partial class FiefdomSystem
             if (!_residents.TryGetValue(id, out var r)) { _traders.Remove(id); continue; }
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) continue;
-            if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } squad) continue;
+            if (!ShouldFiefdomPay(world, id)) continue;
 
             int wage = WorkerShiftWageOf(key) * 2;
             var pay = PayOf(id);
-            if (!TryPayRoleWage(world, id, key, wage, pay, squad, out _, out bool shouldLeave))
+            bool wasUnpaid = pay.Unpaid > 0;
+            if (TryPayRoleWage(world, id, key, wage, pay, world.Squads.Find(cold.SquadId), out _, out bool shouldLeave))
             {
-                if (shouldLeave)
-                {
-                    TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
-                    StopTrader(world, id);
-                    _pay.Remove(id);
-                    Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);
-                }
-                else if (StoppedUnpaid(id, pay.Unpaid))
-                {
-                    TownOf(key).Tell(world.GameHours, $"{r.Name} went unpaid and stopped working");
-                }
+                if (wasUnpaid && pay.Unpaid == 0) TownOf(key).Tell(world.GameHours, $"{r.Name} was paid and trades by caravan again");
+                continue;
+            }
+            if (shouldLeave)
+            {
+                TownOf(key).Tell(world.GameHours, pay.Unpaid == 1, $"{r.Name} left the town: unpaid 1 day running", $"{r.Name} left the town: unpaid {pay.Unpaid} days running");
+                StopTrader(world, id);
+                _pay.Remove(id);
+                Evict(world, c, FiefdomTownEventKind.ResidentLeftUnpaid);
+            }
+            else if (StoppedUnpaid(id, pay.Unpaid))
+            {
+                TownOf(key).Tell(world.GameHours, $"{r.Name} went unpaid and stopped working");
             }
         }
     }
@@ -514,36 +524,177 @@ public sealed partial class FiefdomSystem
 
     /// <summary>
     /// Counts sellable goods already placed by the player in <paramref name="inv"/>'s worn backpack that match <paramref name="allowed"/>
-    /// and are worth at least <see cref="TraderMinUnitValue"/>, keeping up to 2 food items, 1 first-aid kit, and any personal weapons/armour
-    /// untouched (weapons and armour loaded from town stock are still sold via <see cref="TraderTrip.Manifest"/>).
+    /// and are worth at least <see cref="TraderMinUnitValue"/>, keeping personal weapons/armour, 1 first-aid kit, 1 splint kit, 1 robot repair kit,
+    /// equipped crossbow ammo, and at least 100 nutrition / 2 food items (counting food in main grid first) untouched.
     /// </summary>
     int CountBackpackTradeGoods(Inventory inv, Goods allowed)
     {
         Goods bagAllowed = allowed & ~(Goods.Weapons | Goods.Armour);
         if (bagAllowed == Goods.None || inv.Backpack?.Contents is not { } bag) return 0;
-        int keepFood = 2;
-        int keepKit = 1;
+        var ammo = EquippedCrossbowAmmo(inv);
+        int keepFoodItems = 2;
+        float keepFoodNutr = 100f;
+        int keepMed = 0, keepSplint = 0, keepRobot = 0;
+        foreach (var item in inv.Items)
+        {
+            if (item.Section != Carried || item.Quantity <= 0) continue;
+            if (item.IsFood && item.Charges > 0f)
+            {
+                keepFoodItems = Math.Max(0, keepFoodItems - item.Quantity);
+                keepFoodNutr = MathF.Max(0f, keepFoodNutr - item.Charges * item.Quantity);
+            }
+            else if (IsFirstAidKit(item)) keepMed = 1;
+            else if (item.ItemFunction == ItemInfo.SplintKitFunction && item.Charges > 0f) keepSplint = 1;
+            else if (IsRobotRepairKit(item)) keepRobot = 1;
+        }
+        int needMed = keepMed == 0 ? 1 : 0;
+        int needSplint = keepSplint == 0 ? 1 : 0;
+        int needRobot = keepRobot == 0 ? 1 : 0;
         int units = 0;
         foreach (var item in bag.Items)
         {
             if (PriceOf(item) < TraderMinUnitValue) continue;
             if ((KindOf(item) & bagAllowed) == 0) continue;
+            if (ammo is not null && ammo.Contains(item.Record)) continue;
             int qty = item.Quantity;
-            if (KindOf(item) == Goods.Food && keepFood > 0)
+            if (IsFirstAidKit(item) && needMed > 0) { int save = Math.Min(needMed, qty); needMed -= save; qty -= save; }
+            else if (item.ItemFunction == ItemInfo.SplintKitFunction && item.Charges > 0f && needSplint > 0) { int save = Math.Min(needSplint, qty); needSplint -= save; qty -= save; }
+            else if (IsRobotRepairKit(item) && needRobot > 0) { int save = Math.Min(needRobot, qty); needRobot -= save; qty -= save; }
+            else if (KindOf(item) == Goods.Food && (keepFoodItems > 0 || keepFoodNutr > 0f))
             {
-                int save = Math.Min(keepFood, qty);
-                keepFood -= save;
-                qty -= save;
-            }
-            if (IsFirstAidKit(item) && keepKit > 0)
-            {
-                int save = Math.Min(keepKit, qty);
-                keepKit -= save;
+                float per = MathF.Max(item.Charges, 1f);
+                int byNutr = keepFoodNutr > 0f ? (int)MathF.Ceiling(keepFoodNutr / per) : 0;
+                int save = Math.Min(qty, Math.Max(keepFoodItems, byNutr));
+                keepFoodItems = Math.Max(0, keepFoodItems - save);
+                keepFoodNutr = MathF.Max(0f, keepFoodNutr - save * per);
                 qty -= save;
             }
             units += qty;
         }
         return units;
+    }
+
+    /// <summary>
+    /// Provisions the trader, in-town caravan guards, and in-town caravan pack/guard animals from non-armory Town Stock before departure.
+    /// Trader personal supplies go into the main grid first so backpack space remains open for trade goods.
+    /// </summary>
+    void ProvisionCaravan(World world, PlayerTown town, TownState state, ulong traderId, CharacterCold traderCold)
+    {
+        var table = world.Characters;
+        var humans = new List<CharacterCold>();
+        var animals = new List<CharacterCold>();
+        bool hasOrganic = false, hasRobot = false;
+
+        if (traderCold.Inventory is not null && traderCold.Medical is { Dead: false, Incapacitated: false })
+        {
+            humans.Add(traderCold);
+            if (IsRobot(traderCold)) hasRobot = true;
+            else hasOrganic = true;
+        }
+
+        foreach (var (gid, gkey) in _caravanGuards)
+        {
+            if (gkey != state.Key) continue;
+            var cv = CaravanOfGuard(gid);
+            if (cv is null || cv.Leader != traderId) continue;
+            var gc = world.LastingIds.Find(new LastingId(gid));
+            if (gc.IsNone || !table.TryResolveNext(gc, out int gs) || !table.Next[gs].Alive || !InTown(table.Next[gs].Position, town)) continue;
+            if (table.Cold(gs) is not { Inventory: not null, Medical: { Dead: false, Incapacitated: false }, InCombat: false } gcold) continue;
+            humans.Add(gcold);
+            if (IsRobot(gcold)) hasRobot = true;
+            else hasOrganic = true;
+        }
+
+        foreach (var (aid, rec) in _animals)
+        {
+            if (rec.Town != state.Key || rec.Role is not (AnimalRole.Pack or AnimalRole.CaravanGuard)) continue;
+            var acv = CaravanOfAnimal(aid);
+            if (acv is null || acv.Leader != traderId) continue;
+            var ac = world.LastingIds.Find(new LastingId(aid));
+            if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive || !InTown(table.Next[aslot].Position, town)) continue;
+            if (table.Cold(aslot) is not { Inventory: not null, Medical: { Dead: false, Incapacitated: false }, InCombat: false } acold) continue;
+            if (IsRoboticAnimal(acold)) hasRobot = true;
+            else { animals.Add(acold); hasOrganic = true; }
+        }
+
+        if (humans.Count == 0 && animals.Count == 0) return;
+
+        var stockBoxes = TownStock(world, town.Number).Where(b => !IsArmory(b.Site)).ToList();
+        if (stockBoxes.Count == 0) return;
+        var machineNeeds = MachineNeeds(world, town.Number);
+        var recordTotals = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (_, st) in stockBoxes)
+            foreach (var it in st.Items)
+                recordTotals[it.Record] = recordTotals.GetValueOrDefault(it.Record) + it.Quantity;
+
+        int took = 0;
+        foreach (var member in humans)
+        {
+            var inv = member.Inventory!;
+            bool isRobot = IsRobot(member);
+            if (!isRobot)
+                took += TopUpPatrolSupply(stockBoxes, inv, static i => i.IsFood && i.Charges > 0f, 100f, machineNeeds, recordTotals, out _);
+            if (hasOrganic)
+            {
+                took += TopUpPatrolSupply(stockBoxes, inv, static i => i.ItemFunction == ItemInfo.FirstAidKitFunction && i.Charges > 0f, 50f, machineNeeds, recordTotals, out _);
+                took += TopUpPatrolSupply(stockBoxes, inv, static i => i.ItemFunction == ItemInfo.SplintKitFunction && i.Charges > 0f, 30f, machineNeeds, recordTotals, out _);
+            }
+            if (hasRobot && (isRobot || ReferenceEquals(member, traderCold)))
+                took += TopUpPatrolSupply(stockBoxes, inv, static i => i.ItemFunction == ItemInfo.RobotKitFunction && i.Charges > 0f, 50f, machineNeeds, recordTotals, out _);
+            if (EquippedCrossbowAmmo(inv) is { Count: > 0 } ammoRecs)
+                took += TopUpPatrolSupply(stockBoxes, inv, i => ammoRecs.Contains(i.Record) && i.Charges > 0f, 40f, machineNeeds, recordTotals, out _);
+        }
+
+        foreach (var animal in animals)
+        {
+            if (animal.Inventory?.Backpack?.Contents is not { } bag) continue;
+            float carriedNutr = 0f;
+            foreach (var it in bag.Items)
+                if (IsValidAnimalFeed(it)) carriedNutr += MathF.Max(it.Charges, 1f) * Math.Max(it.Quantity, 1);
+            HashSet<ItemInstance>? unfit = null;
+            while (carriedNutr < 150f)
+            {
+                Inventory? bestBox = null;
+                ItemInstance? bestItem = null;
+                float bestScore = -1f;
+                foreach (var (_, st) in stockBoxes)
+                {
+                    foreach (var it in st.Items)
+                    {
+                        if (!IsValidAnimalFeed(it) || it.Quantity <= 0 || (unfit is not null && unfit.Contains(it))) continue;
+                        int res = machineNeeds.GetValueOrDefault(it.Record);
+                        int avail = recordTotals.GetValueOrDefault(it.Record);
+                        float sc = (avail > res ? 10000f : 0f) + (it.ItemFunction == FeedSystem.RawFoodFunction ? 1000f : 0f) + MathF.Max(it.Charges, 1f);
+                        if (sc > bestScore) { bestScore = sc; bestBox = st; bestItem = it; }
+                    }
+                }
+                if (bestBox is null || bestItem is null) break;
+                var one = bestItem.Quantity == 1 ? bestItem : bestItem.WithQuantity(1);
+                if (!bag.HasRoomIn("backpack_content", one))
+                {
+                    (unfit ??= new HashSet<ItemInstance>(ReferenceEqualityComparer.Instance)).Add(bestItem);
+                    continue;
+                }
+                if (one == bestItem) bestBox.Remove(bestItem);
+                else bestItem.Quantity -= 1;
+                if (!bag.AddTo("backpack_content", one))
+                {
+                    if (one == bestItem) bestBox.Items.Add(bestItem);
+                    else bestItem.Quantity += 1;
+                    (unfit ??= new HashSet<ItemInstance>(ReferenceEqualityComparer.Instance)).Add(bestItem);
+                    continue;
+                }
+                recordTotals[one.Record] = Math.Max(0, recordTotals.GetValueOrDefault(one.Record) - 1);
+                carriedNutr += MathF.Max(one.Charges, 1f);
+                took++;
+            }
+        }
+
+        if (took > 0)
+        {
+            world.Machines.Touch();
+            Log($"{town.Name}: caravan {traderCold.Name} provisioned {took} supply unit(s) from town stock");
+        }
     }
 
     /// <summary>
@@ -576,7 +727,7 @@ public sealed partial class FiefdomSystem
             if (rec.Town != state.Key || rec.Role != AnimalRole.Pack || cold.LastingId.IsNone || !PackOfTrader(aid, cold.LastingId.Value)) continue;
             var ac = world.LastingIds.Find(new LastingId(aid));
             if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive) continue;
-            if (table.Cold(aslot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, Inventory: { } ainv }) continue;
+            if (table.Cold(aslot) is not { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, Inventory: { } ainv } acold || !IsHumanMember(world, acold)) continue;
             if (_packManifests.TryGetValue(aid, out var pm) && pm.Count > 0)
             {
                 var recs = new HashSet<string>(pm, StringComparer.Ordinal);
@@ -586,7 +737,7 @@ public sealed partial class FiefdomSystem
                     foreach (var it in abag.Items)
                         if (recs.Contains(it.Record) && it.Quantity > 0) return true;
             }
-            if (CountPackAnimalTradeGoods(ainv, state.TraderGoods) > 0)
+            if (CountPackAnimalTradeGoods(ainv, state.TraderGoods, IsRoboticAnimal(acold)) > 0)
                 return true;
         }
         return false;
@@ -671,6 +822,7 @@ public sealed partial class FiefdomSystem
                         }
                         else if (PickTradeDestination(world, town, state) is { } dest && (hasStock || hasBag))
                         {
+                            ProvisionCaravan(world, town, state, id, cold);
                             _traderTrips[id] = new TraderTrip
                             {
                                 Town = key,
@@ -862,7 +1014,7 @@ public sealed partial class FiefdomSystem
             Vector3 escortPos = table.Next[target.Slot].Position;
             if (!tc.CarriedBy.IsNone && tc.CarriedBy != c && table.TryResolveNext(tc.CarriedBy, out int carrierSlot)
                 && table.Next[carrierSlot].Alive
-                && table.Cold(carrierSlot) is { IsPlayer: true, Medical.Dead: false, LastingId.IsNone: false } carrierCold
+                && table.Cold(carrierSlot) is { Medical.Dead: false, LastingId.IsNone: false } carrierCold && carrierCold.Faction == town.Owner
                 && _caravanGuards.ContainsKey(carrierCold.LastingId.Value))
             {
                 escortCharId = tc.CarriedBy;
@@ -923,7 +1075,7 @@ public sealed partial class FiefdomSystem
 
             // 1. Kidnapped (carried by a non-player): attack the kidnapper to free the trader.
             if (!tc.CarriedBy.IsNone && table.TryResolveNext(tc.CarriedBy, out int kslot)
-                && table.Cold(kslot) is { IsPlayer: false, Medical.Dead: false })
+                && table.Cold(kslot) is { Medical.Dead: false } kcold && kcold.Faction != town.Owner)
             {
                 if (!PlayerOrders.Holds(world, slot))
                     world.GiveOrder(c, TaskType.FocusedMeleeAttack, target: tc.CarriedBy);
@@ -954,8 +1106,8 @@ public sealed partial class FiefdomSystem
                 float bestD2 = 350f * 350f;
                 for (int s = 0; s < table.HighWater; s++)
                 {
-                    if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, Medical: { Dead: false, Incapacitated: false } } other) continue;
-                    bool isCaptor = other.Faction == tc.SlaveOwner || AggroSystem.IsEnemy(_data.Relations, town.Owner, other.Faction);
+                    if (!table.Next[s].Alive || table.Cold(s) is not { Medical: { Dead: false, Incapacitated: false } } other || other.Faction == town.Owner) continue;
+                    bool isCaptor = other.Faction == tc.SlaveOwner || IsLiveEnemy(town.Owner, other.Faction);
                     if (!isCaptor) continue;
                     float d2 = Vector3.DistanceSquared(table.Next[s].Position, tpos);
                     if (d2 < bestD2)
@@ -1039,7 +1191,7 @@ public sealed partial class FiefdomSystem
                     int aslot = -1;
                     bool validAnimal = !ac.IsNone && PackOfTrader(trip.LoadAnimalId, id) && table.TryResolveNext(ac, out aslot) && table.Next[aslot].Alive
                         && InTown(table.Next[aslot].Position, town)
-                        && table.Cold(aslot) is { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, CarriedBy.IsNone: true } acold
+                        && table.Cold(aslot) is { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, CarriedBy.IsNone: true } acold && acold.Faction == town.Owner
                         && HasBackpack(acold);
                     if (!validAnimal || world.Tick > trip.LoadAnimalDeadlineTick)
                     {
@@ -1056,9 +1208,10 @@ public sealed partial class FiefdomSystem
                     bool sameFloor = MathF.Abs(pos.Y - apos.Y) <= 30f;
                     if ((distAnimal <= 55f && sameFloor) || (cold.WalkEnd == WalkEnd.Finished && distAnimal <= 95f && sameFloor))
                     {
+                        int attempted = trip.AnimalLoadBatch.Count;
                         int deposited = DepositBatchIntoPackAnimal(world, trip.LoadAnimalId, inv, trip);
                         int packNow = _packManifests.TryGetValue(trip.LoadAnimalId, out var pm) ? pm.Count : 0;
-                        if (deposited <= 0 || packNow >= 40)
+                        if (deposited <= 0 || deposited < attempted || packNow >= 40)
                             trip.LoadedAnimals.Add(trip.LoadAnimalId);
                         trip.LoadAnimalId = 0;
                         trip.LoadAnimalHandingOff = false;
@@ -1105,18 +1258,63 @@ public sealed partial class FiefdomSystem
                             bool reached = (bd <= 38f && sameFloor) || (cold.WalkEnd == WalkEnd.Finished && bd <= 65f && sameFloor);
                             if (reached)
                             {
-                                int want = Math.Min(animalBox.Available, Math.Min(packTarget.RemainingCap, maxCargo));
-                                int moved = ItemMoves.Move(boxStock, animalBox.Item, want, inv, null);
-                                if (moved > 0)
+                                int batchLimit = Math.Min(packTarget.RemainingCap, maxCargo - trip.Manifest.Count);
+                                if (batchLimit <= 0)
+                                {
+                                    trip.LoadBox = null;
+                                    return;
+                                }
+                                trip.AnimalLoadBatch.Clear();
+                                int totalMoved = 0;
+                                var stockList = TownStock(world, town.Number).Where(p => !IsArmory(p.Site)).ToList();
+                                var reserve = ReserveOf(world, town.Number, state.Key, stockList);
+                                while (trip.AnimalLoadBatch.Count < batchLimit && trip.Manifest.Count < maxCargo)
+                                {
+                                    ItemInstance? pick = null;
+                                    int avail = 0;
+                                    long bestPrice = -1;
+                                    foreach (var cand in boxStock.Items)
+                                    {
+                                        if (trip.SkippedRecords.Contains(cand.Record)) continue;
+                                        if (!Wanted(cand, state.TraderGoods, reserve)) continue;
+                                        int sp = reserve.Spare(cand);
+                                        if (sp <= 0) continue;
+                                        long pr = PriceOf(cand);
+                                        if (pr < TraderMinUnitValue) continue;
+                                        if (pick is null || pr > bestPrice || (pr == bestPrice && string.CompareOrdinal(cand.Record, pick.Record) < 0))
+                                        {
+                                            pick = cand;
+                                            avail = sp;
+                                            bestPrice = pr;
+                                        }
+                                    }
+                                    if (pick is null) break;
+                                    int want = Math.Min(avail, Math.Min(batchLimit - trip.AnimalLoadBatch.Count, maxCargo - trip.Manifest.Count));
+                                    if (want <= 0) break;
+                                    int moved = ItemMoves.Move(boxStock, pick, want, inv, null);
+                                    if (moved > 0)
+                                    {
+                                        reserve.Took(pick, moved);
+                                        trip.CargoUnits += moved;
+                                        totalMoved += moved;
+                                        for (int i = 0; i < moved; i++)
+                                        {
+                                            trip.Manifest.Add(pick.Record);
+                                            trip.AnimalLoadBatch.Add(pick.Record);
+                                        }
+                                    }
+                                    else if (totalMoved == 0)
+                                    {
+                                        trip.SkippedRecords.Add(pick.Record);
+                                    }
+                                    else
+                                    {
+                                        break;
+                                    }
+                                }
+                                if (totalMoved > 0)
                                 {
                                     world.Machines.Touch();
-                                    trip.CargoUnits += moved;
-                                    trip.AnimalLoadBatch.Clear();
-                                    for (int i = 0; i < moved; i++)
-                                    {
-                                        trip.Manifest.Add(animalBox.Item.Record);
-                                        trip.AnimalLoadBatch.Add(animalBox.Item.Record);
-                                    }
                                     trip.LoadBox = null;
                                     trip.LoadAnimalId = packTarget.Id;
                                     trip.LoadAnimalHandingOff = true;
@@ -1126,8 +1324,6 @@ public sealed partial class FiefdomSystem
                                     trip.LastWalkTick = world.Tick;
                                     return;
                                 }
-                                // This item did not fit in the trader's own inventory: skip this item record so smaller surplus items can still be loaded.
-                                trip.SkippedRecords.Add(animalBox.Item.Record);
                                 trip.LoadBox = null;
                                 return;
                             }
@@ -1321,7 +1517,7 @@ public sealed partial class FiefdomSystem
                 break;
 
             case TraderStage.Shopping:
-                if (IsTradeDestinationHostile(world, trip.DestinationId))
+                if (IsTradeDestinationHostile(world, trip.DestinationId, town.Owner))
                 {
                     AnnounceTripProceeds(world, town, state, cold, trip);
                     state.Tell(world.GameHours, $"{cold.Name} turned back from {trip.DestinationName}: faction is hostile");
@@ -1343,7 +1539,7 @@ public sealed partial class FiefdomSystem
                     var ac = world.LastingIds.Find(new LastingId(trip.RelayAnimalId));
                     int aslot = -1;
                     bool validAnimal = !ac.IsNone && table.TryResolveNext(ac, out aslot) && table.Next[aslot].Alive
-                        && table.Cold(aslot) is { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, CarriedBy.IsNone: true };
+                        && table.Cold(aslot) is { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, CarriedBy.IsNone: true } relayCold && relayCold.Faction == town.Owner;
                     if (!validAnimal || world.Tick > trip.RelayDeadlineTick)
                     {
                         trip.RelayedAnimals.Add(trip.RelayAnimalId);
@@ -1512,7 +1708,7 @@ public sealed partial class FiefdomSystem
                 break;
 
             case TraderStage.WaitingAtBar:
-                if (IsTradeDestinationHostile(world, trip.DestinationId))
+                if (IsTradeDestinationHostile(world, trip.DestinationId, town.Owner))
                 {
                     AnnounceTripProceeds(world, town, state, cold, trip);
                     state.Tell(world.GameHours, $"{cold.Name} left {trip.DestinationName}: faction is hostile");
@@ -1672,7 +1868,7 @@ public sealed partial class FiefdomSystem
         {
             if (squad.Dead || squad.Shop is not { } shop) continue;
             if (squad.Faction < 0 || squad.Faction == playerFaction) continue;
-            if (AggroSystem.IsEnemy(_data.Relations, playerFaction, squad.Faction)) continue;
+            if (IsLiveEnemy(playerFaction, squad.Faction)) continue;
 
             string bId = shop.Building ?? squad.HomeBuilding?.InstanceId ?? "";
             bool inTown = (siteIndex >= 0 && shop.Terms.Site == siteIndex)
@@ -1850,7 +2046,7 @@ public sealed partial class FiefdomSystem
         var home = Centre(town);
         float returnDist = Vector2.Distance(new Vector2(trip.DestinationPos.X, trip.DestinationPos.Z), home);
 
-        if (IsTradeDestinationHostile(world, trip.DestinationId))
+        if (IsTradeDestinationHostile(world, trip.DestinationId, town.Owner))
         {
             state.Tell(world.GameHours, $"{cold.Name} turned back from {trip.DestinationName}: faction is hostile");
             Log($"{town.Name}: trader {cold.Name} aborted at {trip.DestinationName} (hostile)");
@@ -1877,28 +2073,46 @@ public sealed partial class FiefdomSystem
             }
 
             // Also sell any extra player-packed trade goods in the trader's backpack matching TraderGoods (excluding personal weapons/armour,
-            // and keeping 2 food + 1 first-aid kit for the road).
+            // 1 first-aid kit, 1 splint kit, 1 robot repair kit, equipped crossbow ammo, and at least 100 nutrition / 2 food items).
             Goods bagAllowed = state.TraderGoods & ~(Goods.Weapons | Goods.Armour);
             if (bagAllowed != Goods.None && inv.Backpack?.Contents is { } extraBag)
             {
-                int keepFood = 2;
-                int keepKit = 1;
+                var ammo = EquippedCrossbowAmmo(inv);
+                int keepFoodItems = 2;
+                float keepFoodNutr = 100f;
+                int keepMed = 0, keepSplint = 0, keepRobot = 0;
+                foreach (var mainItem in inv.Items)
+                {
+                    if (mainItem.Section != Carried || mainItem.Quantity <= 0) continue;
+                    if (mainItem.IsFood && mainItem.Charges > 0f)
+                    {
+                        keepFoodItems = Math.Max(0, keepFoodItems - mainItem.Quantity);
+                        keepFoodNutr = MathF.Max(0f, keepFoodNutr - mainItem.Charges * mainItem.Quantity);
+                    }
+                    else if (IsFirstAidKit(mainItem)) keepMed = 1;
+                    else if (mainItem.ItemFunction == ItemInfo.SplintKitFunction && mainItem.Charges > 0f) keepSplint = 1;
+                    else if (IsRobotRepairKit(mainItem)) keepRobot = 1;
+                }
+                int needMed = keepMed == 0 ? 1 : 0;
+                int needSplint = keepSplint == 0 ? 1 : 0;
+                int needRobot = keepRobot == 0 ? 1 : 0;
                 for (int i = extraBag.Items.Count - 1; i >= 0; i--)
                 {
                     var item = extraBag.Items[i];
                     if (PriceOf(item) < TraderMinUnitValue) continue;
                     if ((KindOf(item) & bagAllowed) == 0) continue;
+                    if (ammo is not null && ammo.Contains(item.Record)) continue;
                     int sell = item.Quantity;
-                    if (KindOf(item) == Goods.Food && keepFood > 0)
+                    if (IsFirstAidKit(item) && needMed > 0) { int save = Math.Min(needMed, sell); needMed -= save; sell -= save; }
+                    else if (item.ItemFunction == ItemInfo.SplintKitFunction && item.Charges > 0f && needSplint > 0) { int save = Math.Min(needSplint, sell); needSplint -= save; sell -= save; }
+                    else if (IsRobotRepairKit(item) && needRobot > 0) { int save = Math.Min(needRobot, sell); needRobot -= save; sell -= save; }
+                    else if (KindOf(item) == Goods.Food && (keepFoodItems > 0 || keepFoodNutr > 0f))
                     {
-                        int save = Math.Min(keepFood, sell);
-                        keepFood -= save;
-                        sell -= save;
-                    }
-                    if (IsFirstAidKit(item) && keepKit > 0)
-                    {
-                        int save = Math.Min(keepKit, sell);
-                        keepKit -= save;
+                        float per = MathF.Max(item.Charges, 1f);
+                        int byNutr = keepFoodNutr > 0f ? (int)MathF.Ceiling(keepFoodNutr / per) : 0;
+                        int save = Math.Min(sell, Math.Max(keepFoodItems, byNutr));
+                        keepFoodItems = Math.Max(0, keepFoodItems - save);
+                        keepFoodNutr = MathF.Max(0f, keepFoodNutr - save * per);
                         sell -= save;
                     }
                     if (sell <= 0) continue;

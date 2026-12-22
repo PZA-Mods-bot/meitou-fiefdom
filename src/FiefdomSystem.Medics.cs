@@ -54,6 +54,67 @@ public sealed partial class FiefdomSystem
     readonly HashSet<ulong> _kitWalking = [];
 
     /// <summary>
+    /// Kit trips in <see cref="_kitTrips"/> that are fetching a robot repair kit rather than a first aid kit.
+    /// </summary>
+    readonly HashSet<ulong> _kitTripIsRobot = [];
+
+    /// <summary>
+    /// Kit trips in <see cref="_kitTrips"/> that are fetching crossbow bolts (allowed ammo record ids).
+    /// </summary>
+    readonly Dictionary<ulong, HashSet<string>> _kitTripAmmo = [];
+
+    /// <summary>
+    /// Runtime grace window keeping a fetched kit on a civilian helper so clutter-unloading does not immediately return it to storage.
+    /// </summary>
+    readonly Dictionary<ulong, long> _kitFetchedHoldUntil = [];
+
+    /// <summary>
+    /// Returns the valid ammo record ids for any equipped crossbow worn by <paramref name="inv"/>, or null when none is equipped.
+    /// </summary>
+    HashSet<string>? EquippedCrossbowAmmo(Inventory inv)
+    {
+        HashSet<string>? ammo = null;
+        foreach (var worn in inv.Items)
+        {
+            if (worn.Section == Carried || worn.Section == "backpack_attach" || worn.Type != Meitou.Data.Fcs.FcsRecordType.Crossbow) continue;
+            if (_data.Db.Find(worn.Record) is not { } rec) continue;
+            foreach (var r in rec.GetReferences("ammo"))
+                if (!string.IsNullOrEmpty(r.TargetStringId)) (ammo ??= new(StringComparer.Ordinal)).Add(r.TargetStringId);
+            foreach (var r in rec.GetReferences("meitou ammo"))
+                if (!string.IsNullOrEmpty(r.TargetStringId)) (ammo ??= new(StringComparer.Ordinal)).Add(r.TargetStringId);
+        }
+        return ammo;
+    }
+
+    static float CountBoltCharges(Inventory inv, HashSet<string> ammoRecords)
+    {
+        float charges = 0f;
+        foreach (var (_, item) in CarriedItems(inv))
+            if (item.Quantity > 0 && item.Charges > 0f && ammoRecords.Contains(item.Record))
+                charges += item.Charges * item.Quantity;
+        return charges;
+    }
+
+    bool IsTurretGunner(World world, ulong id, CharacterCold cold)
+    {
+        if (_holders.TryGetValue(id, out var h) && FindTown(world, h.Town) is { } t
+            && PostAt(world, t.Number, h.Site, h.Offer, h.CustomKind) is { Kind: PostKind.Turret })
+            return true;
+        if (HasCustomDuty(id, CustomDutyKind.ManTurret)) return true;
+        for (int i = 0; i < cold.Jobs.Count; i++)
+            if (cold.Jobs[i].Type == TaskType.ManATurretPlayerJob) return true;
+        return false;
+    }
+
+    bool NeedsCrossbowBoltsOnDuty(World world, ulong id, CharacterCold cold, Inventory inv, out HashSet<string>? ammoRecords)
+    {
+        ammoRecords = null;
+        if (!CarriesKitOnDuty(id) && !IsTurretGunner(world, id, cold)) return false;
+        ammoRecords = EquippedCrossbowAmmo(inv);
+        return ammoRecords is { Count: > 0 };
+    }
+
+    /// <summary>
     /// Each guard sent to a patient: the patient's lasting id and the tick the guard was sent. Not saved.
     /// </summary>
     readonly Dictionary<ulong, (ulong Patient, long Sent)> _treating = [];
@@ -101,7 +162,98 @@ public sealed partial class FiefdomSystem
     /// </summary>
     bool CarriesKitOnDuty(ulong id) => IsGuard(id) || _caravanGuards.ContainsKey(id) || _traders.ContainsKey(id)
         || _patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id)
+        || _handlers.ContainsKey(id) || HasCustomDuty(id, CustomDutyKind.BeastHandler)
         || IsGuardClassCustomHolder(id) || HasCustomDuty(id, CustomDutyKind.FirstAid);
+
+    bool CharacterIsRobotById(World world, ulong id)
+    {
+        if (id == 0) return false;
+        var c = world.LastingIds.Find(new LastingId(id));
+        return !c.IsNone && world.Characters.TryResolveNext(c, out int s) && world.Characters.Cold(s) is { } cold && IsRobot(cold);
+    }
+
+    bool TownHasRobots(World world, string key, out bool hasRobotAnimal)
+    {
+        hasRobotAnimal = false;
+        bool any = false;
+        foreach (var (aid, rec) in _animals)
+        {
+            if (rec.Town == key && CharacterIsRobotById(world, aid))
+            {
+                hasRobotAnimal = true;
+                any = true;
+                break;
+            }
+        }
+        if (any) return true;
+        foreach (var (rid, res) in _residents)
+        {
+            if (res.Town == key && CharacterIsRobotById(world, rid))
+                return true;
+        }
+        return false;
+    }
+
+    bool CaravanHasAnyRobot(World world, ulong memberId, string townKey)
+    {
+        var caravan = _traders.ContainsKey(memberId) ? CaravanLedBy(memberId) : CaravanOfGuard(memberId);
+        if (caravan is not null)
+        {
+            if (caravan.Leader != 0 && CharacterIsRobotById(world, caravan.Leader)) return true;
+            foreach (ulong g in caravan.Members) if (CharacterIsRobotById(world, g)) return true;
+            foreach (ulong a in caravan.Animals) if (CharacterIsRobotById(world, a)) return true;
+            return false;
+        }
+        foreach (var (aid, rec) in _animals)
+            if (rec.Town == townKey && rec.Role is AnimalRole.Pack or AnimalRole.CaravanGuard && CharacterIsRobotById(world, aid))
+                return true;
+        return CharacterIsRobotById(world, memberId);
+    }
+
+    bool PatrolHasAnyRobot(World world, ulong memberId)
+    {
+        var patrol = _patrolLeaders.ContainsKey(memberId) ? PatrolLedBy(memberId) : PatrolOfGuard(memberId);
+        if (patrol is not null)
+        {
+            if (patrol.Leader != 0 && CharacterIsRobotById(world, patrol.Leader)) return true;
+            foreach (ulong g in patrol.Members) if (CharacterIsRobotById(world, g)) return true;
+            return false;
+        }
+        return CharacterIsRobotById(world, memberId);
+    }
+
+    /// <summary>
+    /// Whether resident <paramref name="id"/> should carry a robot repair kit on duty (dedicated Robotics medics, Beast handlers in towns with
+    /// robotic animals, town guards in towns with robotic residents or robotic animals, and caravan or road-patrol crews that include any robot
+    /// person or robotic caravan animal).
+    /// </summary>
+    bool CarriesRobotKitOnDuty(World world, ulong id, string townKey)
+    {
+        if (HasCustomDuty(id, CustomDutyKind.Robotics)) return true;
+        bool hasAnyRobot = TownHasRobots(world, townKey, out bool hasRobotAnimal);
+        if ((_handlers.ContainsKey(id) || HasCustomDuty(id, CustomDutyKind.BeastHandler)) && hasRobotAnimal) return true;
+        if (!hasAnyRobot) return false;
+        if (IsGuardOrCustomGuard(id)) return true;
+        if (_traders.ContainsKey(id) || _caravanGuards.ContainsKey(id)) return CaravanHasAnyRobot(world, id, townKey);
+        if (_patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id)) return PatrolHasAnyRobot(world, id);
+        return false;
+    }
+
+    /// <summary>
+    /// Robot repair kits a town keeps back in town stock so merchants and caravan traders never export kits needed for robotic residents and
+    /// robotic working animals.
+    /// </summary>
+    int RobotKitReserve(World world, string key)
+    {
+        if (!TownHasRobots(world, key, out _)) return 0;
+        int carriers = 0;
+        foreach (var (id, r) in _residents)
+        {
+            if (r.Town == key && CarriesRobotKitOnDuty(world, id, key))
+                carriers++;
+        }
+        return Math.Max(2, carriers);
+    }
 
     /// <summary>
     /// The first aid kits a town keeps in stock for its guards, caravan crew, road patrols, and residents: two for each town guard, plus one for
@@ -114,7 +266,7 @@ public sealed partial class FiefdomSystem
         {
             if (r.Town != key) continue;
             residents++;
-            if (IsGuard(id)) guards++;
+            if (IsGuardOrCustomGuard(id)) guards++;
             else if (_caravanGuards.ContainsKey(id) || _traders.ContainsKey(id) || _patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id)) road++;
         }
         int need = 2 * guards + road;
@@ -151,10 +303,13 @@ public sealed partial class FiefdomSystem
         {
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
-                || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold) continue;
+                || table.Cold(slot) is not { Medical.Dead: false } cold || !IsHumanMember(world, cold)) continue;
 
-            bool needsKit = CarriesKitOnDuty(id);
-            if (!needsKit && !_kitTrips.ContainsKey(id))
+            bool needsAidKit = CarriesKitOnDuty(id);
+            bool needsRobotKit = CarriesRobotKitOnDuty(world, id, resident.Town);
+            HashSet<string>? ammoRecs = null;
+            bool needsBolts = cold.Inventory is { } bInv && NeedsCrossbowBoltsOnDuty(world, id, cold, bInv, out ammoRecs);
+            if (!needsAidKit && !needsRobotKit && !needsBolts && !_kitTrips.ContainsKey(id))
             {
                 DropKitJob(world, c, slot, cold);
                 continue;
@@ -170,28 +325,68 @@ public sealed partial class FiefdomSystem
 
             if (!_kitTrips.TryGetValue(id, out var boxId))
             {
-                if (!needsKit) continue;
-                if (HasFirstAidKit(inv) || cold.Medical is not { Incapacitated: false } || cold.InCombat
+                if (!needsAidKit && !needsRobotKit && !needsBolts) continue;
+                if (cold.Medical is not { Incapacitated: false } || cold.InCombat
                     || table.Next[slot].Task == (byte)CharacterTask.Sleep || _pay.TryGetValue(id, out var pay) && pay.Unpaid > 0) continue;
                 if (!InTown(table.Next[slot].Position, town)) continue;
-                var box = TownStock(world, town.Number).FirstOrDefault(b => b.Stock.Items.Any(IsFirstAidKit));
-                if (box.Site is not null)
+
+                bool missingAid = needsAidKit && !HasFirstAidKit(inv);
+                bool missingRobot = needsRobotKit && !HasRobotRepairKit(inv);
+                bool missingBolts = needsBolts && ammoRecs is not null && CountBoltCharges(inv, ammoRecs) < 20f;
+                if (!missingAid && !missingRobot && !missingBolts) continue;
+
+                if (missingAid)
                 {
-                    _kitTrips[id] = box.Site.Id;
-                    Log($"{cold.Name}: carries no first aid kit; fetching one from town stock {box.Site.Id}");
-                    DecisionSystem.Request(world, slot);
-                    continue;
+                    var box = TownStock(world, town.Number).FirstOrDefault(b => b.Stock.Items.Any(IsFirstAidKit));
+                    if (box.Site is not null)
+                    {
+                        _kitTripIsRobot.Remove(id);
+                        _kitTripAmmo.Remove(id);
+                        _kitTrips[id] = box.Site.Id;
+                        Log($"{cold.Name}: carries no first aid kit; fetching one from town stock {box.Site.Id}");
+                        DecisionSystem.Request(world, slot);
+                        continue;
+                    }
+                    if (TryBuyGuardKit(world, town, resident.Town, cold, inv, wantRobotKit: false)) continue;
+
+                    var state = TownOf(resident.Town);
+                    if (!state.News.Exists(n => n.EndsWith(NoKitsLine, StringComparison.Ordinal)))
+                    {
+                        state.Tell(world.GameHours, NoKitsLine);
+                        Log($"{town.Name}: guards are out of first aid kits (none in town stock or town shops)");
+                        _dirty = true;
+                    }
                 }
 
-                // Fallback: buy a kit from an active town merchant shop using the guard squad's purse.
-                if (TryBuyGuardKit(world, town, resident.Town, cold, inv)) continue;
-
-                var state = TownOf(resident.Town);
-                if (!state.News.Exists(n => n.EndsWith(NoKitsLine, StringComparison.Ordinal)))
+                if (missingRobot)
                 {
-                    state.Tell(world.GameHours, NoKitsLine);
-                    Log($"{town.Name}: guards are out of first aid kits (none in town stock or town shops)");
-                    _dirty = true;
+                    var rbox = TownStock(world, town.Number).FirstOrDefault(b => b.Stock.Items.Any(IsRobotRepairKit));
+                    if (rbox.Site is not null)
+                    {
+                        _kitTripIsRobot.Add(id);
+                        _kitTripAmmo.Remove(id);
+                        _kitTrips[id] = rbox.Site.Id;
+                        Log($"{cold.Name}: carries no robot repair kit; fetching one from town stock {rbox.Site.Id}");
+                        DecisionSystem.Request(world, slot);
+                        continue;
+                    }
+                    if (TryBuyGuardKit(world, town, resident.Town, cold, inv, wantRobotKit: true)) continue;
+                }
+
+                if (missingBolts && ammoRecs is not null)
+                {
+                    var bbox = TownStock(world, town.Number).FirstOrDefault(b =>
+                        b.Stock.Items.Any(i => ammoRecs.Contains(i.Record) && i.Charges > 0f && HasRoomForItem(inv, i)));
+                    if (bbox.Site is not null)
+                    {
+                        _kitTripIsRobot.Remove(id);
+                        _kitTripAmmo[id] = ammoRecs;
+                        _kitTrips[id] = bbox.Site.Id;
+                        Log($"{cold.Name}: low on crossbow bolts; fetching quivers from town stock {bbox.Site.Id}");
+                        DecisionSystem.Request(world, slot);
+                        continue;
+                    }
+                    TryBuyGuardBolts(world, town, resident.Town, cold, inv, ammoRecs);
                 }
                 continue;
             }
@@ -204,19 +399,43 @@ public sealed partial class FiefdomSystem
             }
             var here = table.Next[slot].Position;
             if (Vector2.Distance(new(here.X, here.Z), new(site.Position.X, site.Position.Z)) > Reach) continue;
-            if (stock.Items.FirstOrDefault(IsFirstAidKit) is { } kit)
+            bool pickedUp = false;
+            if (_kitTripAmmo.TryGetValue(id, out var wantAmmo))
             {
-                var one = kit.Quantity == 1 ? kit : kit.WithQuantity(1);
-                if (inv.HasRoomIn(Carried, one))
+                int taken = 0;
+                foreach (var quiver in stock.Items.Where(i => wantAmmo.Contains(i.Record) && i.Charges > 0f).OrderByDescending(i => i.Charges).ToList())
                 {
-                    if (one == kit) stock.Remove(kit);
-                    else kit.Quantity -= 1;
-                    inv.AddTo(Carried, one);
-                    world.Machines.Touch();
-                    Log($"{cold.Name}: took a {one.Name} from town stock {boxId}");
+                    if (taken >= 2) break;
+                    if (!HasRoomForItem(inv, quiver)) continue;
+                    int moved = MoveIntoCarrier(stock, quiver, Math.Min(2 - taken, quiver.Quantity), inv);
+                    if (moved > 0) taken += moved;
                 }
-                else Log($"{cold.Name}: no room for a first aid kit");
+                if (taken > 0)
+                {
+                    world.Machines.Touch();
+                    pickedUp = true;
+                    Log($"{cold.Name}: took {taken} quiver(s) of bolts from town stock {boxId}");
+                }
             }
+            else
+            {
+                bool fetchRobot = _kitTripIsRobot.Contains(id);
+                if (stock.Items.FirstOrDefault(fetchRobot ? IsRobotRepairKit : IsFirstAidKit) is { } kit)
+                {
+                    var one = kit.Quantity == 1 ? kit : kit.WithQuantity(1);
+                    if (inv.HasRoomIn(Carried, one))
+                    {
+                        if (one == kit) stock.Remove(kit);
+                        else kit.Quantity -= 1;
+                        inv.AddTo(Carried, one);
+                        world.Machines.Touch();
+                        pickedUp = true;
+                        Log($"{cold.Name}: took a {one.Name} from town stock {boxId}");
+                    }
+                    else Log($"{cold.Name}: no room for a {(fetchRobot ? "robot repair kit" : "first aid kit")}");
+                }
+            }
+            if (pickedUp) _kitFetchedHoldUntil[id] = world.Tick + 900;
             EndKitTrip(world, slot, id);
         }
 
@@ -224,19 +443,23 @@ public sealed partial class FiefdomSystem
         {
             _kitTrips.Remove(id);
             _kitWalking.Remove(id);
+            _kitTripIsRobot.Remove(id);
+            _kitTripAmmo.Remove(id);
         }
+        foreach (var (id, until) in _kitFetchedHoldUntil.ToList())
+            if (until <= world.Tick || !_residents.ContainsKey(id)) _kitFetchedHoldUntil.Remove(id);
     }
 
     /// <summary>
     /// Lets a guard whose town stock has no first aid kits buy one from an active town merchant shop using the guard squad's purse.
     /// </summary>
-    bool TryBuyGuardKit(World world, PlayerTown town, string townKey, CharacterCold cold, Inventory inv)
+    bool TryBuyGuardKit(World world, PlayerTown town, string townKey, CharacterCold cold, Inventory inv, bool wantRobotKit = false)
     {
         if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } guardSquad) return false;
         int cutPercent = Math.Clamp(FiefdomSettings.Current.PlayerSalesCutPercent, 0, 100);
         foreach (var (counter, merchantSquad, stock) in ActiveMerchantShops(world, town))
         {
-            var kit = stock.Items.FirstOrDefault(IsFirstAidKit);
+            var kit = stock.Items.FirstOrDefault(wantRobotKit ? IsRobotRepairKit : IsFirstAidKit);
             if (kit is null) continue;
             long price = PriceOf(kit);
             if (guardSquad.Money < price) continue;
@@ -256,6 +479,35 @@ public sealed partial class FiefdomSystem
             return true;
         }
         return false;
+    }
+
+    bool TryBuyGuardBolts(World world, PlayerTown town, string townKey, CharacterCold cold, Inventory inv, HashSet<string> ammoRecords)
+    {
+        if (world.Squads.Find(cold.SquadId) is not { OwnPurse: true } guardSquad) return false;
+        int cutPercent = Math.Clamp(FiefdomSettings.Current.PlayerSalesCutPercent, 0, 100);
+        int bought = 0;
+        foreach (var (counter, merchantSquad, stock) in ActiveMerchantShops(world, town))
+        {
+            foreach (var quiver in stock.Items.Where(i => ammoRecords.Contains(i.Record) && i.Charges > 0f).OrderByDescending(i => i.Charges).ToList())
+            {
+                if (bought >= 2) break;
+                long price = PriceOf(quiver);
+                if (guardSquad.Money < price) continue;
+                if (!HasRoomForItem(inv, quiver)) continue;
+                int moved = MoveIntoCarrier(stock, quiver, 1, inv);
+                if (moved <= 0) continue;
+                guardSquad.Money -= price;
+                long cut = price * cutPercent / 100;
+                AddTownMoney(world, town, cut);
+                merchantSquad.Money += price - cut;
+                RecordPlayerCut(townKey, cut);
+                ReportSale(world, townKey, town.Name, counter.Id, cold, quiver.Name, price);
+                Log($"{cold.Name}: bought {quiver.Name} from town merchant squad {merchantSquad.Id} for {price} cats (guard purse {guardSquad.Money})");
+                bought++;
+            }
+            if (bought >= 2) break;
+        }
+        return bought > 0;
     }
 
     /// <summary>
@@ -296,18 +548,24 @@ public sealed partial class FiefdomSystem
         var freeRobotGuards = new List<(ulong Id, CharacterId C, Vector3 At)>();
         var freeRobotResidents = new List<(ulong Id, CharacterId C, Vector3 At)>();
         var kitFetchers = new List<(ulong Id, int Slot, Vector3 At, CharacterCold Cold)>();
+        var robotKitFetchers = new List<(ulong Id, int Slot, Vector3 At, CharacterCold Cold)>();
         bool residentFetchingKit = false;
+        bool residentFetchingRobotKit = false;
         foreach (var (id, resident) in _residents)
         {
             if (resident.Town != key) continue;
-            bool guard = IsGuard(id);
-            if (!guard && _kitTrips.ContainsKey(id)) residentFetchingKit = true;
+            bool guard = IsGuardOrCustomGuard(id);
+            if (!guard && _kitTrips.ContainsKey(id))
+            {
+                if (_kitTripIsRobot.Contains(id)) residentFetchingRobotKit = true;
+                else residentFetchingKit = true;
+            }
             if (_treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id)
                 || _executions.ContainsKey(id)) continue;
             if (guard && _pay.TryGetValue(id, out var pay) && pay.Unpaid > 0) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
-                || table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false } } cold) continue;
+                || table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner) continue;
             if (cold.InCombat || cold.Inventory is not { } inv || HoldsOtherOrder(world, slot, id)) continue;
             var at = table.Next[slot].Position;
             if (!InTown(at, town)) continue;
@@ -323,9 +581,10 @@ public sealed partial class FiefdomSystem
                 if (guard) freeRobotGuards.Add((id, c, at));
                 else freeRobotResidents.Add((id, c, at));
             }
-            if (!hasAid && !guard && table.Next[slot].Task != (byte)CharacterTask.Sleep)
+            if (!guard && table.Next[slot].Task != (byte)CharacterTask.Sleep)
             {
-                kitFetchers.Add((id, slot, at, cold));
+                if (!hasAid) kitFetchers.Add((id, slot, at, cold));
+                if (!hasRepair) robotKitFetchers.Add((id, slot, at, cold));
             }
         }
 
@@ -335,7 +594,7 @@ public sealed partial class FiefdomSystem
         for (int s = 0; s < table.HighWater; s++)
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { } pc || pc.InCombat) continue;
-            if (pc.IsPlayer)
+            if (pc.Faction == town.Owner)
             {
                 if (pc.LastingId.IsNone) continue;
                 ulong pid = pc.LastingId.Value;
@@ -349,7 +608,7 @@ public sealed partial class FiefdomSystem
             {
                 // Patch up living prisoners held in our town's cages and enslaved town workers so they do not bleed to death.
                 bool inTownCage = pc.IsImprisoned && pc.InWhat is { } cageId
-                    && world.Buildings.Find(cageId) is { Complete: true } cageSite
+                    && CageBuildingOf(world, cageId) is { Complete: true, Destroyed: false } cageSite
                     && cageSite.Owner == town.Owner && TownOf(world, cageSite) == town.Number;
                 bool townSlave = !inTownCage && pc.SlaveState == 1 && pc.SlaveOwner == town.Owner
                     && !pc.LastingId.IsNone && _slaves.TryGetValue(pc.LastingId.Value, out var sr) && sr.Town == key
@@ -370,14 +629,25 @@ public sealed partial class FiefdomSystem
         patients.AddRange(captivePatients);
 
         bool untreated = false;
+        bool untreatedRobot = false;
         foreach (var patient in patients)
         {
-            var pool = patient.Robot
+            bool isAnimalPatient = patient.C.IsNone == false && table.TryResolveNext(patient.C, out int pps)
+                && table.Cold(pps) is { LastingId.IsNone: false } ppc && _animals.ContainsKey(ppc.LastingId.Value);
+            var basePool = patient.Robot
                 ? (freeRobotGuards.Count > 0 ? freeRobotGuards : freeRobotResidents)
                 : (freeGuards.Count > 0 ? freeGuards : freeResidents);
+            var pool = basePool;
+            if (isAnimalPatient)
+            {
+                var handlerPool = (patient.Robot ? freeRobotResidents : freeResidents)
+                    .Where(m => _handlers.ContainsKey(m.Id) || HasCustomDuty(m.Id, CustomDutyKind.BeastHandler)).ToList();
+                if (handlerPool.Count > 0) pool = handlerPool;
+            }
             if (pool.Count == 0)
             {
-                if (!patient.Robot) untreated = true;
+                if (patient.Robot) untreatedRobot = true;
+                else untreated = true;
                 continue;
             }
             int best = 0;
@@ -388,7 +658,6 @@ public sealed partial class FiefdomSystem
             Log($"{_residents[medic.Id].Name}: sent to {(patient.Robot ? "repair" : "bandage")} {patient.Name}: {check.Verdict}{(check.Why is { } why ? $" ({why})" : "")}");
             if (check.Verdict == OrderVerdict.Run)
             {
-                pool.RemoveAt(best);
                 // A medic carrying both kit types cannot treat two patients in the same tick.
                 freeGuards.RemoveAll(m => m.Id == medic.Id);
                 freeResidents.RemoveAll(m => m.Id == medic.Id);
@@ -431,8 +700,46 @@ public sealed partial class FiefdomSystem
                         chosen.Cold.Jobs.Add(new PermaJob((TaskType)KitRow, ""));
                         chosen.Cold.Orders |= CharacterOrders.Jobs;
                     }
+                    _kitTripIsRobot.Remove(chosen.Id);
                     _kitTrips[chosen.Id] = box.Site.Id;
                     Log($"{chosen.Cold.Name}: fetching a first aid kit from town stock {box.Site.Id} to bandage a townsperson");
+                    DecisionSystem.Request(world, chosen.Slot);
+                }
+            }
+        }
+
+        // Likewise, if a robotic resident or robotic town animal needs repair and nobody carries a robot repair kit, send one awake resident to grab one.
+        if (untreatedRobot && !residentFetchingRobotKit && robotKitFetchers.Count > 0)
+        {
+            var rbox = TownStock(world, town.Number).FirstOrDefault(b => b.Stock.Items.Any(IsRobotRepairKit));
+            if (rbox.Site is not null && rbox.Stock.Items.FirstOrDefault(IsRobotRepairKit) is { } rsample)
+            {
+                var one = rsample.Quantity == 1 ? rsample : rsample.WithQuantity(1);
+                robotKitFetchers.Sort((a, b) => a.Id.CompareTo(b.Id));
+                int best = -1;
+                float bestDist = float.MaxValue;
+                for (int i = 0; i < robotKitFetchers.Count; i++)
+                {
+                    if (_kitTrips.ContainsKey(robotKitFetchers[i].Id)) continue;
+                    if (robotKitFetchers[i].Cold.Inventory is not { } inv || !inv.HasRoomIn(Carried, one)) continue;
+                    float d = Vector3.DistanceSquared(robotKitFetchers[i].At, rbox.Site.Position);
+                    if (d < bestDist)
+                    {
+                        bestDist = d;
+                        best = i;
+                    }
+                }
+                if (best >= 0)
+                {
+                    var chosen = robotKitFetchers[best];
+                    if (!chosen.Cold.Jobs.Any(j => j.Type == (TaskType)KitRow))
+                    {
+                        chosen.Cold.Jobs.Add(new PermaJob((TaskType)KitRow, ""));
+                        chosen.Cold.Orders |= CharacterOrders.Jobs;
+                    }
+                    _kitTripIsRobot.Add(chosen.Id);
+                    _kitTrips[chosen.Id] = rbox.Site.Id;
+                    Log($"{chosen.Cold.Name}: fetching a robot repair kit from town stock {rbox.Site.Id} to repair a robotic town member or animal");
                     DecisionSystem.Request(world, chosen.Slot);
                 }
             }
@@ -475,6 +782,8 @@ public sealed partial class FiefdomSystem
     {
         _kitTrips.Remove(id);
         _kitWalking.Remove(id);
+        _kitTripIsRobot.Remove(id);
+        _kitTripAmmo.Remove(id);
         if (world.Characters.Cold(slot) is { Running.Row: (TaskType)KitRow }) TaskStart.End(world, slot, TaskEnd.Done);
         DecisionSystem.Request(world, slot);
     }
@@ -498,28 +807,33 @@ public sealed partial class FiefdomSystem
         if (_traders.Count == 0 && _caravanGuards.Count == 0 && _patrolLeaders.Count == 0 && _roadGuards.Count == 0) return;
 
         var table = world.Characters;
-        var medics = new List<(ulong Id, string Town, CharacterId C, Vector3 At, string Name)>();
-        var patients = new List<(ulong Id, string Town, CharacterId C, Vector3 At, string Name)>();
+        var medics = new List<(ulong Id, string Town, CharacterId C, Vector3 At, string Name, bool HasAid, bool HasRepair)>();
+        var patients = new List<(ulong Id, string Town, CharacterId C, Vector3 At, string Name, bool Robot)>();
         var busyPatients = new HashSet<ulong>(_treating.Values.Select(v => v.Patient));
 
         void Inspect(ulong id, string townKey)
         {
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
-                || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold) return;
+                || table.Cold(slot) is not { Medical.Dead: false } cold || !IsHumanMember(world, cold)) return;
             var at = table.Next[slot].Position;
-            if (!cold.InCombat && !busyPatients.Contains(id) && !_treatRetry.ContainsKey(id)
-                && FirstAidSystem.NeedsFirstAid(world, cold))
+            if (!cold.InCombat && !busyPatients.Contains(id) && !_treatRetry.ContainsKey(id))
             {
-                patients.Add((id, townKey, c, at, cold.Name));
+                if (FirstAidSystem.NeedsFirstAid(world, cold))
+                    patients.Add((id, townKey, c, at, cold.Name, false));
+                else if (NeedsRobotRepair(world, cold))
+                    patients.Add((id, townKey, c, at, cold.Name, true));
             }
             if (!_treating.ContainsKey(id) && !_kitTrips.ContainsKey(id)
                 && cold.Medical is { Incapacitated: false } && !cold.InCombat && !cold.IsImprisoned
                 && cold.CarriedBy.IsNone && table.Next[slot].Task != (byte)CharacterTask.Treat
                 && !HoldsOtherOrder(world, slot, id)
-                && cold.Inventory is { } inv && HasFirstAidKit(inv))
+                && cold.Inventory is { } inv)
             {
-                medics.Add((id, townKey, c, at, cold.Name));
+                bool hasAid = HasFirstAidKit(inv);
+                bool hasRepair = HasRobotRepairKit(inv);
+                if (hasAid || hasRepair)
+                    medics.Add((id, townKey, c, at, cold.Name, hasAid, hasRepair));
             }
         }
 
@@ -532,9 +846,14 @@ public sealed partial class FiefdomSystem
             if (rec.Role is not (AnimalRole.Pack or AnimalRole.CaravanGuard)) continue;
             var ac = world.LastingIds.Find(new LastingId(aid));
             if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive
-                || table.Cold(aslot) is not { IsPlayer: true, Medical.Dead: false, InCombat: false } acold) continue;
-            if (!busyPatients.Contains(aid) && !_treatRetry.ContainsKey(aid) && FirstAidSystem.NeedsFirstAid(world, acold))
-                patients.Add((aid, rec.Town, ac, table.Next[aslot].Position, acold.Name));
+                || table.Cold(aslot) is not { Medical.Dead: false, InCombat: false } acold || !IsHumanMember(world, acold)) continue;
+            if (!busyPatients.Contains(aid) && !_treatRetry.ContainsKey(aid))
+            {
+                if (FirstAidSystem.NeedsFirstAid(world, acold))
+                    patients.Add((aid, rec.Town, ac, table.Next[aslot].Position, acold.Name, false));
+                else if (NeedsRobotRepair(world, acold))
+                    patients.Add((aid, rec.Town, ac, table.Next[aslot].Position, acold.Name, true));
+            }
         }
 
         if (patients.Count == 0 || medics.Count == 0) return;
@@ -548,6 +867,7 @@ public sealed partial class FiefdomSystem
             for (int i = 0; i < medics.Count; i++)
             {
                 if (medics[i].Town != patient.Town) continue;
+                if (patient.Robot ? !medics[i].HasRepair : !medics[i].HasAid) continue;
                 float d2 = Vector3.DistanceSquared(medics[i].At, patient.At);
                 if (d2 > MaxRangeSq) continue;
                 if (d2 < bestD2 || (d2 == bestD2 && medics[i].Id < medics[best].Id))
@@ -559,10 +879,10 @@ public sealed partial class FiefdomSystem
             if (best < 0) continue;
 
             var medic = medics[best];
-            var check = SendToPatient(world, medic.C, patient.C, patient.At);
+            var check = SendToPatient(world, medic.C, patient.C, patient.At, patient.Robot);
             if (check.Verdict == OrderVerdict.Run)
             {
-                Log($"{medic.Name}: road first aid for {patient.Name}: Run");
+                Log($"{medic.Name}: road {(patient.Robot ? "robot repair" : "first aid")} for {patient.Name}: Run");
                 medics.RemoveAt(best);
                 _treating[medic.Id] = (patient.Id, world.Tick);
             }
@@ -598,7 +918,7 @@ public sealed partial class FiefdomSystem
             if (_bedHealing.ContainsKey(id)) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
-            if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InSomething: HeldState.Bed } cold) continue;
+            if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false }, InSomething: HeldState.Bed } cold || !IsHumanMember(world, cold)) continue;
             if (table.Next[slot].Task != (byte)CharacterTask.Sleep) continue;
             if (IsRobot(cold) || StillNeedsBedHeal(cold))
                 _bedHealing[id] = cold.InWhat ?? "";
@@ -622,7 +942,7 @@ public sealed partial class FiefdomSystem
         {
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
-                || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold)
+                || table.Cold(slot) is not { Medical.Dead: false } cold || !IsHumanMember(world, cold))
             {
                 _bedHealing.Remove(id);
                 continue;
@@ -652,7 +972,7 @@ public sealed partial class FiefdomSystem
 
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
-            if (table.Cold(slot) is not { IsPlayer: true, Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, CarriedBy.IsNone: true, Carrying.IsNone: true } cold) continue;
+            if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, CarriedBy.IsNone: true, Carrying.IsNone: true } cold || cold.Faction != town.Owner) continue;
             if (!InTown(table.Next[slot].Position, town)) continue;
             if (_treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _hunts.ContainsKey(c) || _traderTrips.ContainsKey(id)
                 || _captiveJobs.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _executions.ContainsKey(id)) continue;
@@ -758,12 +1078,10 @@ public sealed partial class FiefdomSystem
         Fixture? preferred = null;
         string? preferredId = null;
 
-        foreach (var site in world.Buildings.All)
+        foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
         {
-            if (!site.Complete || site.Destroyed || site.Ruined || site.Owner != town.Owner) continue;
-            if (IsBedForbidden(site.Id)) continue;
+            if (site.Ruined || IsBedForbidden(site.Id)) continue;
             if (!robot && !IsBedAllowedFor(site.Id, residentId)) continue;
-            if (TownOf(world, site) != town.Number) continue;
             if (world.Fixtures.Find(site.Id + "@bed0") is not { Kind: FixtureKind.Bed, Occupant.IsNone: true } bed) continue;
             if (claimedBeds.Contains(bed.Id)) continue;
 

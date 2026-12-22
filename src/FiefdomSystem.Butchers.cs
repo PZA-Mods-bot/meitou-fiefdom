@@ -41,7 +41,7 @@ public sealed partial class FiefdomSystem
     readonly Dictionary<ulong, ButcherRound> _butcherRounds = [];
     readonly Dictionary<CharacterId, long> _butcherSkip = [];
     readonly Dictionary<(ulong Id, string BoxId), long> _butcherBoxSkip = [];
-    readonly List<(ulong Id, string Key)> _butcherStepScratch = [];
+    readonly List<(ulong Id, string Key, bool IsBuiltIn)> _butcherStepScratch = [];
     readonly HashSet<ulong> _butcherActiveScratch = [];
 
     void ClearButcherRuntime()
@@ -69,7 +69,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     bool IsButcherableAnimal(World world, PlayerTown town, TownState state, CharacterId cid, CharacterCold animal, Vector3 pos, Inventory butcherInv)
     {
-        if (animal.IsPlayer || animal.IsImprisoned || !animal.CarriedBy.IsNone) return false;
+        if (IsHumanMember(world, animal) || animal.IsImprisoned || !animal.CarriedBy.IsNone) return false;
         if (!SquadRegistry.IsAnimal(animal)) return false;
         if (animal.Medical is not { } med || !(med.Dead || med.Incapacitated)) return false;
         if (animal.Inventory is not { } ainv || ainv.Items.Count == 0) return false;
@@ -135,11 +135,10 @@ public sealed partial class FiefdomSystem
     string? FindButcherStashBox(World world, int town, ulong butcherId, ItemInstance item)
     {
         string? bestSpec = null, bestGen = null;
-        foreach (var m in world.Machines.All)
+        foreach (var (m, site) in GetWorldIndex(world).ForTown(town).CompleteMachines)
         {
             if (!m.Data.IsStorage || m.Closed || m.Storage is not { } stock) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true, Destroyed: false } site || !IsHumanFaction(world, site.Owner)) continue;
-            if (TownOf(world, site) != town || !IsTownStock(site) || IsArmory(site)) continue;
+            if (!IsTownStock(site) || IsArmory(site)) continue;
             if (_butcherBoxSkip.TryGetValue((butcherId, site.Id), out long skipUntil) && skipUntil > world.Tick) continue;
 
             bool specialized = m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != FcsRecordType.Item;
@@ -185,7 +184,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void StepButchers(World world)
     {
-        if (_customJobHolders.Count == 0 && _butcherRounds.Count == 0) return;
+        if (_customJobHolders.Count == 0 && _handlers.Count == 0 && _butcherRounds.Count == 0) return;
 
         if (_butcherSkip.Count > 0)
             foreach (var (cid, until) in _butcherSkip.ToList())
@@ -200,14 +199,16 @@ public sealed partial class FiefdomSystem
 
         _butcherStepScratch.Clear();
         _butcherActiveScratch.Clear();
+        foreach (var (hid, hkey) in _handlers)
+        {
+            if (!_butcherActiveScratch.Add(hid)) continue;
+            _butcherStepScratch.Add((hid, hkey, true));
+        }
         foreach (var (cid, _) in _customJobHolders)
-            if (HasCustomDuty(cid, CustomDutyKind.Butcher) && _residents.TryGetValue(cid, out var cr))
-            {
-                _butcherStepScratch.Add((cid, cr.Town));
-                _butcherActiveScratch.Add(cid);
-            }
+            if (HasCustomDuty(cid, CustomDutyKind.Butcher) && _residents.TryGetValue(cid, out var cr) && _butcherActiveScratch.Add(cid))
+                _butcherStepScratch.Add((cid, cr.Town, false));
 
-        // Prune any orphaned rounds (e.g. resident died, left, or lost the Butcher duty) so their targets never stay claimed.
+        // Prune any orphaned rounds (e.g. resident died, left, or lost the Butcher/Handler duty) so their targets never stay claimed.
         if (_butcherRounds.Count > 0)
         {
             foreach (ulong rid in _butcherRounds.Keys.ToList())
@@ -220,7 +221,7 @@ public sealed partial class FiefdomSystem
         foreach (var r in _butcherRounds.Values)
             if (!r.Target.IsNone) claimed.Add(r.Target);
 
-        foreach (var (id, key) in _butcherStepScratch)
+        foreach (var (id, key, isBuiltIn) in _butcherStepScratch)
         {
             if (!_residents.ContainsKey(id))
             {
@@ -229,13 +230,15 @@ public sealed partial class FiefdomSystem
             }
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
-                || table.Cold(slot) is not { IsPlayer: true, Medical.Dead: false } cold)
+                || table.Cold(slot) is not { Medical.Dead: false } cold || !IsHumanMember(world, cold))
             {
                 CancelButcherRound(world, id);
                 continue;
             }
-            if (!live.TryGetValue(key, out var townPair) || IsResidentAwayCaptured(world, id, key)
-                || !CustomDutyActive(world, id, CustomDutyKind.Butcher) || _mustered.ContainsKey(key))
+            bool active = isBuiltIn
+                ? PayOf(id).Unpaid == 0 && !IsResidentAwayCaptured(world, id, key) && !_mustered.ContainsKey(key)
+                : !IsResidentAwayCaptured(world, id, key) && CustomDutyActive(world, id, CustomDutyKind.Butcher) && !_mustered.ContainsKey(key);
+            if (!live.TryGetValue(key, out var townPair) || !active)
             {
                 CancelButcherRound(world, id, slot, cold, dropRow: true);
                 continue;
@@ -252,6 +255,9 @@ public sealed partial class FiefdomSystem
 
             if (!_butcherRounds.TryGetValue(id, out var round))
             {
+                // Built-in beast handlers only start butchering when no animal care round or urgent care need is waiting.
+                if (isBuiltIn && (_handlerRounds.ContainsKey(id) || PlanHandlerRound(world, town, key, id, table.Next[slot].Position, inv) is not null))
+                    continue;
                 if (cold.InCombat || cold.Fleeing || cold.Medical is not { Incapacitated: false, Crawling: false }
                     || !cold.Carrying.IsNone || !cold.CarriedBy.IsNone || Orders.Holding(cold))
                     continue;
