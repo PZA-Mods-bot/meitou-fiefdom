@@ -3964,3 +3964,15 @@ msgstr "¡{1} habitante esclavizado o desaparecido!"
 
 msgid "{1} residents enslaved or missing!"
 msgstr "¡{1} habitantes esclavizados o desaparecidos!"
+
+msgid "Hide town residents' overhead names"
+msgstr "Ocultar los nombres sobre los habitantes"
+
+msgid "Hides floating overhead names above unselected Fiefdom residents, guards, merchants, town animals, and town slaves (your own squad members still show). Requires MeitouClient 0.34.0 or newer."
+msgstr "Oculta los nombres flotantes sobre habitantes, guardias, comerciantes, animales y esclavos del pueblo no seleccionados de Fiefdom (los miembros de tu escuadrón siguen mostrándose). Requiere MeitouClient 0.34.0 o posterior."
+
+msgid "Hide residents' overhead names"
+msgstr "Ocultar nombres de habitantes"
+
+msgid "Hides floating overhead names above unselected town residents, animals, and town slaves (your screen only; syncs with Mod Settings)."
+msgstr "Oculta los nombres flotantes sobre habitantes, animales y esclavos del pueblo no seleccionados (solo en tu pantalla; sincronizado con los ajustes de mods)."

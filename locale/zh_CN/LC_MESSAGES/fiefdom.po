@@ -3956,3 +3956,15 @@ msgstr "{1} 名居民被奴役或失踪！"
 
 msgid "{1} residents enslaved or missing!"
 msgstr "{1} 名居民被奴役或失踪！"
+
+msgid "Hide town residents' overhead names"
+msgstr "隐藏城镇居民头顶的名字"
+
+msgid "Hides floating overhead names above unselected Fiefdom residents, guards, merchants, town animals, and town slaves (your own squad members still show). Requires MeitouClient 0.34.0 or newer."
+msgstr "隐藏未选中的 Fiefdom 城镇居民、守卫、商人、城镇动物和城镇奴隶头顶的浮动名字（你自己的小队成员仍会显示）。需要 MeitouClient 0.34.0 或更高版本。"
+
+msgid "Hide residents' overhead names"
+msgstr "隐藏居民头顶名字"
+
+msgid "Hides floating overhead names above unselected town residents, animals, and town slaves (your screen only; syncs with Mod Settings)."
+msgstr "隐藏未选中的城镇居民、动物和城镇奴隶头顶的浮动名字（仅在你的屏幕上生效；与模组设置同步）。"

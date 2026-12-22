@@ -73,9 +73,10 @@ public static class EngineHooks
     public static string SlaveSubtitle() => FiefdomText.T("Slave");
 
     /// <summary>
-    /// Registers the overhead name-tag override when the running MeitouClient supplies <c>UiRegistration.AddNameTagOverrides</c> (PR #2761),
-    /// forcing overhead names and a localized "Slave" subtitle on for managed town slaves belonging to the viewer's own faction. Compiled once
-    /// at load time with zero boxing on the fast path.
+    /// Registers the overhead name-tag override when the running MeitouClient supplies <c>UiRegistration.AddNameTagOverrides</c> (0.34.0+):
+    /// hides floating names above unselected Fiefdom town residents, animals, and town slaves when <see cref="FiefdomSettings.HideResidentNames"/>
+    /// is enabled, and otherwise forces overhead names and a localized "Slave" subtitle on for managed town slaves belonging to the viewer's faction.
+    /// Compiled once at load time with zero boxing on the fast path.
     /// </summary>
     public static void RegisterNameTagOverrides(UiRegistration registration)
     {
@@ -84,7 +85,7 @@ public static class EngineHooks
             var addMethod = typeof(UiRegistration).GetMethod("AddNameTagOverrides", BindingFlags.Public | BindingFlags.Instance);
             if (addMethod is null)
             {
-                FiefdomSystem.Context?.Log("town slave overhead name hook inactive (waiting for MeitouClient with AddNameTagOverrides)");
+                FiefdomSystem.Context?.Log("overhead name hook inactive (waiting for MeitouClient with AddNameTagOverrides)");
                 return;
             }
 
@@ -97,8 +98,11 @@ public static class EngineHooks
             if (overType is null) return;
 
             var charProp = ctxType.GetProperty("Character", BindingFlags.Public | BindingFlags.Instance);
+            var ownProp = ctxType.GetProperty("Own", BindingFlags.Public | BindingFlags.Instance);
             var showNamesProp = ctxType.GetProperty("ShowNames", BindingFlags.Public | BindingFlags.Instance);
             var idProp = charProp?.PropertyType.GetProperty("Id", BindingFlags.Public | BindingFlags.Instance);
+            var selectedProp = charProp?.PropertyType.GetProperty("Selected", BindingFlags.Public | BindingFlags.Instance);
+            var inspectedProp = charProp?.PropertyType.GetProperty("Inspected", BindingFlags.Public | BindingFlags.Instance);
             if (charProp is null || showNamesProp is null || idProp is null) return;
 
             var visibleProp = overType.GetProperty("Visible", BindingFlags.Public | BindingFlags.Instance);
@@ -106,7 +110,12 @@ public static class EngineHooks
             var colourProp = overType.GetProperty("SubtitleColour", BindingFlags.Public | BindingFlags.Instance);
             var nullableCtor = retType.GetConstructor([overType]);
 
-            Expression whenTrue;
+            object hideValue = Activator.CreateInstance(overType)!;
+            visibleProp?.SetValue(hideValue, (bool?)false);
+            object nullableHide = Activator.CreateInstance(retType, hideValue)!;
+            Expression whenHide = Expression.Constant(nullableHide, retType);
+
+            Expression whenSlave;
             if (nullableCtor is not null && visibleProp is { CanWrite: true } && visibleProp.PropertyType == typeof(bool?) && subtitleProp is { CanWrite: true } && subtitleProp.PropertyType == typeof(string) && colourProp is { CanWrite: true } && colourProp.PropertyType == typeof(Vector4?))
             {
                 var subtitleCall = Expression.Call(typeof(EngineHooks).GetMethod(nameof(SlaveSubtitle), BindingFlags.Public | BindingFlags.Static)!);
@@ -115,7 +124,7 @@ public static class EngineHooks
                     Expression.Bind(visibleProp, Expression.Constant((bool?)true, typeof(bool?))),
                     Expression.Bind(subtitleProp, subtitleCall),
                     Expression.Bind(colourProp, Expression.Constant((Vector4?)SlaveSubtitleColour, typeof(Vector4?))));
-                whenTrue = Expression.New(nullableCtor, init);
+                whenSlave = Expression.New(nullableCtor, init);
             }
             else
             {
@@ -124,26 +133,64 @@ public static class EngineHooks
                 subtitleProp?.SetValue(overValue, SlaveSubtitle());
                 colourProp?.SetValue(overValue, (Vector4?)SlaveSubtitleColour);
                 object nullableOver = Activator.CreateInstance(retType, overValue)!;
-                whenTrue = Expression.Constant(nullableOver, retType);
+                whenSlave = Expression.Constant(nullableOver, retType);
             }
 
             var ctxParam = Expression.Parameter(ctxType, "ctx");
-            var charIdExpr = Expression.Property(Expression.Property(ctxParam, charProp), idProp);
+            var charExpr = Expression.Property(ctxParam, charProp);
+            var charIdExpr = Expression.Property(charExpr, idProp);
+            Expression selectedExpr = selectedProp is not null && selectedProp.PropertyType == typeof(bool)
+                ? Expression.Property(charExpr, selectedProp)
+                : Expression.Constant(false);
+            if (inspectedProp is not null && inspectedProp.PropertyType == typeof(bool))
+                selectedExpr = Expression.OrElse(selectedExpr, Expression.Property(charExpr, inspectedProp));
+            Expression ownExpr = ownProp is not null && ownProp.PropertyType == typeof(bool)
+                ? Expression.Property(ctxParam, ownProp)
+                : Expression.Constant(true);
             var showNamesExpr = Expression.Property(ctxParam, showNamesProp);
-            var helper = typeof(EngineHooks).GetMethod(nameof(ShouldShowSlaveNameTag), BindingFlags.Public | BindingFlags.Static)!;
-            var body = Expression.Condition(
-                Expression.Call(helper, charIdExpr, showNamesExpr),
-                whenTrue,
-                Expression.Default(retType));
+            var helper = typeof(EngineHooks).GetMethod(nameof(EvaluateNameTag), BindingFlags.Public | BindingFlags.Static)!;
+            var modeVar = Expression.Variable(typeof(int), "mode");
+            var body = Expression.Block(
+                [modeVar],
+                Expression.Assign(modeVar, Expression.Call(helper, charIdExpr, selectedExpr, ownExpr, showNamesExpr)),
+                Expression.Condition(
+                    Expression.Equal(modeVar, Expression.Constant(1)),
+                    whenHide,
+                    Expression.Condition(
+                        Expression.Equal(modeVar, Expression.Constant(2)),
+                        whenSlave,
+                        Expression.Default(retType))));
 
             var compiled = Expression.Lambda(funcType, body, ctxParam).Compile();
             addMethod.Invoke(registration, [compiled]);
-            FiefdomSystem.Context?.Log("town slave overhead name hook active (AddNameTagOverrides)");
+            FiefdomSystem.Context?.Log("overhead name hook active (AddNameTagOverrides: hide resident names + town slave labels)");
         }
         catch (Exception e)
         {
-            FiefdomSystem.Context?.Log($"could not bind town slave overhead name hook: {e.Message}");
+            FiefdomSystem.Context?.Log($"could not bind overhead name hook: {e.Message}");
         }
+    }
+
+    /// <summary>
+    /// Host-thread name-tag decision: returns 1 to hide an unselected/uninspected Fiefdom resident/animal/slave name tag belonging to the
+    /// viewer's own faction when <see cref="FiefdomSettings.HideResidentNames"/> is on, 2 to show a managed town slave's tag with its subtitle,
+    /// or 0 for default. Reads only settings, the volatile hidden set, and the published <see cref="FiefdomView"/>; zero allocations.
+    /// </summary>
+    public static int EvaluateNameTag(CharacterId character, bool focused, bool own, bool showNames)
+    {
+        if (FiefdomSettings.Current.HideResidentNames && !focused)
+        {
+            if (own)
+            {
+                var hidden = FiefdomSystem.MapHiddenCharacters;
+                if (hidden.Count > 0 && hidden.Contains(character)) return 1;
+            }
+            var view = FiefdomSystem.View;
+            if (view.Slaves.Count > 0 && view.Slaves.TryGetValue(character, out int town)
+                && (!view.TownOwners.TryGetValue(town, out int owner) || FiefdomSystem.LocalViewer.OwnsFaction(owner)))
+                return 1;
+        }
+        return ShouldShowSlaveNameTag(character, showNames) ? 2 : 0;
     }
 
     /// <summary>

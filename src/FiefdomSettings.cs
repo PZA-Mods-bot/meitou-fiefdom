@@ -32,6 +32,18 @@ public sealed class FiefdomSettings
     }
 
     /// <summary>
+    /// Sets <see cref="HideResidentNames"/> through the registered <see cref="ModSetting"/> when available so the Settings screen updates and
+    /// MeitouClient saves the preference to <c>meitou.user.json</c>.
+    /// </summary>
+    internal static void SetHideResidentNames(bool hide)
+    {
+        if (Group?.Settings.FirstOrDefault(s => s.Key == nameof(HideResidentNames)) is { } setting)
+            setting.Set(hide);
+        else
+            Current.HideResidentNames = hide;
+    }
+
+    /// <summary>
     /// What each resident earns a game day from odd jobs outside the town, into their home's purse.
     /// </summary>
     [Setting("Residents' outside income (cats a day)", Hint = "What each resident earns a day from odd jobs outside the town. Keep it below a day's food, or nobody takes a job.", Min = 0, Max = 200, Step = 5)]
@@ -132,4 +144,10 @@ public sealed class FiefdomSettings
     /// </summary>
     [Setting("Hide town residents on the world map", Hint = "Hides Fiefdom residents, guards, merchants, town animals, and town slaves on the world map (selected characters still show). Requires MeitouClient 0.24.4 or newer.")]
     public bool HideSettlersOnMap { get; set; } = false;
+
+    /// <summary>
+    /// Whether to hide floating overhead names above unselected Fiefdom town residents, guards, merchants, town animals, and town slaves (requires MeitouClient 0.34.0+).
+    /// </summary>
+    [Setting("Hide town residents' overhead names", Hint = "Hides floating overhead names above unselected Fiefdom residents, guards, merchants, town animals, and town slaves (your own squad members still show). Requires MeitouClient 0.34.0 or newer.")]
+    public bool HideResidentNames { get; set; } = false;
 }

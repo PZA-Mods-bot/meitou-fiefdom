@@ -1087,6 +1087,9 @@ sealed class FiefdomUi : IUiExtension
             case "toggle-map-hide":
                 FiefdomSettings.SetHideSettlersOnMap(!FiefdomSettings.Current.HideSettlersOnMap);
                 break;
+            case "toggle-name-hide":
+                FiefdomSettings.SetHideResidentNames(!FiefdomSettings.Current.HideResidentNames);
+                break;
             case "hire-accept":
                 if (FiefdomSystem.View.HireTalkFor(FiefdomSystem.LocalViewer.SeatId) is { CanAfford: true } openHire)
                     Send(new HireResident(openHire.Resident) { Tick = 0 });
@@ -4175,6 +4178,12 @@ sealed class FiefdomUi : IUiExtension
             "Hide residents on world map",
             "Hides unselected town residents, animals, and town slaves on your world map (your screen only; syncs with Mod Settings).",
             hideOnMap ? "Hidden" : "Shown", hideOnMap, "toggle-map-hide", 76f);
+
+        bool hideNames = FiefdomSettings.Current.HideResidentNames;
+        AddTogglePolicyRow("pol-rnam", "pol-nam-lbl", "policy-name-hide",
+            "Hide residents' overhead names",
+            "Hides floating overhead names above unselected town residents, animals, and town slaves (your screen only; syncs with Mod Settings).",
+            hideNames ? "Hidden" : "Shown", hideNames, "toggle-name-hide", 76f);
 
         AddTogglePolicyRow("pol-r1", "pol-ens-lbl", "policy-enslave",
             "Allow slavery",

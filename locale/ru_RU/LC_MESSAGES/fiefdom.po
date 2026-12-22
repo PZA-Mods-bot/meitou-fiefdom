@@ -3972,3 +3972,15 @@ msgstr "{1} житель порабощён или пропал!"
 
 msgid "{1} residents enslaved or missing!"
 msgstr "{1} жителей порабощено или пропало!"
+
+msgid "Hide town residents' overhead names"
+msgstr "Скрывать имена жителей над головой"
+
+msgid "Hides floating overhead names above unselected Fiefdom residents, guards, merchants, town animals, and town slaves (your own squad members still show). Requires MeitouClient 0.34.0 or newer."
+msgstr "Скрывает всплывающие имена над головой невыбранных жителей, стражи, торговцев, городских животных и рабов Fiefdom (участники вашего отряда по-прежнему видны). Требуется MeitouClient 0.34.0 или новее."
+
+msgid "Hide residents' overhead names"
+msgstr "Скрывать имена жителей"
+
+msgid "Hides floating overhead names above unselected town residents, animals, and town slaves (your screen only; syncs with Mod Settings)."
+msgstr "Скрывает всплывающие имена над головой невыбранных жителей, животных и рабов города (только на вашем экране; синхронизируется с настройками модов)."

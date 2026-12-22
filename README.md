@@ -129,6 +129,7 @@ On the Settings screen's Mods page:
 | Beast handler training cap (0 to turn off) | 25 | 0 to 50 |
 | Settler combat stat cap (0 to turn off) | 20 | 0 to 100 |
 | Hide town residents on the world map (0.24.4+) | Off | On / Off |
+| Hide town residents' overhead names (0.34.0+) | Off | On / Off |
 
 ### Languages
 
