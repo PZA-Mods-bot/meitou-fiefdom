@@ -54,22 +54,30 @@ sealed partial class FiefdomUi
             x += sw + 4f;
         }
 
-        int missingPeople = 0;
-        foreach (var pp in town.People) if (pp.Status != ResidentStatus.Normal) missingPeople++;
-        float resFilterGrow = ButtonW("Missing", 62f) - 62f + ButtonW("Idle", 44f) - 44f + ButtonW("Working", 64f) - 64f + ButtonW("All", 38f) - 38f;
-        bool resFilterSecondRow = s_resSubTab == 0 && (x + (missingPeople > 0 ? 488f : 464f) + resFilterGrow > w);
+        int missingPeople = 0, stalledPeople = 0;
+        foreach (var pp in town.People)
+        {
+            if (pp.Status != ResidentStatus.Normal) missingPeople++;
+            if (pp.ActivityKind == ResidentActivityKind.Stalled) stalledPeople++;
+        }
+        string stallLbl = stalledPeople > 0 ? FiefdomText.T($"Stalled ({stalledPeople})") : "Stalled";
+        float stallW = ButtonW(stallLbl, stalledPeople > 0 ? 80f : 58f);
+        string missLbl = missingPeople > 0 ? FiefdomText.T($"Missing ({missingPeople})") : "Missing";
+        float missW = ButtonW(missLbl, missingPeople > 0 ? 84f : 62f);
+        float idleW = ButtonW("Idle", 44f), workW = ButtonW("Working", 64f), allW = ButtonW("All", 38f);
+        float rightControlsW = stallW + missW + idleW + workW + allW + 8f + 6f + (s_resSearch.Length > 0 ? 24f : 0f) + 156f + 60f;
+        bool resFilterSecondRow = s_resSubTab == 0 && (x + rightControlsW + 8f > w);
         float resFilterY = resFilterSecondRow ? barH + 4f : 0f;
         if (s_resSubTab == 0)
         {
             float right = 0f;
-            string missLbl = missingPeople > 0 ? FiefdomText.T($"Missing ({missingPeople})") : "Missing";
-            float missW = ButtonW(missLbl, missingPeople > 0 ? 84f : 62f);
             (string Id, string Label, int Val, float W, bool Alert)[] rfilt =
             [
+                ("res-f-4", stallLbl, 4, stallW, stalledPeople > 0),
                 ("res-f-3", missLbl, 3, missW, missingPeople > 0),
-                ("res-f-2", "Idle", 2, ButtonW("Idle", 44f), false),
-                ("res-f-1", "Working", 1, ButtonW("Working", 64f), false),
-                ("res-f-0", "All", 0, ButtonW("All", 38f), false),
+                ("res-f-2", "Idle", 2, idleW, false),
+                ("res-f-1", "Working", 1, workW, false),
+                ("res-f-0", "All", 0, allW, false),
             ];
             foreach (var rf in rfilt)
             {
@@ -108,9 +116,9 @@ sealed partial class FiefdomUi
         var rhead = new UiNode(keys.Node("res-col-head")) { Placement = P(w - 6f, 22f, 3f, 3f), Style = keys.HeaderBar, Pickable = false };
         if (s_resSubTab == 0)
         {
-            rhead.Children.Add(new UiNode(keys.Node("res-ch-1"), UiNodeKind.Label) { Placement = P(new UiLength(0f, 0.34f), 20f, 8f, 1f), Style = keys.CardTitle, Text = "NAME" });
-            rhead.Children.Add(new UiNode(keys.Node("res-ch-2"), UiNodeKind.Label) { Placement = P(new UiLength(-166f, 0.66f), 20f, new UiLength(8f, 0.34f), 1f), Style = keys.CardTitle, Text = "ASSIGNED POST" });
-            rhead.Children.Add(new UiNode(keys.Node("res-ch-3"), UiNodeKind.Label) { Placement = P(120f, 20f, Right: 8f, Top: 1f), Style = keys.RightText, Text = FiefdomText.T($"{HexDim}STATUS") });
+            rhead.Children.Add(new UiNode(keys.Node("res-ch-1"), UiNodeKind.Label) { Placement = P(new UiLength(0f, 0.30f), 20f, 8f, 1f), Style = keys.CardTitle, Text = "NAME" });
+            rhead.Children.Add(new UiNode(keys.Node("res-ch-2"), UiNodeKind.Label) { Placement = P(new UiLength(-220f, 0.70f), 20f, new UiLength(8f, 0.30f), 1f), Style = keys.CardTitle, Text = "ASSIGNED POST" });
+            rhead.Children.Add(new UiNode(keys.Node("res-ch-3"), UiNodeKind.Label) { Placement = P(180f, 20f, Right: 8f, Top: 1f), Style = keys.RightText, Text = FiefdomText.T($"{HexDim}RIGHT NOW") });
         }
         else if (s_resSubTab == 1)
         {
@@ -166,9 +174,11 @@ sealed partial class FiefdomUi
                 var p = town.People[i];
                 bool working = p.Post.Length > 0;
                 bool away = p.Status != ResidentStatus.Normal;
+                bool stalled = p.ActivityKind == ResidentActivityKind.Stalled;
                 if (s_resFilter == 1 && (!working || away)) continue;
                 if (s_resFilter == 2 && (working || away)) continue;
                 if (s_resFilter == 3 && !away) continue;
+                if (s_resFilter == 4 && !stalled) continue;
                 string statusWord = p.Status switch
                 {
                     ResidentStatus.Enslaved => "enslaved",
@@ -179,6 +189,7 @@ sealed partial class FiefdomUi
                 if (q.Length > 0 && !p.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
                     && !p.Post.Contains(q, StringComparison.OrdinalIgnoreCase)
                     && !p.Tag.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    && !p.Activity.Contains(q, StringComparison.OrdinalIgnoreCase)
                     && !statusWord.Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
 
                 var row = new UiNode(keys.Node($"res-person-row-{i}"))
@@ -186,15 +197,15 @@ sealed partial class FiefdomUi
                     Placement = P(UiLength.Fill, 26f), Style = shown % 2 == 0 ? keys.RowEven : keys.RowOdd,
                 };
                 string nameFull = p.Tag.Length > 0 ? $"{p.Name} · {p.Tag}" : p.Name;
-                string fitName = FitText(nameFull, rowW * 0.34f - 14f, 0.90f);
+                string fitName = FitText(nameFull, rowW * 0.30f - 14f, 0.90f);
                 int nameDot = fitName.IndexOf(" · ", StringComparison.Ordinal);
-                string nameColour = away ? HexBad : HexBright;
+                string nameColour = away ? HexBad : stalled ? HexGold : HexBright;
                 string nameStyled = nameDot >= 0
                     ? $"{nameColour}{Esc(fitName[..nameDot])} {HexDim}{Esc(fitName[(nameDot + 1)..])}"
                     : $"{nameColour}{Esc(fitName)}";
                 row.Children.Add(new UiNode(keys.Node($"res-person-{i}"), UiNodeKind.Label)
                 {
-                    Placement = P(new UiLength(0f, 0.34f), 24f, 8f, 1f), Style = keys.Text, Text = nameStyled,
+                    Placement = P(new UiLength(0f, 0.30f), 24f, 8f, 1f), Style = keys.Text, Text = nameStyled,
                     Tooltip = fitName != nameFull ? nameFull : "",
                 });
                 bool hasTitleHook = FiefdomSystem.HasCustomTitleEditor && !p.Id.IsNone;
@@ -203,29 +214,38 @@ sealed partial class FiefdomUi
                 bool showEvict = away;
                 float btnArea = (showEvict ? 54f : 0f) + (showUnassign ? 70f : 0f) + (showReclaim ? 84f : 0f) + (!away && hasTitleHook ? 52f : 0f);
                 float rightOffset = 8f + btnArea;
-                float statusW = away ? 76f : 68f;
-                float postW = Math.Max(60f, rowW * 0.66f - rightOffset - statusW - 12f);
+                float statusW = away ? 84f : 168f;
+                float postW = Math.Max(60f, rowW * 0.70f - rightOffset - statusW - 12f);
                 string postPlain = working ? (away ? FiefdomText.T($"{p.Post} (reserved)") : p.Post) : "No post";
                 string fitPost = FitText(postPlain, postW, 0.90f);
                 row.Children.Add(new UiNode(keys.Node($"res-post-{i}"), UiNodeKind.Label)
                 {
-                    Placement = P(new UiLength(-(rightOffset + statusW + 6f), 0.66f), 24f, new UiLength(8f, 0.34f), 1f), Style = keys.Text,
+                    Placement = P(new UiLength(-(rightOffset + statusW + 6f), 0.70f), 24f, new UiLength(8f, 0.30f), 1f), Style = keys.Text,
                     Text = working ? $"{(away ? HexDim : HexInk)}{Esc(fitPost)}" : FiefdomText.T($"{HexDim}No post"),
                     Tooltip = working && fitPost != postPlain ? postPlain : "",
                 });
+                string rawActivity = p.Activity.Length > 0 ? p.Activity : (working ? "Working" : "Idle");
+                string actColour = p.ActivityKind switch
+                {
+                    ResidentActivityKind.Away or ResidentActivityKind.Stalled => HexBad,
+                    ResidentActivityKind.Working => HexGood,
+                    ResidentActivityKind.Combat or ResidentActivityKind.Eating or ResidentActivityKind.Unloading or ResidentActivityKind.Healing => HexGold,
+                    _ => HexDim,
+                };
+                string fitActivity = FitText(rawActivity, statusW - 4f, 0.88f);
                 string stateText = p.Status switch
                 {
                     ResidentStatus.Enslaved => FiefdomText.T($"{HexBad}ENSLAVED"),
                     ResidentStatus.Captured => FiefdomText.T($"{HexBad}CAPTURED"),
                     ResidentStatus.Missing => FiefdomText.T($"{HexBad}MISSING"),
-                    _ => working ? FiefdomText.T($"{HexGood}Working") : FiefdomText.T($"{HexGold}Idle"),
+                    _ => $"{actColour}{Esc(fitActivity)}",
                 };
                 string stateTip = p.Status switch
                 {
                     ResidentStatus.Enslaved => "Enslaved by outsiders. Wages paused; job slot stays reserved until unassigned or evicted.",
                     ResidentStatus.Captured => "Captured by outsiders. Wages paused; job slot stays reserved until unassigned or evicted.",
                     ResidentStatus.Missing => "Hauled off-screen / missing from town. Wages paused; job slot stays reserved until unassigned or evicted.",
-                    _ => "",
+                    _ => Esc(rawActivity),
                 };
                 row.Children.Add(new UiNode(keys.Node($"res-state-{i}"), UiNodeKind.Label)
                 {

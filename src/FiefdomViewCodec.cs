@@ -12,7 +12,7 @@ public sealed class FiefdomViewCodec
 {
     public const string ExtraName = "view";
     public const string ExtraKey = FiefdomSystem.ModId + ":" + ExtraName;
-    const byte WireVersion = 5;
+    const byte WireVersion = 6;
 
     readonly object _encodeLock = new();
     FiefdomView? _lastEncodedView;
@@ -375,6 +375,15 @@ public sealed class FiefdomViewCodec
         w.Write(t.Key); w.Write(t.OwnerFaction); w.Write(t.AllowMembersManage); w.Write(t.AutoCageHostiles); w.Write(t.CiviliansJoinFights);
         w.Write((byte)t.NoStewardSentence); w.Write((byte)t.Runaways); w.Write(t.FreeAfterDays); w.Write((byte)t.Loot);
         WriteTownEconomy(w, t.Economy);
+        w.Write(t.HealthAlerts.Count);
+        foreach (var a in t.HealthAlerts)
+        {
+            w.Write((byte)a.Severity);
+            w.Write(a.Summary);
+            w.Write(a.Detail);
+            w.Write(a.ActionTab);
+            w.Write(a.ActionArg);
+        }
     }
 
     static TownView ReadTownView(BinaryReader r)
@@ -432,6 +441,9 @@ public sealed class FiefdomViewCodec
         string key = r.ReadString(); int ownerFaction = r.ReadInt32(); bool allowMembers = r.ReadBoolean(); bool autoCage = r.ReadBoolean(); bool civFights = r.ReadBoolean();
         var noSteward = (Sentence)r.ReadByte(); var runaways = (RunawayRule)r.ReadByte(); int freeAfter = r.ReadInt32(); var loot = (LootRule)r.ReadByte();
         var economy = ReadTownEconomy(r);
+        n = r.ReadInt32(); var healthAlerts = new List<TownHealthAlert>(n);
+        for (int i = 0; i < n; i++)
+            healthAlerts.Add(new TownHealthAlert((HealthSeverity)r.ReadByte(), r.ReadString(), r.ReadString(), r.ReadString(), r.ReadString()));
 
         return new TownView(number, name, region, open, cap, pace, allowHarmed, harms, races, steward, stewardNote, pull, pullReasons, nextGroup,
             residents, beds, freeBeds, homes, groups, news, stewardId, posts, unposted, lines, people, lastPaid, lastUnpaid, policies, captain,
@@ -448,6 +460,7 @@ public sealed class FiefdomViewCodec
             FreeAfterDays = freeAfter,
             Loot = loot,
             Economy = economy,
+            HealthAlerts = healthAlerts,
         };
     }
 
@@ -534,13 +547,20 @@ public sealed class FiefdomViewCodec
     static void WritePeople(BinaryWriter w, IReadOnlyList<PersonLine> people)
     {
         w.Write(people.Count);
-        foreach (var p in people) { WriteCharId(w, p.Id); w.Write(p.Name); w.Write(p.Post); w.Write(p.FromPlayer); w.Write(p.Tag); w.Write(p.TwoSexes); w.Write(p.Female); w.Write(p.LastingId); w.Write((byte)p.Status); }
+        foreach (var p in people)
+        {
+            WriteCharId(w, p.Id); w.Write(p.Name); w.Write(p.Post); w.Write(p.FromPlayer); w.Write(p.Tag);
+            w.Write(p.TwoSexes); w.Write(p.Female); w.Write(p.LastingId); w.Write((byte)p.Status);
+            w.Write((byte)p.ActivityKind); w.Write(p.Activity);
+        }
     }
 
     static List<PersonLine> ReadPeople(BinaryReader r)
     {
         int n = r.ReadInt32(); var list = new List<PersonLine>(n);
-        for (int i = 0; i < n; i++) list.Add(new PersonLine(ReadCharId(r), r.ReadString(), r.ReadString(), r.ReadBoolean(), r.ReadString(), r.ReadBoolean(), r.ReadBoolean(), r.ReadUInt64(), (ResidentStatus)r.ReadByte()));
+        for (int i = 0; i < n; i++)
+            list.Add(new PersonLine(ReadCharId(r), r.ReadString(), r.ReadString(), r.ReadBoolean(), r.ReadString(),
+                r.ReadBoolean(), r.ReadBoolean(), r.ReadUInt64(), (ResidentStatus)r.ReadByte(), (ResidentActivityKind)r.ReadByte(), r.ReadString()));
         return list;
     }
 

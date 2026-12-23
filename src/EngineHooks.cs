@@ -18,6 +18,38 @@ public static class EngineHooks
     static readonly Vector4 SlaveSubtitleColour = new(0.86f, 0.72f, 0.42f, 1f);
 
     /// <summary>
+    /// Host-thread map of characters whose interior opening was refused during the current frame to the building id they stand in, paired with
+    /// <see cref="s_openedBuildings"/> (buildings opened by another character in the same frame) and a 1-bool <see cref="s_sawNameTags"/> handshake
+    /// that works identically across both Vulkan (<c>AddFrame -> Interior -> NameTags</c>) and Metal (<c>Interior -> AddFrame -> NameTags</c>).
+    /// </summary>
+    static readonly Dictionary<CharacterId, string> s_refusedInteriorBuilding = [];
+    static readonly HashSet<string> s_openedBuildings = new(StringComparer.Ordinal);
+    static bool s_sawNameTags;
+
+    /// <summary>
+    /// Whether the running MeitouClient build supplies <c>UiRegistration.AddInteriorOpenerFilter</c>.
+    /// </summary>
+    internal static bool SupportsInteriorOpenerFilter { get; private set; }
+
+    /// <summary>
+    /// Clears per-frame interior-refusal tracking once the previous frame's name-tag pass has consumed it.
+    /// </summary>
+    internal static void BeginFrame()
+    {
+        if (!s_sawNameTags) return;
+        s_sawNameTags = false;
+        if (s_refusedInteriorBuilding.Count > 0) s_refusedInteriorBuilding.Clear();
+        if (s_openedBuildings.Count > 0) s_openedBuildings.Clear();
+    }
+
+    internal static void ResetInteriorTracking()
+    {
+        s_sawNameTags = false;
+        s_refusedInteriorBuilding.Clear();
+        s_openedBuildings.Clear();
+    }
+
+    /// <summary>
     /// The player-given custom name on <paramref name="site"/>, or null when unnamed.
     /// </summary>
     public static string? CustomSiteName(BuildSite site) => site.CustomName;
@@ -172,12 +204,125 @@ public static class EngineHooks
     }
 
     /// <summary>
+    /// Registers the building interior-opener filter when the running MeitouClient supplies <c>UiRegistration.AddInteriorOpenerFilter</c>:
+    /// keeps unselected, unfollowed Fiefdom town residents, animals, and town slaves from popping building roofs open when
+    /// <see cref="FiefdomSettings.HideResidentInteriors"/> is enabled. Compiled once at load time with zero reflection on the hot path.
+    /// </summary>
+    public static void RegisterInteriorOpenerFilter(UiRegistration registration)
+    {
+        try
+        {
+            var addMethod = typeof(UiRegistration).GetMethod("AddInteriorOpenerFilter", BindingFlags.Public | BindingFlags.Instance);
+            if (addMethod is null)
+            {
+                SupportsInteriorOpenerFilter = false;
+                FiefdomSystem.Context?.Log("interior opener filter inactive (waiting for MeitouClient with AddInteriorOpenerFilter)");
+                return;
+            }
+
+            var funcType = addMethod.GetParameters()[0].ParameterType;
+            var genArgs = funcType.GetGenericArguments();
+            if (genArgs.Length != 2 || genArgs[1] != typeof(bool?)) return;
+            var ctxType = genArgs[0];
+
+            var charProp = ctxType.GetProperty("Character", BindingFlags.Public | BindingFlags.Instance);
+            var buildingProp = ctxType.GetProperty("Building", BindingFlags.Public | BindingFlags.Instance);
+            var ownProp = ctxType.GetProperty("Own", BindingFlags.Public | BindingFlags.Instance);
+            var followedProp = ctxType.GetProperty("Followed", BindingFlags.Public | BindingFlags.Instance);
+            var opensProp = ctxType.GetProperty("Opens", BindingFlags.Public | BindingFlags.Instance);
+            var idProp = charProp?.PropertyType.GetProperty("Id", BindingFlags.Public | BindingFlags.Instance);
+            var selectedProp = charProp?.PropertyType.GetProperty("Selected", BindingFlags.Public | BindingFlags.Instance);
+            var inspectedProp = charProp?.PropertyType.GetProperty("Inspected", BindingFlags.Public | BindingFlags.Instance);
+            if (charProp is null || idProp is null) return;
+
+            var ctxParam = Expression.Parameter(ctxType, "ctx");
+            var charExpr = Expression.Property(ctxParam, charProp);
+            var charIdExpr = Expression.Property(charExpr, idProp);
+            Expression buildingExpr = buildingProp is not null && buildingProp.PropertyType == typeof(string)
+                ? Expression.Property(ctxParam, buildingProp)
+                : Expression.Constant("");
+            Expression focusedExpr = selectedProp is not null && selectedProp.PropertyType == typeof(bool)
+                ? Expression.Property(charExpr, selectedProp)
+                : Expression.Constant(false);
+            if (inspectedProp is not null && inspectedProp.PropertyType == typeof(bool))
+                focusedExpr = Expression.OrElse(focusedExpr, Expression.Property(charExpr, inspectedProp));
+            Expression ownExpr = ownProp is not null && ownProp.PropertyType == typeof(bool)
+                ? Expression.Property(ctxParam, ownProp)
+                : Expression.Constant(true);
+            Expression followedExpr = followedProp is not null && followedProp.PropertyType == typeof(bool)
+                ? Expression.Property(ctxParam, followedProp)
+                : Expression.Constant(false);
+            Expression opensExpr = opensProp is not null && opensProp.PropertyType == typeof(bool)
+                ? Expression.Property(ctxParam, opensProp)
+                : Expression.Constant(true);
+
+            var helper = typeof(EngineHooks).GetMethod(nameof(EvaluateInteriorOpener), BindingFlags.Public | BindingFlags.Static)!;
+            var body = Expression.Call(helper, charIdExpr, buildingExpr, focusedExpr, ownExpr, followedExpr, opensExpr);
+            var compiled = Expression.Lambda(funcType, body, ctxParam).Compile();
+            addMethod.Invoke(registration, [compiled]);
+            SupportsInteriorOpenerFilter = true;
+            FiefdomSystem.Context?.Log("interior opener filter active (AddInteriorOpenerFilter: keep roofs closed for town residents)");
+        }
+        catch (Exception e)
+        {
+            SupportsInteriorOpenerFilter = false;
+            FiefdomSystem.Context?.Log($"could not bind interior opener filter: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Host-thread interior-opener decision: returns <c>false</c> to stop an unselected, unfollowed Fiefdom resident/animal/slave from opening a
+    /// building's roof when <see cref="FiefdomSettings.HideResidentInteriors"/> is on, or <c>null</c> for no opinion. Tracks refused vs opened
+    /// buildings so closed-roof name-tag suppression never hides a resident when another character opens that building.
+    /// </summary>
+    public static bool? EvaluateInteriorOpener(CharacterId character, string building, bool focused, bool own, bool followed, bool opens)
+    {
+        if (s_sawNameTags)
+        {
+            s_sawNameTags = false;
+            if (s_refusedInteriorBuilding.Count > 0) s_refusedInteriorBuilding.Clear();
+            if (s_openedBuildings.Count > 0) s_openedBuildings.Clear();
+        }
+
+        if (!FiefdomSettings.Current.HideResidentInteriors || focused || followed || !opens)
+        {
+            if (opens && !string.IsNullOrEmpty(building)) s_openedBuildings.Add(building);
+            return null;
+        }
+
+        if (own)
+        {
+            var hidden = FiefdomSystem.MapHiddenCharacters;
+            if (hidden.Count > 0 && hidden.Contains(character))
+            {
+                if (!string.IsNullOrEmpty(building)) s_refusedInteriorBuilding[character] = building;
+                return false;
+            }
+        }
+        var view = FiefdomSystem.View;
+        if (view.Slaves.Count > 0 && view.Slaves.TryGetValue(character, out int town)
+            && (!view.TownOwners.TryGetValue(town, out int owner) || FiefdomSystem.LocalViewer.OwnsFaction(owner)))
+        {
+            if (!string.IsNullOrEmpty(building)) s_refusedInteriorBuilding[character] = building;
+            return false;
+        }
+        if (!string.IsNullOrEmpty(building)) s_openedBuildings.Add(building);
+        return null;
+    }
+
+    /// <summary>
     /// Host-thread name-tag decision: returns 1 to hide an unselected/uninspected Fiefdom resident/animal/slave name tag belonging to the
-    /// viewer's own faction when <see cref="FiefdomSettings.HideResidentNames"/> is on, 2 to show a managed town slave's tag with its subtitle,
-    /// or 0 for default. Reads only settings, the volatile hidden set, and the published <see cref="FiefdomView"/>; zero allocations.
+    /// viewer's own faction when <see cref="FiefdomSettings.HideResidentNames"/> is on (or when their interior opening was refused under a still-closed
+    /// roof on this frame), 2 to show a managed town slave's tag with its subtitle, or 0 for default. Zero allocations on the fast path.
     /// </summary>
     public static int EvaluateNameTag(CharacterId character, bool focused, bool own, bool showNames)
     {
+        s_sawNameTags = true;
+        if (!focused && FiefdomSettings.Current.HideResidentInteriors
+            && s_refusedInteriorBuilding.Count > 0
+            && s_refusedInteriorBuilding.TryGetValue(character, out string? bld)
+            && !s_openedBuildings.Contains(bld))
+            return 1;
         if (FiefdomSettings.Current.HideResidentNames && !focused)
         {
             if (own)

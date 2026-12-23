@@ -15,33 +15,87 @@ sealed partial class FiefdomUi
         counts ??= new TownCounts(0, 0, 0, 0, 0);
         float y = 0f;
 
-        // Loudly flag enslaved, captured, or missing residents at the top of Overview
-        int awayCount = 0, enslavedCount = 0;
-        foreach (var p in town.People)
+        // Town Health panel at the top of Overview: shows real setup blockers/warnings or a calm all-clear strip
+        if (town.HealthAlerts.Count == 0)
         {
-            if (p.Status == ResidentStatus.Normal) continue;
-            awayCount++;
-            if (p.Status == ResidentStatus.Enslaved) enslavedCount++;
+            var okBar = new UiNode(keys.Node("ov-health-ok")) { Placement = P(w, 26f, 0f, y), Style = keys.RowEven, Pickable = false };
+            okBar.Children.Add(new UiNode(keys.Node("ov-health-ok-txt"), UiNodeKind.Label)
+            {
+                Placement = P(w - 16f, 18f, 8f, 4f), Style = keys.Text,
+                Text = $"{HexGood}Town health: {HexInk}{Esc(FiefdomText.T("All clear (no blockers or missing supplies detected)."))}",
+            });
+            parent.Children.Add(okBar);
+            y += 30f;
         }
-        if (awayCount > 0)
+        else
         {
-            string alertTitle = enslavedCount > 0 ? "Enslaved / missing: " : "Missing residents: ";
-            string alertMsg = FiefdomText.Plural("{1} townsperson cannot work right now. Job slots stay reserved until you unassign or evict them.",
-                "{1} townspeople cannot work right now. Job slots stay reserved until you unassign or evict them.", awayCount, awayCount);
-            var alertBar = new UiNode(keys.Node("ov-missing-alert")) { Placement = P(w, 32f, 0f, y), Style = keys.NoticeBar };
-            alertBar.Children.Add(new UiNode(keys.Node("ov-missing-txt"), UiNodeKind.Label)
+            int blockers = 0, warnings = 0;
+            foreach (var a in town.HealthAlerts)
             {
-                Placement = P(Math.Max(160f, w - 118f), 20f, 10f, 6f), Style = keys.Text,
-                Text = $"{HexBad}{alertTitle}{HexInk}{Esc(FitText(alertMsg, Math.Max(160f, w - 118f) - 130f, 0.90f))}",
-                Tooltip = alertTitle + alertMsg,
-            });
-            alertBar.Children.Add(new UiNode(keys.Node("ov-missing-btn"), UiNodeKind.Button)
+                if (a.Severity == HealthSeverity.Blocker) blockers++;
+                else if (a.Severity == HealthSeverity.Warning) warnings++;
+            }
+            int visibleRows = Math.Min(town.HealthAlerts.Count, 3);
+            float healthH = 28f + visibleRows * 24f + 6f;
+            string blockerPart = FiefdomText.Plural("{1} blocker", "{1} blockers", blockers, blockers);
+            string warnPart = FiefdomText.Plural("{1} warning", "{1} warnings", warnings, warnings);
+            string notePart = FiefdomText.Plural("{1} note", "{1} notes", town.HealthAlerts.Count, town.HealthAlerts.Count);
+            string countBadge = blockers > 0
+                ? (warnings > 0 ? $"{HexBad}{Esc(blockerPart)}, {Esc(warnPart)}" : $"{HexBad}{Esc(blockerPart)}")
+                : warnings > 0
+                    ? $"{HexGold}{Esc(warnPart)}"
+                    : $"{HexDim}{Esc(notePart)}";
+            var healthCard = MakeCard(keys, "ov-health", "TOWN HEALTH", countBadge, 0f, y, w, healthH);
+            var healthScroll = new UiNode(keys.Node("ov-health-scroll"), UiNodeKind.ScrollView)
             {
-                Placement = P(100f, 22f, Right: 6f, Top: 5f), Style = keys.SmallChosen,
-                Text = "View missing", Action = keys.Do, Argument = "jump-missing",
-            });
-            parent.Children.Add(alertBar);
-            y += 38f;
+                Placement = P(w - 12f, healthH - 32f, 6f, 26f), Flow = UiFlow.Column, Gap = Px(2f), ScrollBar = town.HealthAlerts.Count > 3, ScrollStep = Px(24f),
+            };
+            float rowInnerW = w - (town.HealthAlerts.Count > 3 ? 28f : 14f);
+            for (int ai = 0; ai < town.HealthAlerts.Count; ai++)
+            {
+                var alert = town.HealthAlerts[ai];
+                string sevHex = alert.Severity == HealthSeverity.Blocker ? HexBad : alert.Severity == HealthSeverity.Warning ? HexGold : HexDim;
+                string sevTag = alert.Severity == HealthSeverity.Blocker ? "BLOCKER" : alert.Severity == HealthSeverity.Warning ? "WARN" : "NOTE";
+                bool hasJump = alert.ActionArg.Length > 0 || (alert.ActionTab.Length > 0 && alert.ActionTab != FiefdomWindow.OverviewTab);
+                float btnW = hasJump ? 78f : 0f;
+                float textW = Math.Max(140f, rowInnerW - btnW - 16f);
+                float prefixW = (sevTag.Length + 3) * 7.2f;
+                string fitSummary = FitText(alert.Summary, Math.Max(48f, textW - prefixW), 0.88f);
+                string escTip = Esc($"{alert.Summary}\n{alert.Detail}");
+
+                var arow = new UiNode(keys.Node($"ov-health-row-{ai}"))
+                {
+                    Placement = P(UiLength.Fill, 22f),
+                    Style = alert.Severity == HealthSeverity.Blocker ? keys.NoticeBar : (ai % 2 == 0 ? keys.RowEven : keys.RowOdd),
+                    Tooltip = Esc(alert.Detail),
+                };
+                arow.Children.Add(new UiNode(keys.Node($"ov-health-txt-{ai}"), UiNodeKind.Label)
+                {
+                    Placement = P(textW, 18f, 6f, 2f), Style = keys.Text,
+                    Text = $"{sevHex}[{sevTag}] {HexInk}{Esc(fitSummary)}",
+                    Tooltip = escTip,
+                });
+                if (hasJump)
+                {
+                    string jumpArg = alert.ActionArg.Length > 0 ? alert.ActionArg : $"jump-tab:{alert.ActionTab}";
+                    string jumpLbl = alert.ActionArg switch
+                    {
+                        "jump-missing" => "View",
+                        "jump-stalled" => "Inspect",
+                        "jump-prisoners" => "Cages",
+                        _ => "Open",
+                    };
+                    arow.Children.Add(new UiNode(keys.Node($"ov-health-btn-{ai}"), UiNodeKind.Button)
+                    {
+                        Placement = P(70f, 18f, Right: 4f, Top: 2f), Style = alert.Severity == HealthSeverity.Blocker ? keys.SmallChosen : keys.Small,
+                        Text = jumpLbl, Tooltip = Esc(alert.Detail), Action = keys.Do, Argument = jumpArg,
+                    });
+                }
+                healthScroll.Children.Add(arow);
+            }
+            healthCard.Children.Add(healthScroll);
+            parent.Children.Add(healthCard);
+            y += healthH + 6f;
         }
 
         // Pin waiting and incoming settler groups right at the top
@@ -243,9 +297,12 @@ sealed partial class FiefdomUi
 
         float footY = y + rightAvailH + 6f;
         bool mapHidden = FiefdomSettings.Current.HideSettlersOnMap;
-        float stopBtnW = Math.Min(138f, MathF.Floor(Math.Max(92f, (colW - 8f) * 0.48f)));
-        float mapBtnW = Math.Min(148f, MathF.Floor(Math.Max(96f, colW - stopBtnW - 6f)));
+        bool roofsClosed = FiefdomSettings.Current.HideResidentInteriors;
+        float stopBtnW = Math.Min(136f, MathF.Floor(Math.Max(92f, (colW - 12f) * 0.34f)));
+        float mapBtnW = Math.Min(132f, MathF.Floor(Math.Max(88f, (colW - stopBtnW - 12f) * 0.50f)));
+        float roofBtnW = Math.Min(132f, MathF.Floor(Math.Max(88f, colW - stopBtnW - mapBtnW - 12f)));
         string mapBtnText = mapHidden ? "Map pins: Hidden" : "Map pins: Shown";
+        string roofBtnText = roofsClosed ? "Roofs: Closed" : "Roofs: Open";
         parent.Children.Add(new UiNode(keys.Node("ov-map-hide"), UiNodeKind.Button)
         {
             Placement = P(mapBtnW, 26f, rightX, footY),
@@ -255,18 +312,17 @@ sealed partial class FiefdomUi
             Action = keys.Do,
             Argument = "toggle-map-hide",
         });
-        const string ovHint = "Select a building or box to set its rules.";
-        float hintLeft = rightX + mapBtnW + 8f;
-        float hintW = Math.Max(0f, colW - mapBtnW - stopBtnW - 16f);
-        if (hintW >= 90f)
+        parent.Children.Add(new UiNode(keys.Node("ov-roof-hide"), UiNodeKind.Button)
         {
-            string fitHint = FitText(ovHint, hintW, 0.85f);
-            parent.Children.Add(new UiNode(keys.Node("ov-hint"), UiNodeKind.Label)
-            {
-                Placement = P(hintW, 26f, hintLeft, footY), Style = keys.Note, Text = fitHint,
-                Tooltip = fitHint != ovHint ? ovHint : "",
-            });
-        }
+            Placement = P(roofBtnW, 26f, rightX + mapBtnW + 6f, footY),
+            Style = roofsClosed ? keys.SmallChosen : keys.Small,
+            Text = FitText(roofBtnText, roofBtnW - 10f, SmallButtonScale),
+            Tooltip = EngineHooks.SupportsInteriorOpenerFilter
+                ? "Keep building roofs closed when unselected Fiefdom townspeople walk indoors (your own squad still opens interiors)."
+                : "Keep building roofs closed when unselected Fiefdom townspeople walk indoors (waiting for a MeitouClient build with AddInteriorOpenerFilter).",
+            Action = keys.Do,
+            Argument = "toggle-interior-hide",
+        });
         parent.Children.Add(new UiNode(keys.Node("window-stop"), UiNodeKind.Button)
         {
             Placement = P(stopBtnW, 26f, rightX + colW - stopBtnW, footY), Style = keys.Danger,

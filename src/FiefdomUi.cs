@@ -179,6 +179,7 @@ sealed partial class FiefdomUi : IUiExtension
         FiefdomSystem.BindTextRefresh(registration.RefreshText);
         EngineHooks.RegisterMapMarkerFilter(registration);
         EngineHooks.RegisterNameTagOverrides(registration);
+        EngineHooks.RegisterInteriorOpenerFilter(registration);
         registration.AddMapMarkers(PatrolMapMarkers);
 
         string RegStyle(string name, UiStyle style) => FiefdomText.NoteStyle(registration.RegisterStyle(name, style), style);
@@ -728,12 +729,26 @@ sealed partial class FiefdomUi : IUiExtension
                 s_policyFactions = value == "1";
                 break;
             case "res-filter":
-                s_resFilter = Math.Clamp(Number(value), 0, 3);
+                s_resFilter = Math.Clamp(Number(value), 0, 4);
                 break;
             case "jump-missing":
-                s_tabId = FiefdomWindow.ResidentsTab;
+                SelectTab(FiefdomWindow.ResidentsTab);
                 s_resSubTab = 0;
                 s_resFilter = 3;
+                s_resSearch = "";
+                break;
+            case "jump-stalled":
+                SelectTab(FiefdomWindow.ResidentsTab);
+                s_resSubTab = 0;
+                s_resFilter = 4;
+                s_resSearch = "";
+                break;
+            case "jump-prisoners":
+                SelectTab(FiefdomWindow.ResidentsTab);
+                s_resSubTab = 4;
+                break;
+            case "jump-tab":
+                if (value.Length > 0) SelectTab(value);
                 break;
             case "work-idle" when town is not null:
                 Send(new PutIdleToWork(town.Number) { Tick = 0 });
@@ -1089,6 +1104,9 @@ sealed partial class FiefdomUi : IUiExtension
                 break;
             case "toggle-name-hide":
                 FiefdomSettings.SetHideResidentNames(!FiefdomSettings.Current.HideResidentNames);
+                break;
+            case "toggle-interior-hide":
+                FiefdomSettings.SetHideResidentInteriors(!FiefdomSettings.Current.HideResidentInteriors);
                 break;
             case "hire-accept":
                 if (FiefdomSystem.View.HireTalkFor(FiefdomSystem.LocalViewer.SeatId) is { CanAfford: true } openHire)

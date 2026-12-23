@@ -44,6 +44,18 @@ public sealed class FiefdomSettings
     }
 
     /// <summary>
+    /// Sets <see cref="HideResidentInteriors"/> through the registered <see cref="ModSetting"/> when available so the Settings screen updates and
+    /// MeitouClient saves the preference to <c>meitou.user.json</c>.
+    /// </summary>
+    internal static void SetHideResidentInteriors(bool hide)
+    {
+        if (Group?.Settings.FirstOrDefault(s => s.Key == nameof(HideResidentInteriors)) is { } setting)
+            setting.Set(hide);
+        else
+            Current.HideResidentInteriors = hide;
+    }
+
+    /// <summary>
     /// What each resident earns a game day from odd jobs outside the town, into their home's purse.
     /// </summary>
     [Setting("Residents' outside income (cats a day)", Hint = "What each resident earns a day from odd jobs outside the town. Keep it below a day's food, or nobody takes a job.", Min = 0, Max = 200, Step = 5)]
@@ -150,4 +162,10 @@ public sealed class FiefdomSettings
     /// </summary>
     [Setting("Hide town residents' overhead names", Hint = "Hides floating overhead names above unselected Fiefdom residents, guards, merchants, town animals, and town slaves (your own squad members still show). Requires MeitouClient 0.34.0 or newer.")]
     public bool HideResidentNames { get; set; } = false;
+
+    /// <summary>
+    /// Whether to stop unselected Fiefdom town residents, guards, merchants, town animals, and town slaves from popping building roofs open when they walk indoors.
+    /// </summary>
+    [Setting("Keep roofs closed for town residents", Hint = "Stops unselected Fiefdom residents, guards, merchants, town animals, and town slaves from opening building interiors when they walk indoors (your own squad members still open interiors). Requires a MeitouClient build with AddInteriorOpenerFilter.")]
+    public bool HideResidentInteriors { get; set; } = false;
 }

@@ -67,6 +67,7 @@ public sealed class FiefdomMod : IMod
         context.AddUi(new FiefdomUi());
         context.AddFrame(frame =>
         {
+            EngineHooks.BeginFrame();
             FiefdomUi.UiScale = frame.UiScale;
             FiefdomViewCodec.SyncFromSnapshot(frame.Snapshot, viewCodec);
         });
@@ -331,6 +332,21 @@ public sealed class FiefdomMod : IMod
             }
             return $"No work line matching '{needle}'.";
         }, hasField: true);
+        AddRow(context, "Fiefdom: log town health", _ =>
+        {
+            var v = FiefdomSystem.View;
+            if (v.Details.Count == 0) return "No Fiefdom town.";
+            var parts = new List<string>();
+            foreach (var t in v.Details.Values.OrderBy(t => t.Number))
+            {
+                string summary = t.HealthAlerts.Count == 0
+                    ? "healthy (0 alerts)"
+                    : string.Join("; ", t.HealthAlerts.Select(a => $"[{a.Severity}] {a.Summary}"));
+                parts.Add($"{t.Name}: {summary}");
+                FiefdomSystem.Context?.Log($"health {t.Name}: {summary}");
+            }
+            return string.Join(" | ", parts);
+        });
         context.Log($"{FiefdomSystem.RuleRecords.Count} buildings can take rules, {FiefdomSystem.StorageRecords.Count} are storage; {settlers}");
     }
 

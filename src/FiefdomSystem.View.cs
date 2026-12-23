@@ -213,6 +213,9 @@ public sealed record TownView(
 
     /// <summary>Per-town wage and inn bed price overrides, effective rates, fair ceiling, and status labels.</summary>
     public TownEconomyView Economy { get; init; } = TownEconomyView.Empty;
+
+    /// <summary>Plain-English town health diagnostics (blockers, warnings, and advisories) in priority order.</summary>
+    public IReadOnlyList<TownHealthAlert> HealthAlerts { get; init; } = [];
 }
 
 /// <summary>
@@ -420,10 +423,10 @@ public sealed record PostLine(string Site, string Name, PostKind Kind, int Place
     Goods Sells);
 
 /// <summary>
-/// A resident with their post (or none), whether they came from the player's own squad, and their captivity/presence status.
+/// A resident with their post (or none), whether they came from the player's own squad, their captivity/presence status, and what they are doing right now.
 /// </summary>
 public sealed record PersonLine(CharacterId Id, string Name, string Post = "", bool FromPlayer = false, string Tag = "", bool TwoSexes = false, bool Female = false,
-    ulong LastingId = 0, ResidentStatus Status = ResidentStatus.Normal);
+    ulong LastingId = 0, ResidentStatus Status = ResidentStatus.Normal, ResidentActivityKind ActivityKind = ResidentActivityKind.Idle, string Activity = "");
 
 public sealed partial class FiefdomSystem
 {
@@ -666,11 +669,14 @@ public sealed partial class FiefdomSystem
             .ToList();
 
         var animalLines = AnimalLines(world, state, out var freeAnimals);
+        var stockRecords = TownStockRecordSet(world, town, out int stockBoxCount, out int foodUnits, out int firstAidKits, out int robotKits, out var stockBoxes);
+        var people = PeopleLines(world, town, state, stockRecords, stockBoxes);
+        var healthAlerts = BuildTownHealthAlerts(world, town, state, residents, free, homes.Count, people, stockRecords, stockBoxCount, foodUnits, firstAidKits, robotKits, stockBoxes);
         return new TownView(town.Number, town.Name, region?.Name ?? "unknown", state.Open, state.Cap, state.Pace, state.AllowHarmed,
             region is { Harms.Count: > 0 } ? string.Join(", ", region.Harms.Select(SettlerData.NameOf)) : "",
             races, steward, note, pull, reasons, NextGroupText(world, state, groups.Count > 0, homes.Count > 0, free, residents, pull, anyCandidate, wouldFitWithBeds), residents,
             homes.Sum(h => h.Beds), free, [.. homes.Select(h => new HomeLine(EngineHooks.SiteDisplayName(h.Site), h.Members, h.Beds))], groups, [.. state.News], stewardId,
-            PostLines(world, town, state, out var unposted), unposted, WorkLines(world, town, state), PeopleLines(world, state),
+            PostLines(world, town, state, out var unposted), unposted, WorkLines(world, town, state), people,
             _lastBill.GetValueOrDefault(state.Key).Paid, _lastBill.GetValueOrDefault(state.Key).Unpaid, PolicyLines(world, town, state), captain, captainId,
             state.Uniform.Count == 0 ? "" : UniformNames(state), ComputeBudget(world, state), state.EnslavePrisoners,
             state.TraderDestination, state.TraderGoods, tradeTowns, SlaveLines(world, state),
@@ -683,6 +689,7 @@ public sealed partial class FiefdomSystem
             CiviliansJoinFights = state.CiviliansJoinFights,
             NoStewardSentence = state.NoStewardSentence, Runaways = state.Runaways, FreeAfterDays = state.FreeAfterDays, Loot = state.Loot,
             Economy = BuildTownEconomyView(world, town, state),
+            HealthAlerts = healthAlerts,
         };
     }
 
@@ -1458,9 +1465,10 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// The town's residents with what they do: their post, or none.
+    /// The town's residents with what they do: their post (or none) and their live current activity.
     /// </summary>
-    List<PersonLine> PeopleLines(World world, TownState state)
+    List<PersonLine> PeopleLines(World world, PlayerTown town, TownState state, HashSet<string> stockRecords,
+        List<(Meitou.Simulation.Production.Machine Box, Meitou.Simulation.Items.Inventory Stock)> stockBoxes)
     {
         var people = new List<PersonLine>();
         foreach (var (id, r) in _residents)
@@ -1485,7 +1493,8 @@ public sealed partial class FiefdomSystem
             };
             var (tag, two, female) = ResidentTagOf(world, c);
             var status = ResidentStatusOf(world, id, state.Key);
-            people.Add(new PersonLine(c, r.Name, post, r.FromPlayer, tag, two, female, id, status));
+            var (actKind, actText) = DescribeResidentActivity(world, town, state, id, c, status, stockRecords, stockBoxes);
+            people.Add(new PersonLine(c, r.Name, post, r.FromPlayer, tag, two, female, id, status, actKind, actText));
         }
         return people;
     }
