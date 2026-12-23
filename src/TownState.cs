@@ -34,7 +34,7 @@ public sealed class TownState
     /// <summary>
     /// The most lines the town's news keeps.
     /// </summary>
-    public const int NewsLines = 12;
+    public const int NewsLines = 40;
 
     /// <summary>
     /// The town's key (its tag's value).

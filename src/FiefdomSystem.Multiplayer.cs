@@ -332,6 +332,12 @@ public sealed partial class FiefdomSystem
             // Custom job commands keyed by job id.
             case CreateCustomJob ccj:
                 return TownManageableBySeat(world, ccj.Town, seat);
+            case ApplyCustomJobPreset acjp:
+                return TownManageableBySeat(world, acjp.Town, seat);
+            case BatchSetTownStock bsts:
+                return !string.IsNullOrEmpty(bsts.BuildingSite)
+                    ? SiteManageableBySeat(world, bsts.BuildingSite, seat)
+                    : TownManageableBySeat(world, bsts.Town, seat);
             case RenameCustomJob rcj:
                 return CustomJobManageableBySeat(world, rcj.JobId, seat);
             case SetCustomJobCapacity scjc:

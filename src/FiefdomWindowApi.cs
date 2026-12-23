@@ -14,9 +14,10 @@ namespace Fiefdom;
 public interface IFiefdomWindowHook
 {
     /// <summary>
-    /// Called each frame the window is open, before the tab buttons are drawn, with the tabs in the order they will show: Fiefdom's five
+    /// Called each frame the window is open, before the tab buttons are drawn, with the tabs in the order they will show: Fiefdom's seven
     /// (<see cref="FiefdomWindow.OverviewTab"/>, <see cref="FiefdomWindow.WorkTab"/>, <see cref="FiefdomWindow.ResidentsTab"/>,
-    /// <see cref="FiefdomWindow.SettlersTab"/>, <see cref="FiefdomWindow.PoliciesTab"/>) as changed by the hooks called before this one. Add,
+    /// <see cref="FiefdomWindow.SettlersTab"/>, <see cref="FiefdomWindow.PoliciesTab"/>, <see cref="FiefdomWindow.EconomyTab"/>,
+    /// <see cref="FiefdomWindow.SettingsTab"/>) as changed by the hooks called before this one. Add,
     /// remove, reorder or rename tabs, or give any tab a <see cref="FiefdomWindowTab.Build"/> of your own to replace its content. The list must
     /// hold no null entries. The context's <see cref="FiefdomWindowContext.Body"/> is still empty here.
     /// </summary>
@@ -42,7 +43,7 @@ public interface IFiefdomWindowHook
 }
 
 /// <summary>
-/// One tab of Fiefdom's town window: its id, the caption on its button, and what fills its body when it is chosen. Fiefdom makes its own five
+/// One tab of Fiefdom's town window: its id, the caption on its button, and what fills its body when it is chosen. Fiefdom makes its own seven
 /// afresh each frame, so a change a hook makes to one lasts only while the hook keeps making it.
 /// </summary>
 public sealed class FiefdomWindowTab
@@ -302,7 +303,8 @@ public static class FiefdomWindow
     /// <summary>
     /// Fiefdom's tab ids, in the order Fiefdom shows them.
     /// </summary>
-    public const string OverviewTab = "overview", WorkTab = "work", ResidentsTab = "residents", SettlersTab = "settlers", PoliciesTab = "policies";
+    public const string OverviewTab = "overview", WorkTab = "work", ResidentsTab = "residents", SettlersTab = "settlers",
+        PoliciesTab = "policies", EconomyTab = "economy", SettingsTab = "settings";
 
     static readonly object s_gate = new();
 

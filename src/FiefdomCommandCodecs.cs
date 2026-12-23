@@ -95,7 +95,27 @@ static class FiefdomCommandCodecs
         Reg<ReclaimAnimal>(ctx, "reclaim-animal", (w, c) => WriteC(w, c.Animal), (r, t) => new ReclaimAnimal(ReadC(r)) { Tick = t });
         Reg<EvictAnimal>(ctx, "evict-animal", (w, c) => WriteC(w, c.Animal), (r, t) => new EvictAnimal(ReadC(r)) { Tick = t });
 
-        // Custom jobs
+        // Custom jobs & batch storage
+        Reg<BatchSetTownStock>(ctx, "batch-town-stock",
+            (w, c) => { w.Write(c.Town); w.Write(c.BuildingSite ?? ""); w.Write(c.TownStock); },
+            (r, t) => new BatchSetTownStock(r.ReadInt32(), r.ReadString(), r.ReadBoolean()) { Tick = t });
+        Reg<ApplyCustomJobPreset>(ctx, "cj-apply-preset",
+            (w, c) =>
+            {
+                var duties = c.Duties ?? [];
+                int count = Math.Min(duties.Count, 64);
+                w.Write(c.Town); w.Write(c.Name ?? ""); w.Write(c.Capacity); w.Write(c.GuardClass); w.Write(c.StewardFills);
+                w.Write(count);
+                for (int i = 0; i < count; i++) w.Write((byte)duties[i]);
+            },
+            (r, t) =>
+            {
+                int town = r.ReadInt32(); string name = r.ReadString(); int cap = r.ReadInt32(); bool gc = r.ReadBoolean(); bool sf = r.ReadBoolean();
+                int count = Math.Clamp(r.ReadInt32(), 0, 64);
+                var duties = new List<CustomDutyKind>(count);
+                for (int i = 0; i < count; i++) duties.Add((CustomDutyKind)r.ReadByte());
+                return new ApplyCustomJobPreset(town, name, cap, gc, sf, duties) { Tick = t };
+            });
         Reg<CreateCustomJob>(ctx, "cj-create", (w, c) => { w.Write(c.Town); w.Write(c.Name); w.Write(c.BaselineKey); }, (r, t) => new CreateCustomJob(r.ReadInt32(), r.ReadString(), r.ReadString()) { Tick = t });
         Reg<RenameCustomJob>(ctx, "cj-rename", (w, c) => { w.Write(c.JobId); w.Write(c.Name); }, (r, t) => new RenameCustomJob(r.ReadString(), r.ReadString()) { Tick = t });
         Reg<SetCustomJobCapacity>(ctx, "cj-capacity", (w, c) => { w.Write(c.JobId); w.Write(c.Capacity); }, (r, t) => new SetCustomJobCapacity(r.ReadString(), r.ReadInt32()) { Tick = t });

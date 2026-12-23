@@ -282,7 +282,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
                     ApplyCloseHireTalk(world, cht);
                     break;
                 default:
-                    if (!ApplyCrimeCommand(world, command) && !ApplyBedCommand(world, command) && !ApplyActionCommand(world, command))
+                    if (!ApplyCrimeCommand(world, command) && !ApplyBedCommand(world, command) && !ApplyActionCommand(world, command) && !ApplyStorageBatchCommand(world, command))
                         ApplyCustomJobCommand(world, command);
                     break;
             }

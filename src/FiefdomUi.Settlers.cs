@@ -96,8 +96,15 @@ sealed partial class FiefdomUi
         if (town.PullReasons.Count > 0)
             AddWrappedLines(lscroll, keys, "set-pull-why", string.Join(", ", town.PullReasons.Select(FiefdomText.T)), leftInnerW - 8f, keys.Note, 0.85f, 17f, "  ");
 
-        // Steward
-        var rStew = MakeSettingRow(keys, "set-r-steward", 6, FiefdomText.T($"Steward: {town.Steward}"), leftInnerW - (town.StewardId.IsNone ? 16f : 90f));
+        // Steward (searchable dropdown selector + Remove button)
+        float stewBtnsW = town.StewardId.IsNone ? 116f : 194f;
+        var rStew = MakeSettingRow(keys, "set-r-steward", 6, FiefdomText.T($"Steward: {town.Steward}"), leftInnerW - stewBtnsW);
+        rStew.Children.Add(new UiNode(keys.Node("set-steward-pick"), UiNodeKind.Button)
+        {
+            Placement = P(108f, 22f, Right: town.StewardId.IsNone ? 4f : 82f, Top: 3f), Style = keys.Small,
+            Text = "Choose v", Tooltip = "Pick a resident in town to serve as Steward",
+            Action = keys.Do, Argument = "dd:steward",
+        });
         if (!town.StewardId.IsNone)
         {
             rStew.Children.Add(new UiNode(keys.Node("set-steward-clear"), UiNodeKind.Button)
@@ -123,22 +130,55 @@ sealed partial class FiefdomUi
             : partialCount > 0 ? FiefdomText.T($"{fullWelcome} all, {partialCount} partial, {keptCount} out")
             : FiefdomText.T($"{fullWelcome} welcome, {keptCount} out");
         var right = MakeCard(keys, "set-right", "ALLOWED RACES (SETTLERS)", raceSummary, leftW + gap, 0f, rightW, h);
+        // Search bar + status filter dropdown for Allowed Races
+        float rfW = 104f;
+        float rClrW = s_raceSearch.Length > 0 ? 24f : 0f;
+        right.Children.Add(new UiNode(keys.Node("race-filter-dd"), UiNodeKind.Button)
+        {
+            Placement = P(rfW, 22f, 6f, 28f), Style = s_raceFilter > 0 ? keys.SmallChosen : keys.Small,
+            Text = FitText(FiefdomText.T($"{RaceFilterLabels[Math.Clamp(s_raceFilter, 0, RaceFilterLabels.Length - 1)]} v"), rfW - 8f, SmallButtonScale),
+            Action = keys.Do, Argument = "dd:race-filter",
+        });
+        right.Children.Add(new UiNode(keys.Node("race-search"), UiNodeKind.TextBox)
+        {
+            Placement = P(Math.Max(80f, rightW - rfW - 18f - rClrW), 22f, rfW + 10f, 28f),
+            Style = keys.Input, Text = s_raceSearch, Action = keys.TextAction, Argument = "search:race", MaxLength = 40,
+        });
+        if (s_raceSearch.Length > 0)
+        {
+            right.Children.Add(new UiNode(keys.Node("race-search-clr"), UiNodeKind.Button)
+            {
+                Placement = P(20f, 22f, Right: 6f, Top: 28f), Style = keys.Small, Text = "X",
+                Action = keys.Do, Argument = "clear-search:race",
+            });
+        }
         var rscroll = new UiNode(keys.Node("race-scroll"), UiNodeKind.ScrollView)
         {
-            Placement = P(rightW - 10f, h - 34f, 5f, 28f), Flow = UiFlow.Column, Gap = Px(4f), Padding = Px(2f), ScrollBar = true, ScrollStep = Px(28f),
+            Placement = P(rightW - 10f, Math.Max(60f, h - 60f), 5f, 54f), Flow = UiFlow.Column, Gap = Px(4f), Padding = Px(2f), ScrollBar = true, ScrollStep = Px(28f),
         };
 
-        if (town.Races.Count == 0)
+        string rq = s_raceSearch.Trim();
+        var filteredRaces = town.Races.Where(r =>
+        {
+            if (s_raceFilter == 1 && r.BlockedMask != SexMask.None) return false;
+            if (s_raceFilter == 2 && r.BlockedMask is not (SexMask.Male or SexMask.Female)) return false;
+            if (s_raceFilter == 3 && r.BlockedMask != SexMask.Both) return false;
+            if (rq.Length > 0 && !r.Name.Contains(rq, StringComparison.OrdinalIgnoreCase) && !r.Group.Contains(rq, StringComparison.OrdinalIgnoreCase)) return false;
+            return true;
+        }).ToList();
+
+        if (filteredRaces.Count == 0)
         {
             rscroll.Children.Add(new UiNode(keys.Node("race-none"), UiNodeKind.Label)
             {
-                Placement = P(UiLength.Fill, 24f), Style = keys.Note, Text = "  No settler groups come from this region.",
+                Placement = P(UiLength.Fill, 24f), Style = keys.Note,
+                Text = town.Races.Count == 0 ? "  No settler groups come from this region." : "  No races match your filter.",
             });
         }
         else
         {
             int n = 0;
-            foreach (var group in town.Races.GroupBy(r => r.Group))
+            foreach (var group in filteredRaces.GroupBy(r => r.Group))
             {
                 var races = group.ToList();
                 bool hasTwo = races.Any(r => r.TwoSexes);

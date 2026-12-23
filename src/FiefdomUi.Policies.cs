@@ -13,7 +13,6 @@ sealed partial class FiefdomUi
     static void BuildPoliciesTab(UiNode parent, float w, float h, Keys keys, TownView town)
     {
         bool lawShown = town.LawShown;
-        bool mpShown = FiefdomSystem.LocalViewer.IsMultiplayer;
         bool sideBySide = w >= 760f;
         const float colGap = 10f;
         float leftW = sideBySide ? MathF.Floor((w - colGap) * 0.46f) : w;
@@ -23,8 +22,8 @@ sealed partial class FiefdomUi
         float rightY = sideBySide ? 0f : leftH + 8f;
         float rightH = sideBySide ? h : Math.Max(140f, h - rightY);
 
-        // Left card: scrollable Town Policies (every policy gets a clean two-line row so descriptions never truncate into unreadable ellipses)
-        var leftCard = MakeCard(keys, "pol-top", "TOWN POLICIES", "", 0f, 0f, leftW, leftH);
+        // Left card: scrollable Law & Defense Policies (client display & MP settings moved to Settings tab)
+        var leftCard = MakeCard(keys, "pol-top", "LAW, DEFENSE & LEADERSHIP", "", 0f, 0f, leftW, leftH);
         var pscroll = new UiNode(keys.Node("pol-left-scroll"), UiNodeKind.ScrollView)
         {
             Placement = P(leftW - 10f, leftH - 34f, 5f, 28f), Flow = UiFlow.Column, Gap = Px(4f), Padding = Px(2f), ScrollBar = true, ScrollStep = Px(28f),
@@ -62,6 +61,43 @@ sealed partial class FiefdomUi
             pscroll.Children.Add(row);
         }
 
+        // Guard Captain selector row (searchable dropdown + Remove button)
+        {
+            bool hasCap = !town.CaptainId.IsNone;
+            float capBtnsW = hasCap ? 174f : 104f;
+            var capRow = new UiNode(keys.Node("pol-rcap"))
+            {
+                Placement = P(UiLength.Fill, 48f), Style = rowIdx++ % 2 == 0 ? keys.RowEven : keys.RowOdd,
+            };
+            string capFull = FiefdomText.T($"Guard captain: {town.Captain}");
+            string capFit = FitText(capFull, Math.Max(80f, rowInnerW - capBtnsW - 16f), 0.90f);
+            capRow.Children.Add(new UiNode(keys.Node("pol-cap-lbl"), UiNodeKind.Label)
+            {
+                Placement = P(new UiLength(-(capBtnsW + 14f), 1f), 22f, 8f, 3f), Style = keys.Text,
+                Text = $"{HexBright}{Esc(capFit)}", Tooltip = capFit != capFull ? Esc(capFull) : "",
+            });
+            capRow.Children.Add(new UiNode(keys.Node("pol-cap-pick"), UiNodeKind.Button)
+            {
+                Placement = P(98f, 22f, Right: hasCap ? 74f : 6f, Top: 3f), Style = keys.Small,
+                Text = "Choose v", Tooltip = "Pick a resident to serve as Guard Captain and muster defenses during raids.",
+                Action = keys.Do, Argument = "dd:captain",
+            });
+            if (hasCap)
+            {
+                capRow.Children.Add(new UiNode(keys.Node("pol-cap-clear"), UiNodeKind.Button)
+                {
+                    Placement = P(64f, 22f, Right: 6f, Top: 3f), Style = keys.Small,
+                    Text = "Remove", Action = keys.Do, Argument = "captain-clear",
+                });
+            }
+            capRow.Children.Add(new UiNode(keys.Node("pol-cap-note"), UiNodeKind.Label)
+            {
+                Placement = P(new UiLength(-16f, 1f), 16f, 8f, 26f), Style = keys.Note,
+                Text = FitText("Musters guards and turrets toward raids; right-click any character to appoint too.", rowInnerW - 16f, 0.85f),
+            });
+            pscroll.Children.Add(capRow);
+        }
+
         AddTogglePolicyRow("pol-r0", "pol-cage-lbl", "policy-auto-cage",
             "Auto-cage hostiles",
             "Guards and jailors haul downed hostiles into free town cages (off leaves cages free for you or other mods).",
@@ -71,18 +107,6 @@ sealed partial class FiefdomUi
             "Civilians join fights",
             "When off, non-guard townspeople stay at work while guards and turret gunners handle fights.",
             town.CiviliansJoinFights ? "On" : "Off", town.CiviliansJoinFights, "civ-fights", 68f);
-
-        bool hideOnMap = FiefdomSettings.Current.HideSettlersOnMap;
-        AddTogglePolicyRow("pol-rmap", "pol-map-lbl", "policy-map-hide",
-            "Hide residents on world map",
-            "Hides unselected town residents, animals, and town slaves on your world map (your screen only; syncs with Mod Settings).",
-            hideOnMap ? "Hidden" : "Shown", hideOnMap, "toggle-map-hide", 76f);
-
-        bool hideNames = FiefdomSettings.Current.HideResidentNames;
-        AddTogglePolicyRow("pol-rnam", "pol-nam-lbl", "policy-name-hide",
-            "Hide residents' overhead names",
-            "Hides floating overhead names above unselected town residents, animals, and town slaves (your screen only; syncs with Mod Settings).",
-            hideNames ? "Hidden" : "Shown", hideNames, "toggle-name-hide", 76f);
 
         AddTogglePolicyRow("pol-r1", "pol-ens-lbl", "policy-enslave",
             "Allow slavery",
@@ -129,92 +153,50 @@ sealed partial class FiefdomUi
         AddTogglePolicyRow("pol-no-steward", "policy-no-steward-lbl", "policy-no-steward",
             "With no steward",
             "Default sentence for unsentenced prisoners when the town has no steward.",
-            town.NoStewardSentence switch
+            (town.NoStewardSentence switch
             {
                 Sentence.Free => "Let go",
                 Sentence.Enslave => "Enslaved",
                 Sentence.Execute => "Executed",
                 _ => "Held",
-            }, town.NoStewardSentence != Sentence.Keep, "no-steward", 96f);
+            }) + " v", town.NoStewardSentence != Sentence.Keep, "dd:no-steward", 104f);
 
         AddTogglePolicyRow("pol-runaways", "policy-runaways-lbl", "policy-runaways",
             "Runaway slaves",
             "What guards do once an escaping town slave is caught.",
-            town.Runaways switch
+            (town.Runaways switch
             {
                 RunawayRule.LetGo => "Let go",
                 RunawayRule.Execute => "Executed",
                 _ => "Brought back",
-            }, town.Runaways != RunawayRule.BringBack, "runaways", 104f);
+            }) + " v", town.Runaways != RunawayRule.BringBack, "dd:runaways", 118f);
 
         AddTogglePolicyRow("pol-free-after", "policy-free-after-lbl", "policy-free-after",
             "Slaves go free",
             "Automatically release town slaves after serving this many days.",
-            town.FreeAfterDays switch
+            (town.FreeAfterDays switch
             {
                 15 => "15 days",
                 30 => "30 days",
                 _ => "Never",
-            }, town.FreeAfterDays > 0, "free-after", 96f);
+            }) + " v", town.FreeAfterDays > 0, "dd:free-after", 104f);
 
         AddTogglePolicyRow("pol-loot", "policy-loot-lbl", "policy-loot",
             "Loot the fallen",
             "Porters strip downed hostiles in town into town stock.",
-            town.Loot switch
+            (town.Loot switch
             {
                 LootRule.Gear => "Weapons, armor",
                 LootRule.Everything => "Everything",
                 _ => "Off",
-            }, town.Loot != LootRule.Off, "loot", 118f);
+            }) + " v", town.Loot != LootRule.Off, "dd:loot", 128f);
 
         if (lawShown)
         {
-            const string lawTitle = "Town law";
-            const string lawDesc = "When a resident is caught committing a crime:";
-            var lawDescLines = WrapText(lawDesc, CharsFor(rowInnerW - 16f, 0.85f)).ToList();
-            float lawBtnsY = 24f + Math.Max(1, lawDescLines.Count) * 16f + 4f;
-            var r3 = new UiNode(keys.Node("pol-r3"))
-            {
-                Placement = P(UiLength.Fill, lawBtnsY + 28f), Style = rowIdx++ % 2 == 0 ? keys.RowEven : keys.RowOdd,
-            };
-            r3.Children.Add(new UiNode(keys.Node("policy-law-lbl"), UiNodeKind.Label)
-            {
-                Placement = P(new UiLength(-16f, 1f), 20f, 8f, 3f), Style = keys.Text,
-                Text = $"{HexBright}{lawTitle}", Tooltip = lawDesc,
-            });
-            for (int di = 0; di < lawDescLines.Count; di++)
-            {
-                r3.Children.Add(new UiNode(keys.Node($"policy-law-d{di}"), UiNodeKind.Label)
-                {
-                    Placement = P(new UiLength(-16f, 1f), 16f, 8f, 24f + di * 16f), Style = keys.Note,
-                    Text = Esc(lawDescLines[di]),
-                });
-            }
-            LawPolicy[] lawChoices = [LawPolicy.NotifyOnly, LawPolicy.FineAuto, LawPolicy.Exile, LawPolicy.ArrestAndCage, LawPolicy.StewardDecides];
-            float lawBtnGap = 4f;
-            float lawBtnW = MathF.Floor((rowInnerW - 16f - lawBtnGap * (lawChoices.Length - 1)) / lawChoices.Length);
-            for (int li = 0; li < lawChoices.Length; li++)
-            {
-                var lp = lawChoices[li];
-                r3.Children.Add(new UiNode(keys.Node($"policy-law-{(int)lp}"), UiNodeKind.Button)
-                {
-                    Placement = P(lawBtnW, 22f, 8f + li * (lawBtnW + lawBtnGap), lawBtnsY),
-                    Style = town.Law == lp ? keys.SmallChosen : keys.Small,
-                    Text = FitText(CrimeRecord.PolicyLabel(lp), lawBtnW - 6f, SmallButtonScale),
-                    Action = keys.Do, Argument = $"law:{(int)lp}",
-                });
-            }
-            pscroll.Children.Add(r3);
-        }
-
-        if (mpShown)
-        {
-            bool leads = FiefdomSystem.LocalViewer.LeadsFaction;
-            AddTogglePolicyRow("pol-mp", "policy-mp-lbl", "policy-allow-members",
-                "Member management",
-                "Owner and Leaders always manage; switch on to let regular faction Members edit this town.",
-                town.AllowMembersManage ? "Members: On" : (leads ? "Leaders only" : "Locked"),
-                town.AllowMembersManage, "allow-members", 112f, enabled: leads);
+            AddTogglePolicyRow("pol-r3", "policy-law-lbl", "policy-law-dd",
+                "Town law",
+                "How the town handles a resident caught committing a crime.",
+                CrimeRecord.PolicyLabel(town.Law) + " v", town.Law != LawPolicy.NotifyOnly, "dd:law", 136f);
         }
 
         leftCard.Children.Add(pscroll);

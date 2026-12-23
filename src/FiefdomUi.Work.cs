@@ -384,32 +384,46 @@ sealed partial class FiefdomUi
         var actRow = new UiNode(keys.Node("cj-new-act-row")) { Placement = P(UiLength.Fill, 26f), Pickable = false };
         actRow.Children.Add(new UiNode(keys.Node("cj-create-btn"), UiNodeKind.Button)
         {
-            Placement = P(140f, 22f, 4f, 2f), Style = keys.SmallChosen,
+            Placement = P(136f, 22f, 4f, 2f), Style = keys.SmallChosen,
             Text = "Create custom job", Action = keys.Do, Argument = "cj-create",
         });
         actRow.Children.Add(new UiNode(keys.Node("cj-cancel-btn"), UiNodeKind.Button)
         {
-            Placement = P(72f, 22f, 150f, 2f), Style = keys.Small,
+            Placement = P(70f, 22f, 146f, 2f), Style = keys.Small,
             Text = "Cancel", Action = keys.Do, Argument = "cj-open-new",
         });
         into.Children.Add(actRow);
 
-        into.Children.Add(new UiNode(keys.Node("cj-base-hdr"), UiNodeKind.Label)
+        string curBaseLabel = town.CustomJobBaselines.FirstOrDefault(b => b.Key == s_newCustomBaseline)?.Label ?? "Blank (no duties)";
+        var baseRow = new UiNode(keys.Node("cj-base-dd-row")) { Placement = P(UiLength.Fill, 26f), Pickable = false };
+        baseRow.Children.Add(new UiNode(keys.Node("cj-base-hdr"), UiNodeKind.Label)
         {
-            Placement = P(UiLength.Fill, 22f), Style = keys.Text, Text = FiefdomText.T($"  {HexGold}Baseline (optional):"),
+            Placement = P(66f, 22f, 4f, 2f), Style = keys.Note, Text = "Baseline:",
         });
-        for (int i = 0; i < town.CustomJobBaselines.Count; i++)
+        baseRow.Children.Add(new UiNode(keys.Node("cj-base-dd"), UiNodeKind.Button)
         {
-            var b = town.CustomJobBaselines[i];
-            bool chosen = s_newCustomBaseline == b.Key;
-            string fullCap = $"{(chosen ? "[x] " : "[ ] ")}{b.Label}";
-            string fitCap = FitText(fullCap, inspW - 14f, SmallButtonScale);
-            into.Children.Add(new UiNode(keys.Node($"cj-base-{i}"), UiNodeKind.Button)
-            {
-                Placement = P(UiLength.Fill, 22f), Style = chosen ? keys.SmallChosen : keys.Small,
-                Text = Esc(fitCap), Tooltip = fitCap != fullCap ? b.Label : "", Action = keys.Do, Argument = $"cj-base:{b.Key}",
-            });
-        }
+            Placement = P(new UiLength(-74f, 1f), 22f, 70f, 2f), Style = s_newCustomBaseline.Length > 0 ? keys.SmallChosen : keys.Small,
+            Text = Esc(FitText(curBaseLabel + " v", inspW - 86f, SmallButtonScale)),
+            Tooltip = Esc(curBaseLabel), Action = keys.Do, Argument = "dd:cj-baseline",
+        });
+        into.Children.Add(baseRow);
+
+        var presets = CustomJobPresets.LoadAll();
+        var presetRow = new UiNode(keys.Node("cj-preset-row")) { Placement = P(UiLength.Fill, 26f), Pickable = false };
+        float halfP = MathF.Floor((inspW - 14f) * 0.5f);
+        presetRow.Children.Add(new UiNode(keys.Node("cj-load-preset-btn"), UiNodeKind.Button)
+        {
+            Placement = P(halfP, 22f, 4f, 2f), Style = presets.Count > 0 ? keys.SmallChosen : keys.Small,
+            Text = FitText(FiefdomText.T($"Load preset ({presets.Count}) v"), halfP - 8f, SmallButtonScale),
+            Enabled = presets.Count > 0, Action = keys.Do, Argument = "dd:cj-load-preset",
+        });
+        presetRow.Children.Add(new UiNode(keys.Node("cj-del-preset-btn"), UiNodeKind.Button)
+        {
+            Placement = P(halfP, 22f, 8f + halfP, 2f), Style = keys.Small,
+            Text = FitText("Delete preset v", halfP - 8f, SmallButtonScale),
+            Enabled = presets.Count > 0, Action = keys.Do, Argument = "dd:cj-delete-preset",
+        });
+        into.Children.Add(presetRow);
     }
 
     static void BuildCustomJobEditor(UiNode into, Keys keys, TownView town, CustomJobView cj, float inspW)
@@ -446,15 +460,23 @@ sealed partial class FiefdomUi
         var dutyHdr = new UiNode(keys.Node("cj-duty-hdr")) { Placement = P(UiLength.Fill, 22f), Pickable = false };
         dutyHdr.Children.Add(new UiNode(keys.Node("cj-duty-hdr-lbl"), UiNodeKind.Label)
         {
-            Placement = P(new UiLength(-100f, 1f), 20f, 0f, 1f), Style = keys.Text,
-            Text = $"{HexGold}{FitText("Duties (priority order):", inspW - 102f, 0.90f)}",
+            Placement = P(new UiLength(-196f, 1f), 20f, 0f, 1f), Style = keys.Text,
+            Text = $"{HexGold}{FitText("Duties (priority order):", inspW - 198f, 0.90f)}",
+        });
+        dutyHdr.Children.Add(new UiNode(keys.Node("cj-save-preset-btn"), UiNodeKind.Button)
+        {
+            Placement = P(92f, 20f, Right: 100f, Top: 1f), Style = keys.Small,
+            Text = "Save preset", Tooltip = "Save this custom job's town-wide duties as a cross-save preset.",
+            Action = keys.Do, Argument = "cj-save-preset",
         });
         dutyHdr.Children.Add(new UiNode(keys.Node("cj-add-duty-btn"), UiNodeKind.Button)
         {
-            Placement = P(94f, 20f, Right: 0f, Top: 1f), Style = s_cjAddingDuty ? keys.SmallChosen : keys.Small,
-            Text = s_cjAddingDuty ? "Hide picker" : "+ Add duty", Action = keys.Do, Argument = "cj-toggle-add",
+            Placement = P(96f, 20f, Right: 0f, Top: 1f), Style = keys.SmallChosen,
+            Text = "+ Add duty v", Action = keys.Do, Argument = "dd:cj-add-duty",
         });
         into.Children.Add(dutyHdr);
+        if (s_presetFeedback.Length > 0)
+            AddWrappedLines(into, keys, "cj-preset-fb", s_presetFeedback, inspW, keys.Note, 0.85f, 17f);
 
         if (cj.Duties.Count == 0)
         {
@@ -497,47 +519,6 @@ sealed partial class FiefdomUi
                     Action = keys.Do, Argument = $"cj-rem-duty:{i}",
                 });
                 into.Children.Add(drow);
-            }
-        }
-
-        if (s_cjAddingDuty)
-        {
-            into.Children.Add(new UiNode(keys.Node("cj-pick-tw-hdr"), UiNodeKind.Label)
-            {
-                Placement = P(UiLength.Fill, 20f), Style = keys.Note, Text = "  Town-wide duties:",
-            });
-            for (int i = 0; i < CustomDuty.AllTownWide.Length; i++)
-            {
-                var k = CustomDuty.AllTownWide[i];
-                bool has = cj.Duties.Any(d => d.Kind == k);
-                string fullTw = $"{(has ? "[added] " : "+ ")}{CustomDuty.TownWideLabel(k)}";
-                string fitTw = FitText(fullTw, inspW - 14f, SmallButtonScale);
-                into.Children.Add(new UiNode(keys.Node($"cj-pick-tw-{i}"), UiNodeKind.Button)
-                {
-                    Placement = P(UiLength.Fill, 20f), Style = has ? keys.SmallChosen : keys.Small,
-                    Text = Esc(fitTw), Tooltip = fitTw != fullTw ? fullTw : "",
-                    Enabled = !has, Action = keys.Do, Argument = $"cj-add-tw:{(int)k}",
-                });
-            }
-            if (town.CustomDutyOptions.Count > 0)
-            {
-                into.Children.Add(new UiNode(keys.Node("cj-pick-bld-hdr"), UiNodeKind.Label)
-                {
-                    Placement = P(UiLength.Fill, 20f), Style = keys.Note, Text = "  Town buildings & posts:",
-                });
-                for (int i = 0; i < town.CustomDutyOptions.Count; i++)
-                {
-                    var opt = town.CustomDutyOptions[i];
-                    bool has = cj.Duties.Any(d => d.Kind == opt.Kind && d.Site == opt.Site && d.Offer == opt.Offer);
-                    string fullOpt = $"{(has ? "[added] " : "+ ")}{opt.Label}";
-                    string fitOpt = FitText(fullOpt, inspW - 14f, SmallButtonScale);
-                    into.Children.Add(new UiNode(keys.Node($"cj-pick-opt-{i}"), UiNodeKind.Button)
-                    {
-                        Placement = P(UiLength.Fill, 20f), Style = has ? keys.SmallChosen : keys.Small,
-                        Text = Esc(fitOpt), Tooltip = fitOpt != fullOpt ? opt.Label : "",
-                        Enabled = !has, Action = keys.Do, Argument = $"cj-add-opt:{i}",
-                    });
-                }
             }
         }
     }
@@ -644,11 +625,11 @@ sealed partial class FiefdomUi
             {
                 Placement = P(86f, 22f, 0f, 1f), Style = keys.Text, Text = "Destination:",
             });
-            string fitDest = FitText(destName, inspW - 104f, SmallButtonScale);
+            string fitDest = FitText(destName + " v", inspW - 104f, SmallButtonScale);
             destRow.Children.Add(new UiNode(keys.Node("people-trader-dest"), UiNodeKind.Button)
             {
                 Placement = P(new UiLength(-90f, 1f), 22f, 90f, 1f), Style = !string.IsNullOrEmpty(town.TraderDestination) ? keys.SmallChosen : keys.Small,
-                Text = Esc(fitDest), Tooltip = fitDest != destName ? destName : "", Action = keys.Do, Argument = "trader-dest",
+                Text = Esc(fitDest), Tooltip = Esc(destName), Action = keys.Do, Argument = "dd:trader-dest",
             });
             into.Children.Add(destRow);
             into.Children.Add(new UiNode(keys.Node("people-trader-goods"), UiNodeKind.Label)
@@ -850,7 +831,7 @@ sealed partial class FiefdomUi
                         Argument = line.Kind switch
                         {
                             PostKind.Trader => $"caravan-approve:{j}",
-                            PostKind.PatrolLeader => $"patrol-road:{j}",
+                            PostKind.PatrolLeader => $"dd:patrol-road:{j}",
                             PostKind.RoadGuard => $"patrol-cycle:{j}",
                             _ => IsCaravanAnimalLine(line) ? $"animal-caravan-cycle:{j}" : $"caravan-cycle:{j}",
                         },
@@ -860,73 +841,26 @@ sealed partial class FiefdomUi
             }
         }
 
-        // Inline Assign by name picker
+        // Searchable floating dropdown picker for Assign by name / Assign town animal
         if (unlimited || line.Holders.Count < line.Capacity)
         {
-            List<(PersonLine Person, int Index)>? eligibleIdle = null;
-            if (!isAnimal)
+            int avail = isAnimal ? town.FreeAnimals.Count : town.Unposted.Count(p => line.SexRule switch
             {
-                eligibleIdle = new List<(PersonLine, int)>(town.Unposted.Count);
-                for (int idx = 0; idx < town.Unposted.Count; idx++)
-                {
-                    var p = town.Unposted[idx];
-                    bool ok = line.SexRule switch
-                    {
-                        WorkSexRule.MenOnly => p.TwoSexes && !p.Female,
-                        WorkSexRule.WomenOnly => p.TwoSexes && p.Female,
-                        _ => true,
-                    };
-                    if (ok) eligibleIdle.Add((p, idx));
-                }
-            }
-            int avail = isAnimal ? town.FreeAnimals.Count : eligibleIdle!.Count;
-            string pickLabel = s_picking ? "Close picker"
-                : isAnimal ? FiefdomText.T($"+ Assign town animal ({avail} free)")
-                : line.SexRule != WorkSexRule.Anyone ? FiefdomText.T($"+ Assign by name ({avail} eligible)") : FiefdomText.T($"+ Assign by name ({avail} idle)");
+                WorkSexRule.MenOnly => p.TwoSexes && !p.Female,
+                WorkSexRule.WomenOnly => p.TwoSexes && p.Female,
+                _ => true,
+            });
+            string pickLabel = isAnimal
+                ? FiefdomText.T($"+ Assign town animal ({avail} free) v")
+                : line.SexRule != WorkSexRule.Anyone
+                    ? FiefdomText.T($"+ Assign by name ({avail} eligible) v")
+                    : FiefdomText.T($"+ Assign by name ({avail} idle) v");
             into.Children.Add(new UiNode(keys.Node("people-pick"), UiNodeKind.Button)
             {
-                Placement = P(UiLength.Fill, 24f), Style = s_picking ? keys.SmallChosen : keys.Small,
-                Text = FitText(pickLabel, inspW - 12f, SmallButtonScale), Action = keys.Do, Argument = "pick",
+                Placement = P(UiLength.Fill, 24f), Style = avail > 0 ? keys.SmallChosen : keys.Small,
+                Text = FitText(pickLabel, inspW - 12f, SmallButtonScale),
+                Enabled = avail > 0, Action = keys.Do, Argument = "dd:work-assign",
             });
-            if (s_picking)
-            {
-                if (avail == 0)
-                {
-                    into.Children.Add(new UiNode(keys.Node("people-pick-none"), UiNodeKind.Label)
-                    {
-                        Placement = P(UiLength.Fill, 20f), Style = keys.Note,
-                        Text = isAnimal ? "No free town animals."
-                            : town.Unposted.Count == 0 ? "Every resident already has a post."
-                            : "No idle residents match this job's rule.",
-                    });
-                }
-                else if (isAnimal)
-                {
-                    bool packLine = line.Key.StartsWith(FiefdomSystem.PackAnimalLine, StringComparison.Ordinal);
-                    for (int i = 0; i < Math.Min(town.FreeAnimals.Count, 24); i += 2)
-                    {
-                        var pair = town.FreeAnimals.Skip(i).Take(2)
-                            .Select((a, k) => ($"people-person-{i + k}", packLine ? $"{a.Name}{(a.HasBackpack ? " [pack]" : "")}" : a.Name, $"add-animal:{i + k}", false))
-                            .ToArray();
-                        into.Children.Add(MakeButtonRow(keys, $"insp-apick-{i}", 22f, inspW, pair));
-                    }
-                }
-                else
-                {
-                    for (int i = 0; i < Math.Min(eligibleIdle!.Count, 24); i++)
-                    {
-                        var item = eligibleIdle[i];
-                        string btnLabel = item.Person.Tag.Length > 0 ? $"{item.Person.Name} ({item.Person.Tag})" : item.Person.Name;
-                        string fitBtn = FitText(btnLabel, inspW - 24f, SmallButtonScale);
-                        into.Children.Add(new UiNode(keys.Node($"people-person-{i}"), UiNodeKind.Button)
-                        {
-                            Placement = P(UiLength.Fill, 22f), Style = keys.Small,
-                            Text = Esc(fitBtn), Tooltip = fitBtn != btnLabel ? btnLabel : "",
-                            Action = keys.Do, Argument = $"add-name:{item.Index}",
-                        });
-                    }
-                }
-            }
         }
         else if (isGuard)
         {

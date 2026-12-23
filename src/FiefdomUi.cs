@@ -8,7 +8,7 @@ namespace Fiefdom;
 
 /// <summary>
 /// Fiefdom's interface. One line on the outpost panel: "Make a town" on an outpost that is not one, "Town window" on one that is, which opens the
-/// Fiefdom window with five tabs: Overview, Work, Residents, Settlers (including allowed races), and Policies. On the panel of a selected building
+/// Fiefdom window with seven tabs: Overview, Work, Residents, Settlers, Law &amp; Defense, Economy &amp; Stock, and Settings. On the panel of a selected building
 /// in a Fiefdom town, two buttons switch its rules (residents live here; every box inside is town stock); on a storage box's panel, one button
 /// switches it between town stock and the player's own. A notice at the top of the screen asks about a group waiting at a town while the window is
 /// closed. Right-clicking one of the player's characters in a town offers Make steward (or Stop being steward), and a resident offers Evict, which
@@ -63,12 +63,22 @@ sealed partial class FiefdomUi : IUiExtension
     sealed record Window(int Town);
 
     /// <summary>
-    /// The eviction waiting for the player's yes: the resident, their name, their town's name, and optional lasting id fallback.
+    /// Kind of confirmation dialog currently open.
     /// </summary>
-    sealed record Confirm(CharacterId Character, string Name, string Town, ulong LastingId = 0);
+    enum ConfirmKind : byte
+    {
+        EvictResident = 0,
+        StopTown = 1,
+        BatchTownStock = 2,
+    }
 
     /// <summary>
-    /// The open window and its tab (by tab id, so it holds when the window hooks reorder the tabs), and the eviction asked about; null when closed.
+    /// The confirmation waiting for the player's yes: eviction, stopping a town, or marking all storage boxes in town as Town stock.
+    /// </summary>
+    sealed record Confirm(CharacterId Character, string Name, string Town, ulong LastingId = 0, ConfirmKind Kind = ConfirmKind.EvictResident, int TownNumber = 0);
+
+    /// <summary>
+    /// The open window and its tab (by tab id, so it holds when the window hooks reorder the tabs), and the confirmation asked about; null when closed.
     /// Set and read on the interface's thread.
     /// </summary>
     static Window? s_openWindow;
@@ -80,6 +90,7 @@ sealed partial class FiefdomUi : IUiExtension
             bool opening = value is not null && s_openWindow is null;
             s_openWindow = value;
             if (opening) FiefdomSystem.RequestViewRefresh();
+            if (value is null) CloseDropdown();
         }
     }
     internal static bool IsWindowOpen => s_openWindow is not null;
@@ -87,11 +98,27 @@ sealed partial class FiefdomUi : IUiExtension
     static Confirm? s_confirm;
 
     /// <summary>
-    /// The five top-level tabs' names, and their ids in the same order.
+    /// The seven top-level tabs' names, and their ids in the same order.
     /// </summary>
-    static readonly string[] Tabs = ["Overview", "Work", "Residents", "Settlers", "Policies"];
+    static readonly string[] Tabs = ["Overview", "Work", "Residents", "Settlers", "Law & Defense", "Economy & Stock", "Settings"];
     static readonly string[] TabIds =
-        [FiefdomWindow.OverviewTab, FiefdomWindow.WorkTab, FiefdomWindow.ResidentsTab, FiefdomWindow.SettlersTab, FiefdomWindow.PoliciesTab];
+    [
+        FiefdomWindow.OverviewTab, FiefdomWindow.WorkTab, FiefdomWindow.ResidentsTab, FiefdomWindow.SettlersTab,
+        FiefdomWindow.PoliciesTab, FiefdomWindow.EconomyTab, FiefdomWindow.SettingsTab,
+    ];
+
+    /// <summary>
+    /// Overview / Settlers / Economy search and filter state.
+    /// </summary>
+    static string s_newsSearch = "";
+    static int s_newsCat;
+    static string s_raceSearch = "";
+    static int s_raceFilter;
+    static string s_stockSearch = "";
+    static string s_presetFeedback = "";
+
+    static readonly string[] NewsCategoryLabels = ["All news", "Economy", "Defense", "Settlers", "Work", "Crime"];
+    static readonly string[] RaceFilterLabels = ["All races", "Welcome", "Partial", "Kept out"];
 
     /// <summary>
     /// Work tab state: search query, occupancy filter (0 All, 1 Open, 2 Assigned), sort mode (0 By Type, 1 Alphabetical, 2 By Building),
@@ -233,6 +260,8 @@ sealed partial class FiefdomUi : IUiExtension
             SmallChosen = keys.SmallChosen, Danger = keys.Danger, Input = keys.Input, Backdrop = keys.Backdrop, GoldAccent = keys.GoldAccent,
         };
 
+        registration.AddKeyInput(HandleKeyInput);
+        registration.Contribute(UiSlots.Overlay, frame => FiefdomText.Localize(BuildDropdown(frame, keys)), order: 1005);
         registration.Contribute(UiSlots.Overlay, frame => FiefdomText.Localize(BuildConfirm(frame, keys)), order: 1003);
         registration.Contribute(UiSlots.Overlay, frame => FiefdomText.Localize(BuildHireTalk(frame, keys)), order: 1002);
         registration.Contribute(UiSlots.Overlay, frame => FiefdomText.Localize(BuildWindow(frame, keys)), order: 1000);
@@ -415,8 +444,14 @@ sealed partial class FiefdomUi : IUiExtension
                     s_window = new Window(bed.Town);
                     s_tabId = FiefdomWindow.ResidentsTab;
                     s_resSubTab = 1; // Homes sub-tab
-                    s_bedPickSite = bed.Site;
                     ClearTitleUiState();
+                    if (FiefdomSystem.View.Details.TryGetValue(bed.Town, out var tv))
+                    {
+                        int idx = -1;
+                        for (int bi = 0; bi < tv.TownBeds.Count; bi++)
+                            if (tv.TownBeds[bi].Site == bed.Site) { idx = bi; break; }
+                        if (idx >= 0) OpenFiefdomDropdown(tv, $"bed-owner:{idx}");
+                    }
                 }));
         }
         return actions;
@@ -548,10 +583,25 @@ sealed partial class FiefdomUi : IUiExtension
     {
         if (s_confirm is not { } confirm) return new UiNode(keys.Node("confirm-backdrop")) { Visible = false };
 
-        var sheet = new Sheet(keys, 460);
-        sheet.Title("confirm-title", FiefdomText.T($"Evict {confirm.Name}?"));
-        sheet.Line("confirm-text", FiefdomText.T($"They leave {confirm.Town} and your faction for good, as a dismissed character does."), note: true);
-        sheet.Buttons(("confirm-yes", "Evict", "evict", false), ("confirm-no", "Cancel", "cancel-evict", false));
+        var sheet = new Sheet(keys, 480);
+        if (confirm.Kind == ConfirmKind.StopTown)
+        {
+            sheet.Title("confirm-title", FiefdomText.T($"Stop {confirm.Town} being a Fiefdom town?"));
+            sheet.Line("confirm-text", "Settler arrivals, wages, shifts, and town jobs stop here. Your saved building rules and storage marks stay if you turn it back on later.", note: true);
+            sheet.Buttons(("confirm-yes", "Stop being a town", "evict", false), ("confirm-no", "Cancel", "cancel-evict", false));
+        }
+        else if (confirm.Kind == ConfirmKind.BatchTownStock)
+        {
+            sheet.Title("confirm-title", FiefdomText.T($"Mark all storage boxes in {confirm.Town} as Town stock?"));
+            sheet.Line("confirm-text", "Every non-armory storage box in this town will become Town stock so residents, porters, and workers can use it. You can still mark individual boxes private afterwards.", note: true);
+            sheet.Buttons(("confirm-yes", "Mark all Town stock", "evict", false), ("confirm-no", "Cancel", "cancel-evict", false));
+        }
+        else
+        {
+            sheet.Title("confirm-title", FiefdomText.T($"Evict {confirm.Name}?"));
+            sheet.Line("confirm-text", FiefdomText.T($"They leave {confirm.Town} and your faction for good, as a dismissed character does."), note: true);
+            sheet.Buttons(("confirm-yes", "Evict", "evict", false), ("confirm-no", "Cancel", "cancel-evict", false));
+        }
         return sheet.Centred(LayoutView(frame), "confirm", keys.Do, "cancel-evict");
     }
 
@@ -596,6 +646,8 @@ sealed partial class FiefdomUi : IUiExtension
     {
         s_tabId = tabId;
         s_picking = false;
+        s_presetFeedback = "";
+        CloseDropdown();
         ClearTitleUiState();
     }
 
@@ -703,10 +755,64 @@ sealed partial class FiefdomUi : IUiExtension
                 break;
             case "evict" when s_confirm is { } confirm:
                 s_confirm = null;
-                Send(new EvictResident(confirm.Character) { Tick = 0, LastingId = confirm.LastingId });
+                if (confirm.Kind == ConfirmKind.StopTown)
+                {
+                    s_window = null;
+                    ClearTitleUiState();
+                    Send(new SetTown(confirm.TownNumber, false) { Tick = 0 });
+                }
+                else if (confirm.Kind == ConfirmKind.BatchTownStock)
+                {
+                    Send(new BatchSetTownStock(confirm.TownNumber, "", true) { Tick = 0 });
+                }
+                else
+                {
+                    Send(new EvictResident(confirm.Character) { Tick = 0, LastingId = confirm.LastingId });
+                }
+                break;
+            case "ask-stop-town" when town is not null:
+                CloseDropdown();
+                s_confirm = new Confirm(CharacterId.None, "", town.Name, 0, ConfirmKind.StopTown, town.Number);
+                break;
+            case "ask-batch-stock" when town is not null:
+                CloseDropdown();
+                s_confirm = new Confirm(CharacterId.None, "", town.Name, 0, ConfirmKind.BatchTownStock, town.Number);
                 break;
             case "cancel-evict":
                 s_confirm = null;
+                break;
+            case "dd-close":
+                CloseDropdown();
+                break;
+            case "dd-pick" when s_dropdown is { } activeDd && town is not null:
+                if (activeDd.RequiresManage && !FiefdomSystem.LocalViewer.CanManage(town))
+                {
+                    CloseDropdown();
+                    break;
+                }
+                activeDd.OnPick(town, value);
+                if (!activeDd.KeepOpenOnPick) CloseDropdown();
+                break;
+            case "dd" when town is not null:
+                OpenFiefdomDropdown(town, value);
+                break;
+            case "cj-save-preset" when town is not null && ActiveLine(town)?.CustomJob is { } saveCj:
+            {
+                var preset = CustomJobPresets.FromView(saveCj, out int skipped);
+                if (CustomJobPresets.Save(preset))
+                {
+                    s_presetFeedback = skipped > 0
+                        ? FiefdomText.T($"Saved preset '{preset.Name}' ({preset.Duties.Count} duties; {skipped} site-specific omitted).")
+                        : FiefdomText.T($"Saved preset '{preset.Name}' ({preset.Duties.Count} duties).");
+                }
+                else
+                {
+                    s_presetFeedback = FiefdomText.T("Could not save preset.");
+                }
+                break;
+            }
+            case "captain-clear" when town is not null:
+                Send(new AppointCaptain(town.Number, CharacterId.None) { Tick = 0 });
                 break;
             case "work-filter":
                 s_workFilter = Math.Clamp(Number(value), 0, 2);
@@ -721,6 +827,10 @@ sealed partial class FiefdomUi : IUiExtension
                 if (value == "work") s_workSearch = "";
                 else if (value == "res") s_resSearch = "";
                 else if (value == "policy") s_policySearch = "";
+                else if (value == "news") s_newsSearch = "";
+                else if (value == "race") s_raceSearch = "";
+                else if (value == "stock") s_stockSearch = "";
+                else if (value == "dd" && s_dropdown is not null) s_dropdown.Query = "";
                 break;
             case "res-sub":
                 s_resSubTab = Math.Clamp(Number(value), 0, 5);
@@ -1338,6 +1448,10 @@ sealed partial class FiefdomUi : IUiExtension
             if (target == "work") s_workSearch = raw;
             else if (target == "res") s_resSearch = raw;
             else if (target == "policy") s_policySearch = raw;
+            else if (target == "news") s_newsSearch = raw;
+            else if (target == "race") s_raceSearch = raw;
+            else if (target == "stock") s_stockSearch = raw;
+            else if (target == "dd" && s_dropdown is not null) s_dropdown.Query = raw;
             return;
         }
         if (kind == "cj-new-name")
@@ -1454,7 +1568,7 @@ sealed partial class FiefdomUi : IUiExtension
     #region The Fiefdom window
 
     /// <summary>
-    /// The five-tab Fiefdom window (up to 1140 by 720 at 1080 lines and 100%, scaled with the interface and clamped cleanly inside smaller
+    /// The seven-tab Fiefdom window (up to 1140 by 720 at 1080 lines and 100%, scaled with the interface and clamped cleanly inside smaller
     /// viewports) over a clear backdrop that closes it on a click outside.
     /// </summary>
     static UiNode BuildWindow(UiFrameContext frame, Keys keys)
@@ -1513,19 +1627,41 @@ sealed partial class FiefdomUi : IUiExtension
             pillRight += pillW + 5f;
         }
 
+        var ownedTowns = fiefdom.Details.Values
+            .Where(t => FiefdomSystem.LocalViewer.OwnsFaction(t.OwnerFaction))
+            .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(t => t.Number)
+            .ToList();
+        bool showSwitcher = ownedTowns.Count >= 2;
+
         float titleW = Math.Max(110f, headerW - pillRight - 16f);
         bool canManage = FiefdomSystem.LocalViewer.CanManage(town);
         string readOnly = FiefdomText.T("(Read-only)");
         string fullTitle = canManage ? FiefdomText.T($"Fiefdom: {town.Name}") : FiefdomText.T($"Fiefdom: {town.Name}") + " " + readOnly;
-        string fitTitle = FitText(fullTitle, titleW, 1.08f);
-        string titleText = !canManage && fitTitle.EndsWith(readOnly, StringComparison.Ordinal)
-            ? $"{Esc(fitTitle[..^readOnly.Length])}{HexDim}{Esc(readOnly)}"
-            : Esc(fitTitle);
-        header.Children.Add(new UiNode(keys.Node("window-title"), UiNodeKind.Label)
+        if (showSwitcher)
         {
-            Placement = P(titleW, headerH, 10f, 0f), Style = keys.TitleLeft, Text = titleText,
-            Tooltip = fitTitle != fullTitle ? fullTitle : "",
-        });
+            float switchW = Math.Clamp(titleW, 140f, 340f);
+            string swLabel = FiefdomText.T($"{town.Name} ({ownedTowns.Count} towns) v");
+            header.Children.Add(new UiNode(keys.Node("window-town-switch"), UiNodeKind.Button)
+            {
+                Placement = P(switchW, 24f, 8f, 6f), Style = keys.SmallChosen,
+                Text = Esc(FitText(swLabel, switchW - 12f, SmallButtonScale)),
+                Tooltip = Esc(fullTitle + " - click to switch between your Fiefdom towns"),
+                Action = keys.Do, Argument = "dd:switch-town",
+            });
+        }
+        else
+        {
+            string fitTitle = FitText(fullTitle, titleW, 1.08f);
+            string titleText = !canManage && fitTitle.EndsWith(readOnly, StringComparison.Ordinal)
+                ? $"{Esc(fitTitle[..^readOnly.Length])}{HexDim}{Esc(readOnly)}"
+                : Esc(fitTitle);
+            header.Children.Add(new UiNode(keys.Node("window-title"), UiNodeKind.Label)
+            {
+                Placement = P(titleW, headerH, 10f, 0f), Style = keys.TitleLeft, Text = titleText,
+                Tooltip = fitTitle != fullTitle ? Esc(fullTitle) : "",
+            });
+        }
 
         header.Children.Add(new UiNode(keys.Node("window-close"), UiNodeKind.Button)
         {
@@ -1543,7 +1679,7 @@ sealed partial class FiefdomUi : IUiExtension
         // built again without it.
         if (FiefdomWindow.HasHooks) return BuildShapedWindow(frame, keys, fiefdom, window, town, panel, body, winW, bodyW, bodyH) ?? BuildWindow(frame, keys);
 
-        // Five top-level tabs
+        // Seven top-level tabs
         int tab = Array.IndexOf(TabIds, s_tabId);
         if (tab < 0)
         {
@@ -1571,11 +1707,17 @@ sealed partial class FiefdomUi : IUiExtension
     {
         const float pad = 10f;
         float tabW = (winW - pad * 2 - TabGap * (count - 1)) / count;
+        string shown = FiefdomText.T(caption);
+        bool compact = tabW < 130f || FiefdomText.ShownWidth(shown, 1f) + 12f > tabW;
+        float scale = compact ? SmallButtonScale : 1f;
+        bool hasColor = shown.IndexOf('#') >= 0;
+        string fit = hasColor ? shown : FitText(shown, Math.Max(40f, tabW - 10f), scale);
         panel.Children.Add(new UiNode(keys.Node($"tab-{i}"), UiNodeKind.Button)
         {
             Placement = P(tabW, TabH, pad + i * (tabW + TabGap), TabY),
-            Style = chosen ? keys.Chosen : keys.Button,
-            Text = caption,
+            Style = compact ? (chosen ? keys.SmallChosen : keys.Small) : (chosen ? keys.Chosen : keys.Button),
+            Text = hasColor ? fit : Esc(fit),
+            Tooltip = fit != shown ? Esc(shown) : "",
             Action = keys.Do,
             Argument = argument,
         });
@@ -1599,6 +1741,12 @@ sealed partial class FiefdomUi : IUiExtension
                 break;
             case 4:
                 BuildPoliciesTab(body, bodyW, bodyH, keys, town);
+                break;
+            case 5:
+                BuildEconomyTab(body, bodyW, bodyH, keys, fiefdom.Counts.GetValueOrDefault(window.Town), town);
+                break;
+            case 6:
+                BuildSettingsTab(body, bodyW, bodyH, keys, town);
                 break;
             default:
                 BuildOverviewTab(body, bodyW, bodyH, keys, fiefdom.Counts.GetValueOrDefault(window.Town), town);

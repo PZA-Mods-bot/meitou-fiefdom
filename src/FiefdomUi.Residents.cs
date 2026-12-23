@@ -65,30 +65,34 @@ sealed partial class FiefdomUi
         string missLbl = missingPeople > 0 ? FiefdomText.T($"Missing ({missingPeople})") : "Missing";
         float missW = ButtonW(missLbl, missingPeople > 0 ? 84f : 62f);
         float idleW = ButtonW("Idle", 44f), workW = ButtonW("Working", 64f), allW = ButtonW("All", 38f);
-        float rightControlsW = stallW + missW + idleW + workW + allW + 8f + 6f + (s_resSearch.Length > 0 ? 24f : 0f) + 156f + 60f;
-        bool resFilterSecondRow = s_resSubTab == 0 && (x + rightControlsW + 8f > w);
+        float rightControlsW = s_resSubTab == 0
+            ? stallW + missW + idleW + workW + allW + 8f + 6f + (s_resSearch.Length > 0 ? 24f : 0f) + 156f + 60f
+            : (s_resSearch.Length > 0 ? 24f : 0f) + 170f + 60f;
+        bool resFilterSecondRow = x + rightControlsW + 8f > w;
         float resFilterY = resFilterSecondRow ? barH + 4f : 0f;
-        if (s_resSubTab == 0)
         {
             float right = 0f;
-            (string Id, string Label, int Val, float W, bool Alert)[] rfilt =
-            [
-                ("res-f-4", stallLbl, 4, stallW, stalledPeople > 0),
-                ("res-f-3", missLbl, 3, missW, missingPeople > 0),
-                ("res-f-2", "Idle", 2, idleW, false),
-                ("res-f-1", "Working", 1, workW, false),
-                ("res-f-0", "All", 0, allW, false),
-            ];
-            foreach (var rf in rfilt)
+            if (s_resSubTab == 0)
             {
-                parent.Children.Add(new UiNode(keys.Node(rf.Id), UiNodeKind.Button)
+                (string Id, string Label, int Val, float W, bool Alert)[] rfilt =
+                [
+                    ("res-f-4", stallLbl, 4, stallW, stalledPeople > 0),
+                    ("res-f-3", missLbl, 3, missW, missingPeople > 0),
+                    ("res-f-2", "Idle", 2, idleW, false),
+                    ("res-f-1", "Working", 1, workW, false),
+                    ("res-f-0", "All", 0, allW, false),
+                ];
+                foreach (var rf in rfilt)
                 {
-                    Placement = P(rf.W, barH, Right: right, Top: resFilterY), Style = s_resFilter == rf.Val ? keys.SmallChosen : keys.Small,
-                    Text = rf.Alert && s_resFilter != rf.Val ? $"{HexBad}{rf.Label}" : rf.Label, Action = keys.Do, Argument = $"res-filter:{rf.Val}",
-                });
-                right += rf.W + 2f;
+                    parent.Children.Add(new UiNode(keys.Node(rf.Id), UiNodeKind.Button)
+                    {
+                        Placement = P(rf.W, barH, Right: right, Top: resFilterY), Style = s_resFilter == rf.Val ? keys.SmallChosen : keys.Small,
+                        Text = rf.Alert && s_resFilter != rf.Val ? $"{HexBad}{rf.Label}" : rf.Label, Action = keys.Do, Argument = $"res-filter:{rf.Val}",
+                    });
+                    right += rf.W + 2f;
+                }
+                right += 6f;
             }
-            right += 6f;
             if (s_resSearch.Length > 0)
             {
                 parent.Children.Add(new UiNode(keys.Node("res-search-clr"), UiNodeKind.Button)
@@ -97,7 +101,7 @@ sealed partial class FiefdomUi
                 });
                 right += 24f;
             }
-            float resSearchW = resFilterSecondRow ? Math.Clamp(w - right - 68f, 120f, 220f) : 156f;
+            float resSearchW = resFilterSecondRow ? Math.Clamp(w - right - 68f, 120f, 240f) : (s_resSubTab == 0 ? 156f : 170f);
             parent.Children.Add(new UiNode(keys.Node("res-search"), UiNodeKind.TextBox)
             {
                 Placement = P(resSearchW, barH, Right: right, Top: resFilterY), Style = keys.Input, Text = s_resSearch,
@@ -305,6 +309,7 @@ sealed partial class FiefdomUi
         }
         else if (s_resSubTab == 1)
         {
+            string hq = s_resSearch.Trim();
             if (town.Homes.Count == 0)
             {
                 scroll.Children.Add(new UiNode(keys.Node("res-nohome"), UiNodeKind.Label)
@@ -317,6 +322,7 @@ sealed partial class FiefdomUi
                 for (int i = 0; i < town.Homes.Count; i++)
                 {
                     var hm = town.Homes[i];
+                    if (hq.Length > 0 && !hm.Name.Contains(hq, StringComparison.OrdinalIgnoreCase)) continue;
                     int free = Math.Max(0, hm.Beds - hm.Residents);
                     var row = new UiNode(keys.Node($"res-home-{i}"))
                     {
@@ -360,7 +366,11 @@ sealed partial class FiefdomUi
                 for (int i = 0; i < town.TownBeds.Count; i++)
                 {
                     var bed = town.TownBeds[i];
-                    bool picking = s_bedPickSite == bed.Site;
+                    if (hq.Length > 0
+                        && !bed.Name.Contains(hq, StringComparison.OrdinalIgnoreCase)
+                        && !bed.BuildingName.Contains(hq, StringComparison.OrdinalIgnoreCase)
+                        && !bed.Owners.Any(o => o.Name.Contains(hq, StringComparison.OrdinalIgnoreCase)))
+                        continue;
 
                     string statusPlain;
                     string statusHex;
@@ -419,13 +429,14 @@ sealed partial class FiefdomUi
                     {
                         row.Children.Add(new UiNode(keys.Node($"res-bed-assign-{i}"), UiNodeKind.Button)
                         {
-                            Placement = P(70f, 22f, Right: rightX, Top: 3f),
-                            Style = picking ? keys.SmallChosen : keys.Small,
-                            Text = picking ? "Close" : "Assign",
+                            Placement = P(74f, 22f, Right: rightX, Top: 3f),
+                            Style = bed.Owners.Count > 0 ? keys.SmallChosen : keys.Small,
+                            Text = "Assign v",
+                            Tooltip = "Choose which organic residents may use this bed",
                             Action = keys.Do,
-                            Argument = $"bed-assign:{i}",
+                            Argument = $"dd:bed-owner:{i}",
                         });
-                        rightX += 76f;
+                        rightX += 80f;
 
                         if (bed.Owners.Count > 0)
                         {
@@ -441,46 +452,6 @@ sealed partial class FiefdomUi
                     }
 
                     scroll.Children.Add(row);
-
-                    if (picking && !bed.IsRepairBed)
-                    {
-                        scroll.Children.Add(new UiNode(keys.Node($"res-bed-pick-note-{i}"), UiNodeKind.Label)
-                        {
-                            Placement = P(UiLength.Fill, 22f), Style = keys.Note,
-                            Text = "    Assign residents to this bed (robots and animals cannot use regular beds):",
-                        });
-
-                        if (town.BedEligibleResidents.Count == 0)
-                        {
-                            scroll.Children.Add(new UiNode(keys.Node($"res-bed-pick-none-{i}"), UiNodeKind.Label)
-                            {
-                                Placement = P(UiLength.Fill, 24f), Style = keys.Note,
-                                Text = "    No eligible organic residents in this town.",
-                            });
-                        }
-                        else
-                        {
-                            var assignedSet = new HashSet<ulong>(bed.Owners.Select(o => o.Id));
-                            for (int rIdx = 0; rIdx < town.BedEligibleResidents.Count; rIdx++)
-                            {
-                                var (rid, rname) = town.BedEligibleResidents[rIdx];
-                                bool isAssigned = assignedSet.Contains(rid);
-                                var pickRow = new UiNode(keys.Node($"res-bed-pick-row-{i}-{rIdx}"))
-                                {
-                                    Placement = P(UiLength.Fill, 24f), Style = keys.RowOdd,
-                                };
-                                pickRow.Children.Add(new UiNode(keys.Node($"res-bed-pick-{i}-{rIdx}"), UiNodeKind.Button)
-                                {
-                                    Placement = P(240f, 20f, 20f, 2f),
-                                    Style = isAssigned ? keys.SmallChosen : keys.Small,
-                                    Text = $"{(isAssigned ? "[x]" : "[ ]")} {Esc(rname)}",
-                                    Action = keys.Do,
-                                    Argument = $"bed-toggle:{i},{rid}",
-                                });
-                                scroll.Children.Add(pickRow);
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -495,9 +466,15 @@ sealed partial class FiefdomUi
             }
             else
             {
+                string aq = s_resSearch.Trim();
                 for (int i = 0; i < town.Animals.Count; i++)
                 {
                     var a = town.Animals[i];
+                    if (aq.Length > 0
+                        && !a.Name.Contains(aq, StringComparison.OrdinalIgnoreCase)
+                        && !a.Race.Contains(aq, StringComparison.OrdinalIgnoreCase)
+                        && !a.Role.Contains(aq, StringComparison.OrdinalIgnoreCase))
+                        continue;
                     string tags = a.Robot ? " [machine]" : a.HasBackpack ? " [backpack]" : "";
                     var row = new UiNode(keys.Node($"res-animal-row-{i}"))
                     {
@@ -533,9 +510,14 @@ sealed partial class FiefdomUi
         }
         else if (s_resSubTab == 4)
         {
+            string pq = s_resSearch.Trim();
             for (int i = 0; i < town.Prisoners.Count; i++)
             {
                 var pr = town.Prisoners[i];
+                if (pq.Length > 0
+                    && !pr.Name.Contains(pq, StringComparison.OrdinalIgnoreCase)
+                    && !pr.Faction.Contains(pq, StringComparison.OrdinalIgnoreCase))
+                    continue;
                 var row = new UiNode(keys.Node($"res-prisoner-row-{i}"))
                 {
                     Placement = P(UiLength.Fill, 26f), Style = i % 2 == 0 ? keys.RowEven : keys.RowOdd,
@@ -550,13 +532,13 @@ sealed partial class FiefdomUi
                 row.Children.Add(new UiNode(keys.Node($"res-prisoner-{i}"), UiNodeKind.Label)
                 {
                     Placement = P(new UiLength(-206f, 1f), 24f, 8f, 1f), Style = keys.Text,
-                    Text = prStyled, Tooltip = prFit != prFull ? prFull : "",
+                    Text = prStyled, Tooltip = prFit != prFull ? Esc(prFull) : "",
                 });
                 row.Children.Add(new UiNode(keys.Node($"res-sentence-{i}"), UiNodeKind.Button)
                 {
                     Placement = P(126f, 20f, Right: 70f, Top: 3f), Style = pr.ByPlayer ? keys.SmallChosen : keys.Small,
-                    Text = SentenceButton(pr),
-                    Action = keys.Do, Argument = $"sentence:{IdText(pr.Id)}",
+                    Text = SentenceButton(pr) + " v",
+                    Action = keys.Do, Argument = $"dd:prisoner-sentence:{i}",
                 });
                 row.Children.Add(new UiNode(keys.Node($"res-let-go-{i}"), UiNodeKind.Button)
                 {
@@ -567,9 +549,15 @@ sealed partial class FiefdomUi
         }
         else if (s_resSubTab == 5)
         {
+            string lq = s_resSearch.Trim();
             for (int i = 0; i < town.Crimes.Count; i++)
             {
                 var cr = town.Crimes[i];
+                if (lq.Length > 0
+                    && !cr.CulpritName.Contains(lq, StringComparison.OrdinalIgnoreCase)
+                    && !cr.Offense.Contains(lq, StringComparison.OrdinalIgnoreCase)
+                    && !cr.Witness.Contains(lq, StringComparison.OrdinalIgnoreCase))
+                    continue;
                 var row = new UiNode(keys.Node($"res-crime-row-{i}"))
                 {
                     Placement = P(UiLength.Fill, 26f), Style = i % 2 == 0 ? keys.RowEven : keys.RowOdd,
@@ -655,9 +643,14 @@ sealed partial class FiefdomUi
             }
             else
             {
+                string slq = s_resSearch.Trim();
                 for (int i = 0; i < town.Slaves.Count; i++)
                 {
                     var s = town.Slaves[i];
+                    if (slq.Length > 0
+                        && !s.Name.Contains(slq, StringComparison.OrdinalIgnoreCase)
+                        && !s.Status.Contains(slq, StringComparison.OrdinalIgnoreCase))
+                        continue;
                     var row = new UiNode(keys.Node($"res-slave-row-{i}"))
                     {
                         Placement = P(UiLength.Fill, 26f), Style = i % 2 == 0 ? keys.RowEven : keys.RowOdd,

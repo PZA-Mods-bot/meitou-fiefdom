@@ -216,6 +216,12 @@ public sealed record TownView(
 
     /// <summary>Plain-English town health diagnostics (blockers, warnings, and advisories) in priority order.</summary>
     public IReadOnlyList<TownHealthAlert> HealthAlerts { get; init; } = [];
+
+    /// <summary>Stock and reserves breakdown (total in Town Stock, reserved, exportable surplus) for Economy &amp; Stock.</summary>
+    public IReadOnlyList<StockReserveLine> StockReserves { get; init; } = [];
+
+    /// <summary>Per-building Town Stock vs Private storage counts for batch storage controls.</summary>
+    public IReadOnlyList<BuildingBoxSummary> BuildingBoxes { get; init; } = [];
 }
 
 /// <summary>
@@ -690,6 +696,8 @@ public sealed partial class FiefdomSystem
             NoStewardSentence = state.NoStewardSentence, Runaways = state.Runaways, FreeAfterDays = state.FreeAfterDays, Loot = state.Loot,
             Economy = BuildTownEconomyView(world, town, state),
             HealthAlerts = healthAlerts,
+            StockReserves = BuildStockReserveSummary(world, town, state, foodUnits, firstAidKits, robotKits, stockBoxes),
+            BuildingBoxes = BuildBuildingBoxSummaries(world, town),
         };
     }
 

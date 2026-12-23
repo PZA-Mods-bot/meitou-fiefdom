@@ -12,7 +12,7 @@ public sealed class FiefdomViewCodec
 {
     public const string ExtraName = "view";
     public const string ExtraKey = FiefdomSystem.ModId + ":" + ExtraName;
-    const byte WireVersion = 6;
+    const byte WireVersion = 7;
 
     readonly object _encodeLock = new();
     FiefdomView? _lastEncodedView;
@@ -384,6 +384,16 @@ public sealed class FiefdomViewCodec
             w.Write(a.ActionTab);
             w.Write(a.ActionArg);
         }
+        w.Write(t.StockReserves.Count);
+        foreach (var sr in t.StockReserves)
+        {
+            w.Write(sr.Label); w.Write(sr.Category); w.Write(sr.TotalInStock); w.Write(sr.Reserved); w.Write(sr.Surplus);
+        }
+        w.Write(t.BuildingBoxes.Count);
+        foreach (var bb in t.BuildingBoxes)
+        {
+            w.Write(bb.SiteId); w.Write(bb.Name); w.Write(bb.TownStockBoxes); w.Write(bb.PrivateBoxes); w.Write(bb.AllTownStockRule);
+        }
     }
 
     static TownView ReadTownView(BinaryReader r)
@@ -444,6 +454,12 @@ public sealed class FiefdomViewCodec
         n = r.ReadInt32(); var healthAlerts = new List<TownHealthAlert>(n);
         for (int i = 0; i < n; i++)
             healthAlerts.Add(new TownHealthAlert((HealthSeverity)r.ReadByte(), r.ReadString(), r.ReadString(), r.ReadString(), r.ReadString()));
+        n = r.ReadInt32(); var stockReserves = new List<StockReserveLine>(n);
+        for (int i = 0; i < n; i++)
+            stockReserves.Add(new StockReserveLine(r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+        n = r.ReadInt32(); var buildingBoxes = new List<BuildingBoxSummary>(n);
+        for (int i = 0; i < n; i++)
+            buildingBoxes.Add(new BuildingBoxSummary(r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()));
 
         return new TownView(number, name, region, open, cap, pace, allowHarmed, harms, races, steward, stewardNote, pull, pullReasons, nextGroup,
             residents, beds, freeBeds, homes, groups, news, stewardId, posts, unposted, lines, people, lastPaid, lastUnpaid, policies, captain,
@@ -461,6 +477,8 @@ public sealed class FiefdomViewCodec
             Loot = loot,
             Economy = economy,
             HealthAlerts = healthAlerts,
+            StockReserves = stockReserves,
+            BuildingBoxes = buildingBoxes,
         };
     }
 
