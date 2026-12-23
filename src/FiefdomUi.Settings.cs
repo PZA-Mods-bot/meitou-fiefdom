@@ -20,12 +20,12 @@ sealed partial class FiefdomUi
         {
             Placement = P(leftW - 10f, h - 34f, 5f, 28f), Flow = UiFlow.Column, Gap = Px(6f), Padding = Px(2f), ScrollBar = true, ScrollStep = Px(28f),
         };
-        float vInnerW = Math.Max(200f, leftW - 30f);
+        float vInnerW = Math.Max(200f, leftW - 34f);
         int vIdx = 0;
 
         void AddSettingToggle(UiNode into, string rowId, string title, string desc, string btnText, bool chosen, string arg, float btnW = 86f, bool enabled = true)
         {
-            var descLines = WrapText(desc, CharsFor(vInnerW - 16f, 0.85f)).ToList();
+            var descLines = WrapText(desc, CharsFor(vInnerW - 28f, 0.85f)).ToList();
             float rh = 28f + Math.Max(1, descLines.Count) * 16f + 6f;
             var row = new UiNode(keys.Node(rowId))
             {
@@ -81,11 +81,11 @@ sealed partial class FiefdomUi
         {
             Placement = P(rightW, h, rightX, 0f), Flow = UiFlow.Column, Gap = Px(8f), ScrollBar = true, ScrollStep = Px(28f),
         };
-        float cardW = Math.Max(180f, rightW - 14f);
+        float cardW = Math.Max(180f, rightW - 20f);
         float rightInnerW = Math.Max(140f, cardW - 16f);
 
         bool canManage = FiefdomSystem.LocalViewer.CanManage(town);
-        var lifeDesc = WrapText("Lets hungry residents buy meals from staffed town food counters with their earned wages and gather at public seating during evening off-shift hours (18:00 to 23:00). Yields immediately to companion mod errands, shifts, and musters.", CharsFor(rightInnerW, 0.85f)).ToList();
+        var lifeDesc = WrapText("Lets hungry residents buy meals from staffed town food counters with their earned wages and gather at public seating during evening off-shift hours (18:00 to 23:00). Yields immediately to companion mod errands, shifts, and musters.", CharsFor(rightInnerW - 32f, 0.85f)).ToList();
         float lifeH = Math.Max(112f, 30f + lifeDesc.Count * 16f + 38f);
         var lifeCard = MakeCard(keys, "setg-life", "TOWN LIFE", Esc(town.SettlementTier), 0f, 0f, cardW, lifeH);
         for (int i = 0; i < lifeDesc.Count; i++)
@@ -107,7 +107,7 @@ sealed partial class FiefdomUi
         if (mpShown)
         {
             bool leads = FiefdomSystem.LocalViewer.LeadsFaction;
-            var mpDesc = WrapText("Owner and Leaders can always manage every town. Turn this on to let regular faction Members edit jobs, policies, and storage in this town.", CharsFor(rightInnerW, 0.85f)).ToList();
+            var mpDesc = WrapText("Owner and Leaders can always manage every town. Turn this on to let regular faction Members edit jobs, policies, and storage in this town.", CharsFor(rightInnerW - 32f, 0.85f)).ToList();
             float mpH = Math.Max(112f, 30f + mpDesc.Count * 16f + 38f);
             var mpCard = MakeCard(keys, "setg-mp", "MULTIPLAYER PERMISSIONS", leads ? "Leader" : "Member", 0f, 0f, cardW, mpH);
             for (int i = 0; i < mpDesc.Count; i++)
@@ -129,7 +129,7 @@ sealed partial class FiefdomUi
         string dzBody = town.IsCityProperty
             ? "Turning off Fiefdom for this city property stops wages, shifts, and jobs inside your owned buildings here. Saved building rules and storage marks stay if you turn it back on later."
             : "Turning off Fiefdom for this outpost stops settler arrivals, shifts, wages, and town management here. Your saved rules, storage marks, and settings are kept if you turn it back on later.";
-        var dzLines = WrapText(dzBody, CharsFor(rightInnerW, 0.85f)).ToList();
+        var dzLines = WrapText(dzBody, CharsFor(rightInnerW - 32f, 0.85f)).ToList();
         float dzH = Math.Max(112f, 30f + dzLines.Count * 16f + 38f);
         var dzCard = MakeCard(keys, "setg-danger", "TOWN STATUS", Esc(town.Name), 0f, 0f, cardW, dzH);
         for (int i = 0; i < dzLines.Count; i++)

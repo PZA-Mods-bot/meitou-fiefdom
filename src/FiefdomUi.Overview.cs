@@ -32,7 +32,7 @@ sealed partial class FiefdomUi
         {
             float btnArea = !group.Waiting ? 0f : group.CannotAccept is null ? 156f : 80f;
             float txtW = Math.Max(160f, w - btnArea - 20f);
-            int maxChars = Math.Max(28, (int)(txtW / 7.2f));
+            int maxChars = Math.Max(24, CharsFor(txtW - 20f, 0.90f));
             string prefix = group.Waiting ? "At the gate: " : "On their way: ";
             var lines = WrapText(prefix + group.Text, maxChars).ToList();
             var whyLines = group.Waiting && group.CannotAccept is { } why ? WrapText(FiefdomText.T($"Cannot accept: {why}."), maxChars).ToList() : [];
@@ -212,7 +212,7 @@ sealed partial class FiefdomUi
         AddSumKv("ov-s-net", "Daily net estimate", FiefdomText.T($"{(net >= 0 ? HexGood : HexBad)}{netSign}{FiefdomView.FormatNum(net)} cats/day"));
 
         string visNote = FiefdomText.T(town.VisitorDrawNote);
-        int maxVisChars = Math.Max(22, (int)((kvW - 110f) / 7.2f));
+        int maxVisChars = Math.Max(18, CharsFor(kvW - 124f, 0.90f));
         var visLines = WrapText(visNote, maxVisChars).ToList();
         var visRow = new UiNode(keys.Node("ov-s-vis"))
         {
@@ -262,7 +262,7 @@ sealed partial class FiefdomUi
             Placement = P(rightW - 12f, Math.Max(60f, remH - 60f), 6f, 54f), Flow = UiFlow.Column, Gap = Px(2f), ScrollBar = true, ScrollStep = Px(24f),
         };
         string nq = s_newsSearch.Trim();
-        int maxNewsChars = Math.Max(26, (int)((rightW - 42f) / 7.2f));
+        int maxNewsChars = Math.Max(22, CharsFor(rightW - 60f, 0.90f));
         int idx = 0;
         for (int i = town.News.Count - 1; i >= 0; i--)
         {

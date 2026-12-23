@@ -34,7 +34,7 @@ sealed partial class FiefdomUi
         void AddTogglePolicyRow(string rowId, string lblId, string btnId, string title, string desc, string btnText, bool chosen,
             string arg, float btnW = 76f, bool enabled = true)
         {
-            var descLines = WrapText(desc, CharsFor(rowInnerW - 44f, 0.85f)).ToList();
+            var descLines = WrapText(desc, CharsFor(rowInnerW - 20f, 0.85f)).ToList();
             float rh = 28f + Math.Max(1, descLines.Count) * 16f + 4f;
             var row = new UiNode(keys.Node(rowId))
             {
@@ -65,7 +65,7 @@ sealed partial class FiefdomUi
         {
             bool hasCap = !town.CaptainId.IsNone;
             float capBtnsW = hasCap ? 174f : 104f;
-            var capNoteLines = WrapText("Musters guards and turrets toward raids; right-click any character to appoint too.", CharsFor(rowInnerW - 44f, 0.85f)).ToList();
+            var capNoteLines = WrapText("Musters guards and turrets toward raids; right-click any character to appoint too.", CharsFor(rowInnerW - 20f, 0.85f)).ToList();
             var capRow = new UiNode(keys.Node("pol-rcap"))
             {
                 Placement = P(UiLength.Fill, 28f + Math.Max(1, capNoteLines.Count) * 16f + 4f), Style = rowIdx++ % 2 == 0 ? keys.RowEven : keys.RowOdd,
@@ -128,20 +128,22 @@ sealed partial class FiefdomUi
         string suTip = s_targetedCharName.Length > 0
             ? FiefdomText.T($"Copy clothing worn by {s_targetedCharName}")
             : "Click or select any character wearing the clothing you want to copy";
-        var suLines = WrapText(suDesc, CharsFor(rowInnerW - 44f, 0.85f)).ToList();
+        var suLines = WrapText(suDesc, CharsFor(rowInnerW - 20f, 0.85f)).ToList();
         var r2 = new UiNode(keys.Node("pol-r2"))
         {
             Placement = P(UiLength.Fill, 28f + Math.Max(1, suLines.Count) * 16f + 4f),
             Style = rowIdx++ % 2 == 0 ? keys.RowEven : keys.RowOdd,
         };
+        float suBtnsReserve = hasSlaveUni ? 236f : 182f;
+        string suTitleFit = FitText("Slave uniform", Math.Max(60f, rowInnerW - suBtnsReserve + 12f), 0.90f);
         r2.Children.Add(new UiNode(keys.Node("policy-slave-uniform"), UiNodeKind.Label)
         {
-            Placement = P(new UiLength(hasSlaveUni ? -210f : -154f, 1f), 22f, 8f, 3f), Style = keys.Text,
-            Text = FiefdomText.T($"{HexBright}Slave uniform"), Tooltip = suDesc,
+            Placement = P(new UiLength(-suBtnsReserve, 1f), 22f, 8f, 3f), Style = keys.Text,
+            Text = $"{HexBright}{Esc(suTitleFit)}", Tooltip = suDesc,
         });
         r2.Children.Add(new UiNode(keys.Node("policy-slave-uniform-set"), UiNodeKind.Button)
         {
-            Placement = P(142f, 22f, Right: hasSlaveUni ? 60f : 6f, Top: 3f), Style = keys.Small,
+            Placement = P(162f, 22f, Right: hasSlaveUni ? 60f : 6f, Top: 3f), Style = keys.Small,
             Text = hasSlaveUni ? "Update from targeted" : "Use targeted outfit", Tooltip = suTip,
             Action = keys.Do, Argument = $"set-uniform:{FiefdomSystem.SlaveUniformKey}",
         });
@@ -275,7 +277,7 @@ sealed partial class FiefdomUi
         string polHowText = s_policyFactions
             ? "Guards attack marked factions on sight inside town (costs relations). Once down they are caged, enslaved, or executed; your own sentence always wins."
             : "Guards attack marked races or sexes on sight inside town (costs relations). Once down they are caged, enslaved, or executed; your own sentence always wins.";
-        var polHowLines = WrapText(polHowText, CharsFor(rInnerW - 60f, 0.85f)).ToList();
+        var polHowLines = WrapText(polHowText, CharsFor(rInnerW - 32f, 0.85f)).ToList();
         float howY = barY + barH + 5f;
         for (int hi = 0; hi < polHowLines.Count; hi++)
         {

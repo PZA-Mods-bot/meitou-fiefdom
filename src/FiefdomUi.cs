@@ -1523,7 +1523,7 @@ sealed partial class FiefdomUi : IUiExtension
     static float ButtonW(string english, float width) => Math.Max(width, FiefdomText.ShownWidth(FiefdomText.T(english), SmallButtonScale) + 14f);
 
     static int CharsFor(float widthPx, float scale = 0.90f) =>
-        Math.Max(6, (int)MathF.Floor(Math.Max(0f, widthPx) / (7.6f * FiefdomText.Widen * scale)));
+        Math.Max(6, (int)MathF.Floor(Math.Max(0f, widthPx) / (8.15f * FiefdomText.Widen * scale)));
 
     /// <summary>
     /// Truncates plain <paramref name="text"/> to fit within <paramref name="widthPx"/> layout pixels at <paramref name="scale"/>, appending "..."
@@ -1573,7 +1573,7 @@ sealed partial class FiefdomUi : IUiExtension
     static void AddWrappedLines(UiNode into, Keys keys, string idPrefix, string text, float widthPx, string style, float scale = 0.85f,
         float lineH = 18f, string linePrefix = "")
     {
-        int max = Math.Max(12, CharsFor(widthPx, scale) - linePrefix.Length);
+        int max = Math.Max(12, CharsFor(widthPx - 12f, scale) - linePrefix.Length);
         int n = 0;
         foreach (string chunk in WrapText(text, max))
         {

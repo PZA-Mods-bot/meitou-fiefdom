@@ -219,15 +219,21 @@ sealed partial class FiefdomUi
                 bool showReclaim = p.FromPlayer && !away;
                 bool showUnassign = away && working;
                 bool showEvict = away;
-                float btnArea = (showEvict ? 54f : 0f) + (showUnassign ? 70f : 0f) + (showRelocate ? 80f : 0f) + (showReclaim ? 84f : 0f) + (!away && hasTitleHook ? 52f : 0f);
+                const float evictBtnW = 56f, unassignBtnW = 72f, relocateBtnW = 86f, titleBtnW = 50f, btnGap = 4f;
+                float reclaimBtnW = Math.Clamp(ButtonW("Rejoin squad", 98f), 98f, 114f);
+                float btnArea = (showEvict ? evictBtnW + btnGap : 0f)
+                    + (showUnassign ? unassignBtnW + btnGap : 0f)
+                    + (showRelocate ? relocateBtnW + btnGap : 0f)
+                    + (showReclaim ? reclaimBtnW + btnGap : 0f)
+                    + (!away && hasTitleHook ? titleBtnW + btnGap : 0f);
                 float rightOffset = 8f + btnArea;
-                float statusW = away ? 84f : 168f;
-                float postW = Math.Max(60f, rowW * 0.70f - rightOffset - statusW - 12f);
+                float statusW = away ? 84f : (rowW < 820f ? 128f : 168f);
+                float postW = Math.Max(36f, rowW * 0.70f - rightOffset - statusW - 12f);
                 string postPlain = working ? (away ? FiefdomText.T($"{p.Post} (reserved)") : p.Post) : "No post";
                 string fitPost = FitText(postPlain, postW, 0.90f);
                 row.Children.Add(new UiNode(keys.Node($"res-post-{i}"), UiNodeKind.Label)
                 {
-                    Placement = P(new UiLength(-(rightOffset + statusW + 6f), 0.70f), 24f, new UiLength(8f, 0.30f), 1f), Style = keys.Text,
+                    Placement = P(new UiLength(-(rightOffset + statusW + 12f), 0.70f), 24f, new UiLength(8f, 0.30f), 1f), Style = keys.Text,
                     Text = working ? $"{(away ? HexDim : HexInk)}{Esc(fitPost)}" : FiefdomText.T($"{HexDim}No post"),
                     Tooltip = working && fitPost != postPlain ? postPlain : "",
                 });
@@ -265,49 +271,49 @@ sealed partial class FiefdomUi
                 {
                     row.Children.Add(new UiNode(keys.Node($"res-evict-{i}"), UiNodeKind.Button)
                     {
-                        Placement = P(50f, 20f, Right: btnRight, Top: 3f), Style = keys.Small, Text = "Evict",
+                        Placement = P(evictBtnW, 20f, Right: btnRight, Top: 3f), Style = keys.Small, Text = "Evict",
                         Tooltip = "Remove from town and dismiss from your faction",
                         Action = keys.Do, Argument = $"res-evict:{i}",
                     });
-                    btnRight += 54f;
+                    btnRight += evictBtnW + btnGap;
                 }
                 if (showUnassign)
                 {
                     row.Children.Add(new UiNode(keys.Node($"res-unassign-{i}"), UiNodeKind.Button)
                     {
-                        Placement = P(66f, 20f, Right: btnRight, Top: 3f), Style = keys.Small, Text = "Unassign",
+                        Placement = P(unassignBtnW, 20f, Right: btnRight, Top: 3f), Style = keys.Small, Text = "Unassign",
                         Tooltip = "Free their reserved job slot without evicting them from town",
                         Action = keys.Do, Argument = $"res-unassign:{i}",
                     });
-                    btnRight += 70f;
+                    btnRight += unassignBtnW + btnGap;
                 }
                 if (showRelocate)
                 {
                     bool moving = p.RelocateTo.Length > 0;
                     row.Children.Add(new UiNode(keys.Node($"res-relocate-{i}"), UiNodeKind.Button)
                     {
-                        Placement = P(76f, 20f, Right: btnRight, Top: 3f), Style = moving ? keys.SmallChosen : keys.Small,
+                        Placement = P(relocateBtnW, 20f, Right: btnRight, Top: 3f), Style = moving ? keys.SmallChosen : keys.Small,
                         Text = moving ? "Moving v" : "Relocate v",
                         Tooltip = moving
                             ? FiefdomText.T($"Currently moving to {p.RelocateTo}. Click to redirect or cancel.")
                             : "Relocate this resident to another outpost or City Property",
                         Action = keys.Do, Argument = $"dd:relocate-resident:{i}",
                     });
-                    btnRight += 80f;
+                    btnRight += relocateBtnW + btnGap;
                 }
                 if (showReclaim)
                 {
                     row.Children.Add(new UiNode(keys.Node($"res-reclaim-{i}"), UiNodeKind.Button)
                     {
-                        Placement = P(82f, 20f, Right: btnRight, Top: 3f), Style = keys.Small, Text = "Rejoin squad", Action = keys.Do, Argument = $"reclaim:{i}",
+                        Placement = P(reclaimBtnW, 20f, Right: btnRight, Top: 3f), Style = keys.Small, Text = "Rejoin squad", Action = keys.Do, Argument = $"reclaim:{i}",
                     });
-                    btnRight += 86f;
+                    btnRight += reclaimBtnW + btnGap;
                 }
                 if (!away && hasTitleHook)
                 {
                     row.Children.Add(new UiNode(keys.Node($"res-title-{i}"), UiNodeKind.Button)
                     {
-                        Placement = P(48f, 20f, Right: btnRight, Top: 3f), Style = keys.Small, Text = "Title",
+                        Placement = P(titleBtnW, 20f, Right: btnRight, Top: 3f), Style = keys.Small, Text = "Title",
                         Tooltip = "Open Unintrusive Character Titles for this resident",
                         Action = keys.Do, Argument = $"char-title:{i}",
                     });
@@ -508,17 +514,19 @@ sealed partial class FiefdomUi
                         Placement = P(new UiLength(0f, 0.44f), 24f, 8f, 1f), Style = keys.Text,
                         Text = animalStyled, Tooltip = animalFit != animalFull ? animalFull : "",
                     });
-                    string roleFit = FitText(a.Role, rowW * 0.56f - (a.FromPlayer ? 102f : 16f), 0.90f);
+                    float animalReclaimW = Math.Clamp(ButtonW("Rejoin squad", 98f), 98f, 114f);
+                    float animalRolePad = a.FromPlayer ? animalReclaimW + 16f : 16f;
+                    string roleFit = FitText(a.Role, rowW * 0.56f - animalRolePad, 0.90f);
                     row.Children.Add(new UiNode(keys.Node($"res-animal-role-{i}"), UiNodeKind.Label)
                     {
-                        Placement = P(new UiLength(-104f, 0.56f), 24f, new UiLength(8f, 0.44f), 1f), Style = keys.Text,
+                        Placement = P(new UiLength(-animalRolePad, 0.56f), 24f, new UiLength(8f, 0.44f), 1f), Style = keys.Text,
                         Text = Esc(roleFit), Tooltip = roleFit != a.Role ? a.Role : "",
                     });
                     if (a.FromPlayer)
                     {
                         row.Children.Add(new UiNode(keys.Node($"res-reclaim-animal-{i}"), UiNodeKind.Button)
                         {
-                            Placement = P(86f, 20f, Right: 4f, Top: 3f), Style = keys.Small, Text = "Rejoin squad", Action = keys.Do, Argument = $"reclaim-animal:{i}",
+                            Placement = P(animalReclaimW, 20f, Right: 4f, Top: 3f), Style = keys.Small, Text = "Rejoin squad", Action = keys.Do, Argument = $"reclaim-animal:{i}",
                         });
                     }
                     scroll.Children.Add(row);
@@ -541,7 +549,7 @@ sealed partial class FiefdomUi
                 };
                 string factionPlain = pr.Faction.Length == 0 ? "" : $" · {pr.Faction}{(pr.Enemy ? " (enemy)" : "")}";
                 bool canSendPrisoner = town.SisterTowns.Count > 0;
-                float prBtnsW = canSendPrisoner ? 286f : 206f;
+                float prBtnsW = canSendPrisoner ? 298f : 206f;
                 string xferNote = pr.TransferTo.Length > 0 ? FiefdomText.T($" · Transfer: {pr.TransferTo}") : "";
                 string prFull = $"{pr.Name}{factionPlain} · {SentenceText(pr, town)}{xferNote}";
                 string prFit = FitText(prFull, rowW - prBtnsW - 4f, 0.90f);
@@ -559,7 +567,7 @@ sealed partial class FiefdomUi
                     bool inTransit = pr.TransferTo.StartsWith("In transit", StringComparison.Ordinal);
                     row.Children.Add(new UiNode(keys.Node($"res-prisoner-xfer-{i}"), UiNodeKind.Button)
                     {
-                        Placement = P(74f, 20f, Right: 202f, Top: 3f), Style = pr.TransferTo.Length > 0 ? keys.SmallChosen : keys.Small,
+                        Placement = P(86f, 20f, Right: 202f, Top: 3f), Style = pr.TransferTo.Length > 0 ? keys.SmallChosen : keys.Small,
                         Text = inTransit ? "In transit" : (pr.TransferTo.Length > 0 ? "Queued v" : "Transfer v"),
                         Tooltip = inTransit ? Esc(pr.TransferTo) : "Send this prisoner to a sister Fiefdom town via escorted prisoner convoy",
                         Action = inTransit ? "" : keys.Do, Argument = inTransit ? "" : $"dd:transfer-prisoner:{i}",
@@ -687,7 +695,7 @@ sealed partial class FiefdomUi
                         Placement = P(UiLength.Fill, 26f), Style = i % 2 == 0 ? keys.RowEven : keys.RowOdd,
                     };
                     bool canSendSlave = town.SisterTowns.Count > 0;
-                    float slBtnsW = canSendSlave ? 166f : 84f;
+                    float slBtnsW = canSendSlave ? 174f : 84f;
                     string slXfer = s.TransferTo.Length > 0 ? FiefdomText.T($" · Transfer: {s.TransferTo}") : "";
                     string slFull = $"{s.Name} · {s.Status}{slXfer}";
                     string slFit = FitText(slFull, rowW - slBtnsW - 4f, 0.90f);
@@ -705,7 +713,7 @@ sealed partial class FiefdomUi
                         bool inTransit = s.TransferTo.StartsWith("In transit", StringComparison.Ordinal);
                         row.Children.Add(new UiNode(keys.Node($"res-slave-xfer-{i}"), UiNodeKind.Button)
                         {
-                            Placement = P(78f, 20f, Right: 76f, Top: 3f), Style = s.TransferTo.Length > 0 ? keys.SmallChosen : keys.Small,
+                            Placement = P(86f, 20f, Right: 76f, Top: 3f), Style = s.TransferTo.Length > 0 ? keys.SmallChosen : keys.Small,
                             Text = inTransit ? "In transit" : (s.TransferTo.Length > 0 ? "Queued v" : "Transfer v"),
                             Tooltip = inTransit ? Esc(s.TransferTo) : "March this enslaved worker to a sister Fiefdom town under guard escort",
                             Action = inTransit ? "" : keys.Do, Argument = inTransit ? "" : $"dd:transfer-slave:{i}",

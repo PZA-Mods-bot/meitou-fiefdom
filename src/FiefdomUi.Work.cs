@@ -342,7 +342,7 @@ sealed partial class FiefdomUi
         parent.Children.Add(leftCard);
 
         // Right pane: Inspector for selected work line
-        float inspW = Math.Max(180f, rightW - 32f);
+        float inspW = Math.Max(180f, rightW - 38f);
         var rightCard = new UiNode(keys.Node("work-right")) { Placement = P(rightW, splitH, leftW + splitGap, splitY), Style = keys.Card };
         var detailScroll = new UiNode(keys.Node("work-detail-scroll"), UiNodeKind.ScrollView)
         {
@@ -595,7 +595,7 @@ sealed partial class FiefdomUi
             into.Children.Add(MakeShiftRow(keys, line.Hours, inspW));
             var tier = FiefdomSystem.ShopTierOf(line.Sells);
             string shopPlain = FiefdomText.T($"Purse: {FiefdomView.FormatNum(line.Purse)}c  |  Stock: {line.StockCount}  |  {tier.Label}");
-            if (shopPlain.Length <= CharsFor(inspW, 0.85f))
+            if (ColumnsOf(shopPlain) <= CharsFor(inspW, 0.85f))
             {
                 into.Children.Add(new UiNode(keys.Node("people-shop-status"), UiNodeKind.Label)
                 {
@@ -1043,12 +1043,12 @@ sealed partial class FiefdomUi
         var headRow = new UiNode(keys.Node(idPrefix + "-head-row")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
         headRow.Children.Add(new UiNode(keys.Node(idPrefix + "-head"), UiNodeKind.Label)
         {
-            Placement = P(new UiLength(-126f, 1f), 22f, 0f, 1f), Style = keys.Note,
-            Text = FitText(FiefdomText.T($"{heading} ({scope}):"), Math.Max(80f, inspW - 128f), 0.85f),
+            Placement = P(new UiLength(-138f, 1f), 22f, 0f, 1f), Style = keys.Note,
+            Text = FitText(FiefdomText.T($"{heading} ({scope}):"), Math.Max(80f, inspW - 140f), 0.85f),
         });
         headRow.Children.Add(new UiNode(keys.Node(idPrefix + "-places-btn"), UiNodeKind.Button)
         {
-            Placement = P(74f, 22f, Right: 48f, Top: 1f),
+            Placement = P(84f, 22f, Right: 50f, Top: 1f),
             Style = placesOpen || cur.Places != JobTitlePlaces.All ? keys.SmallChosen : keys.Small,
             Text = cur.Places == JobTitlePlaces.All ? "Places" : FiefdomText.T($"Places {placeCount}/7"),
             Tooltip = "Choose which non-dialogue places show this job title",
@@ -1056,7 +1056,7 @@ sealed partial class FiefdomUi
         });
         headRow.Children.Add(new UiNode(keys.Node(idPrefix + "-clear"), UiNodeKind.Button)
         {
-            Placement = P(44f, 22f, Right: 0f, Top: 1f), Style = keys.Small, Text = "Clear",
+            Placement = P(46f, 22f, Right: 0f, Top: 1f), Style = keys.Small, Text = "Clear",
             Tooltip = "Clear this job title and reset dialogue and place options",
             Action = keys.Do, Argument = $"title-clear:{titleKey}",
         });

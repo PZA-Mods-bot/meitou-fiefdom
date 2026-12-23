@@ -95,11 +95,12 @@ sealed partial class FiefdomUi
 
         // Right column top: Batch Storage Controls card
         int privateBoxes = Math.Max(0, counts.Boxes - counts.TownStock);
-        const float batchCardH = 126f;
+        float batchInnerW = rightW - 16f;
+        var noteLines = WrapText("Townspeople eat, haul, and craft using Town stock boxes only. Private boxes stay untouched for your squad.", CharsFor(batchInnerW - 24f, 0.85f)).ToList();
+        float extraNoteH = Math.Max(0, noteLines.Count - 2) * 16f;
+        float batchCardH = 126f + extraNoteH;
         string boxSummary = FiefdomText.T($"{HexGood}{counts.TownStock} town stock{HexDim}, {HexGold}{privateBoxes} private");
         var batchCard = MakeCard(keys, "ec-batch", "STORAGE & BATCH CONTROLS", boxSummary, rightX, 0f, rightW, batchCardH);
-        float batchInnerW = rightW - 16f;
-        var noteLines = WrapText("Townspeople eat, haul, and craft using Town stock boxes only. Private boxes stay untouched for your squad.", CharsFor(batchInnerW, 0.85f)).Take(2).ToList();
         for (int ni = 0; ni < noteLines.Count; ni++)
         {
             batchCard.Children.Add(new UiNode(keys.Node(ni == 0 ? "ec-batch-note" : $"ec-batch-note-{ni}"), UiNodeKind.Label)
@@ -112,7 +113,7 @@ sealed partial class FiefdomUi
         float halfBtnW = MathF.Floor((batchInnerW - 6f) * 0.5f);
         batchCard.Children.Add(new UiNode(keys.Node("ec-batch-all-stock"), UiNodeKind.Button)
         {
-            Placement = P(halfBtnW, 24f, 8f, 64f),
+            Placement = P(halfBtnW, 24f, 8f, 64f + extraNoteH),
             Style = privateBoxes > 0 ? keys.SmallChosen : keys.Small,
             Text = FitText("Mark all town boxes...", halfBtnW - 10f, SmallButtonScale),
             Tooltip = "Mark every non-armory storage box in this town as Town stock (asks confirmation first).",
@@ -122,7 +123,7 @@ sealed partial class FiefdomUi
         });
         batchCard.Children.Add(new UiNode(keys.Node("ec-batch-bld-dd"), UiNodeKind.Button)
         {
-            Placement = P(halfBtnW, 24f, 8f + halfBtnW + 6f, 64f),
+            Placement = P(halfBtnW, 24f, 8f + halfBtnW + 6f, 64f + extraNoteH),
             Style = keys.Small,
             Text = FitText(FiefdomText.T($"By building ({town.BuildingBoxes.Count}) v"), halfBtnW - 10f, SmallButtonScale),
             Tooltip = "Choose a building to toggle all boxes inside between Town stock and As marked.",
@@ -137,7 +138,7 @@ sealed partial class FiefdomUi
                 "{1} buildings hold storage boxes (pick By building to toggle one).", town.BuildingBoxes.Count, town.BuildingBoxes.Count);
         batchCard.Children.Add(new UiNode(keys.Node("ec-batch-hint"), UiNodeKind.Label)
         {
-            Placement = P(batchInnerW, 20f, 8f, 94f), Style = keys.Note,
+            Placement = P(batchInnerW, 20f, 8f, 94f + extraNoteH), Style = keys.Note,
             Text = FitText(bldHint, batchInnerW, 0.85f),
         });
         parent.Children.Add(batchCard);
