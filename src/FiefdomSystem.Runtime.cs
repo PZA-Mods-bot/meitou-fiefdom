@@ -62,6 +62,8 @@ public sealed partial class FiefdomSystem
         _townSeatsByTown.Clear();
         _townStrollTick = -1;
         _townStrollByTown.Clear();
+        _patrolWaypointsTick = -1;
+        _patrolWaypointsByTown.Clear();
 
         // Animals & handlers
         _handlerRounds.Clear();

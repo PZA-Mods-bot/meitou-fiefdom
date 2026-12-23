@@ -245,27 +245,22 @@ public sealed partial class FiefdomSystem
             }
             var (town, state) = townPair;
 
-            if (!cold.Jobs.Any(j => j.Type == (TaskType)ButcherRow))
-            {
-                cold.Jobs.Add(new PermaJob((TaskType)ButcherRow, ""));
-                cold.Orders |= CharacterOrders.Jobs;
-                DecisionSystem.Request(cold);
-            }
+            SyncDutyRow(world, slot, cold, ButcherRow, active: true);
             if (cold.Inventory is not { } inv) continue;
 
             if (!_butcherRounds.TryGetValue(id, out var round))
             {
+                if (!CanStartAssignedDuty(world, key, id, c, slot, cold, requestingCustomDuty: isBuiltIn ? null : CustomDutyKind.Butcher))
+                    continue;
                 // Built-in beast handlers only start butchering when no animal care round or urgent care need is waiting.
                 if (isBuiltIn && (_handlerRounds.ContainsKey(id) || PlanHandlerRound(world, town, key, id, table.Next[slot].Position, inv) is not null))
-                    continue;
-                if (cold.InCombat || cold.Fleeing || cold.Medical is not { Incapacitated: false, Crawling: false }
-                    || !cold.Carrying.IsNone || !cold.CarriedBy.IsNone || Orders.Holding(cold))
                     continue;
 
                 var at0 = table.Next[slot].Position;
                 var target = FindButcherTarget(world, town, state, at0, inv, claimed);
                 if (target.IsNone) continue;
 
+                if (!isBuiltIn) CancelLowerRankedDutyRounds(world, id, slot, cold, CustomDutyKind.Butcher);
                 round = new ButcherRound { Target = target, LastActiveTick = world.Tick };
                 _butcherRounds[id] = round;
                 claimed.Add(target);
@@ -273,6 +268,12 @@ public sealed partial class FiefdomSystem
                 continue;
             }
 
+            if (!CanContinueAssignedDuty(world, key, id, c, slot, cold))
+            {
+                if (world.Tick - round.LastActiveTick > PreemptedRoundTicks)
+                    CancelButcherRound(world, id);
+                continue;
+            }
             if (cold.OrderQueue.Front is { Row: TaskType.UseBed }) WakeForDuty(world, c, slot, cold, id);
             if (cold.Running is { Row: (TaskType)ButcherRow })
             {

@@ -153,10 +153,13 @@ public sealed partial class FiefdomSystem
                 (ended ??= []).Add((lid, "no seat"));
                 continue;
             }
+            var band = CurrentPriorityBand(world, r!.Town, lid, cid, slot, cold, allowYieldRoutineForCleanup: false,
+                ignoreBand: ResidentPriorityBand.LocalLifeAndErrands);
             string waiting = cold.InCombat ? "fighting" : cold.Medical is { Incapacitated: true } ? "down"
                 : !cold.Carrying.IsNone ? "carrying"
                 : table.Next[slot].Task == (byte)CharacterTask.Sleep || cold.InSomething == HeldState.Bed ? "asleep"
                 : PlayerOrders.Holds(world, slot) ? "on an order"
+                : !BandCanStart(band, ResidentPriorityBand.LocalLifeAndErrands) ? $"busy ({band})"
                 : cold.Running is { Row: (TaskType)VisitorSitRow } ? "walking to a seat"
                 : cold.Running is not null ? $"busy ({cold.Running.Row})" : "";
             if (waiting.Length == 0)

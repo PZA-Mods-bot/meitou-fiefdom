@@ -686,36 +686,15 @@ public sealed partial class FiefdomSystem
                 _rounds.Remove(id);
                 continue;
             }
-            if (!cold.Jobs.Any(j => j.Type == (TaskType)RunnerRow))
-            {
-                cold.Jobs.Add(new PermaJob((TaskType)RunnerRow, ""));
-                cold.Orders |= CharacterOrders.Jobs;
-                DecisionSystem.Request(cold);
-            }
+            SyncDutyRow(world, slot, cold, RunnerRow, active: true);
             if (!isCustom)
-            {
-                var rpay = PayOf(id);
-                string rname = _residents.TryGetValue(id, out var rn) ? rn.Name : cold.Name;
-                bool rhungry = TooHungry(cold, rpay, rname);
-                _wanted.Clear();
-                _rowRanks.Clear();
-                _rowRanks.Add((RunnerRow, 0));
-                if (!rhungry && !StoppedUnpaid(id, rpay.Unpaid) && !_mustered.ContainsKey(key))
-                {
-                    int off = RunnerWorkerOffset(key, id);
-                    AppendTownFillWorkstations(world, town, off);
-                    AppendTownHaulStorage(world, town, off);
-                    OrderMachineFillsBeforeStorage(world);
-                }
-                KeepJobs(world, id, c, cold, keepOrder: true);
-                _rowRanks.Clear();
-            }
+                SyncBuiltInPorterJobs(world, town, key, id, c, cold);
             if (cold.Inventory is not { } inv) continue;
 
             if (!_rounds.TryGetValue(id, out var round))
             {
                 if (PayOf(id).Unpaid > 0) continue;
-                if (canMeals)
+                if (canMeals && CanStartAssignedDuty(world, key, id, c, slot, cold, requestingCustomDuty: isCustom ? CustomDutyKind.DeliverMeals : null))
                 {
                     var hungry = NeedMeals(world, town, key, served);
                     if (hungry.Count > 0)
@@ -741,6 +720,7 @@ public sealed partial class FiefdomSystem
                         }
                         if (round is not null)
                         {
+                            if (isCustom) CancelLowerRankedDutyRounds(world, id, slot, cold, CustomDutyKind.DeliverMeals);
                             _rounds[id] = round;
                             served.UnionWith(round.To);
                             Log($"{cold.Name}: meal round to {string.Join(", ", round.To.Select(t => _residents.TryGetValue(t, out var rn) ? rn.Name : $"prisoner {t}"))}{(round.Box is { } b ? $" via {b}" : "")}");
@@ -752,10 +732,11 @@ public sealed partial class FiefdomSystem
 
                 // Nobody needs a meal: bring uniform pieces the guards lack from town stock to their armory, then tidy loose items off the
                 // ground into matching town-stock storage.
-                if (!canTidy || cold.InCombat || cold.Medical is not { Incapacitated: false }) continue;
+                if (!canTidy || !CanStartAssignedDuty(world, key, id, c, slot, cold, requestingCustomDuty: isCustom ? CustomDutyKind.TidyItems : null)) continue;
                 bool supplyRest = _supplySkip.ContainsKey(id);
                 if (!supplyRest && UnloadRound(world, town, id, inv) is { } unload)
                 {
+                    if (isCustom) CancelLowerRankedDutyRounds(world, id, slot, cold, CustomDutyKind.TidyItems);
                     round = new Round { TidyBox = unload.Box, TidyRecord = unload.Record, LastActiveTick = world.Tick };
                     _rounds[id] = round;
                     Log($"{cold.Name}: unload round for {_data.Db.Find(unload.Record)?.Name ?? unload.Record} -> {unload.Box}");
@@ -764,6 +745,7 @@ public sealed partial class FiefdomSystem
                 }
                 if (!supplyRest && ArmoryNeed(world, town, TownOf(key), inv) is { } need)
                 {
+                    if (isCustom) CancelLowerRankedDutyRounds(world, id, slot, cold, CustomDutyKind.TidyItems);
                     round = new Round { SupplyBox = need.From, SupplyRecord = need.Record, TidyBox = need.To, TidyRecord = need.Record, PlannedUnits = need.Count, LastActiveTick = world.Tick };
                     _rounds[id] = round;
                     Log($"{cold.Name}: armory round for {_data.Db.Find(need.Record)?.Name ?? need.Record} x{need.Count}: {need.From} -> {need.To}");
@@ -772,6 +754,7 @@ public sealed partial class FiefdomSystem
                 }
                 if (FindGroundItem(world, town, key, table.Next[slot].Position, inv, claimedGround) is { } pick)
                 {
+                    if (isCustom) CancelLowerRankedDutyRounds(world, id, slot, cold, CustomDutyKind.TidyItems);
                     round = new Round { GroundId = pick.GroundId, TidyBox = pick.BoxId, LastActiveTick = world.Tick };
                     _rounds[id] = round;
                     claimedGround.Add(pick.GroundId);
@@ -781,6 +764,12 @@ public sealed partial class FiefdomSystem
                 continue;
             }
 
+            if (!CanContinueAssignedDuty(world, key, id, c, slot, cold))
+            {
+                if (world.Tick - round.LastActiveTick > PreemptedRoundTicks)
+                    _rounds.Remove(id);
+                continue;
+            }
             if (cold.OrderQueue.Front is { Row: TaskType.UseBed }) WakeForDuty(world, c, slot, cold, id);
             if (cold.Running is { Row: (TaskType)RunnerRow })
             {

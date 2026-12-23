@@ -1449,18 +1449,6 @@ public sealed partial class FiefdomSystem
             var bedCache = new Dictionary<string, List<Fixture>>(StringComparer.Ordinal);
             bool? activeFight = null;
 
-            // Collect patrol waypoints across all complete buildings and gates in town, sorted deterministically by building id.
-            // Gates use GateRallyPoint (clear ground inside the gate), never site.Position (the doorway, blocked while shut).
-            var waypoints = new List<(string Id, Vector3 Pos)>();
-            foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
-            {
-                if (site.Ruined) continue;
-                bool isGate = GateRecords.Contains(site.Record);
-                if (!RuleRecords.Contains(site.Record) && !isGate) continue;
-                waypoints.Add((site.Id, isGate ? GateRallyPoint(world, town, site) : site.Position));
-            }
-            waypoints.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
-
             // 1. Patrol guards (town-wide Patrol guards line + lent guard squads).
             var patrolHours = HoursOf(state.Key, PatrolGuardLine + state.Key);
             int patrolIdx = 0;
@@ -1472,7 +1460,7 @@ public sealed partial class FiefdomSystem
                 var m = world.LastingIds.Find(new LastingId(id));
                 if (m.IsNone || !table.TryResolveNext(m, out int slot) || !table.Next[slot].Alive) continue;
                 if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner) continue;
-                if (cold.InCombat || IsResidentAwayCaptured(world, id, state.Key) || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _hunts.ContainsKey(m)
+                if (!CanStartAssignedDuty(world, state.Key, id, m, slot, cold, allowWakeFromBedOrder: true)
                     || (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0))
                 {
                     _patrolWalks.Remove(id);
@@ -1489,26 +1477,14 @@ public sealed partial class FiefdomSystem
                 if (!PlayerOrders.Holds(world, slot)) _patrolWalks.Remove(id);
                 if (!onShift)
                 {
-                    if (activeFight ??= TownInActiveFight(world, town, state))
-                        WakeForDuty(world, m, slot, cold, id, clearPatrolWalk: true);
-                    else
-                        SendGuardOffShift(world, m, slot, id, cold, res.Home, bedCache);
+                    StepUnifiedGuardOffShift(world, town, state, id, m, slot, cold, res.Home, bedCache, ref activeFight);
                     continue;
                 }
 
                 WakeForDuty(world, m, slot, cold, id, clearPatrolWalk: false);
                 // When the guard's AI package weighs PatrolTown (4-Fiefdom.mod), let Patrol hometown walk them smoothly rather than competing with
                 // running MoveCusOrdered legs. Fall back to building waypoints only when no PatrolTown goal is active.
-                if (AiSystem.WeighsGoal(world, slot, TaskType.PatrolTown)) continue;
-                if (waypoints.Count == 0) continue;
-                byte task = table.Next[slot].Task;
-                if (task == (byte)CharacterTask.GoTo || PlayerOrders.Holds(world, slot)) continue;
-
-                int step = _patrolStep.TryGetValue(id, out int prev)
-                    ? (prev + 1) % waypoints.Count
-                    : (int)(id % (ulong)waypoints.Count);
-                _patrolStep[id] = step;
-                if (world.GiveOrder(m, TaskType.MoveCusOrdered, point: waypoints[step].Pos).Verdict == OrderVerdict.Run) _patrolWalks[id] = waypoints[step].Pos;
+                StepUnifiedPatrolWalk(world, town, id, m, slot, useStepCounter: true);
             }
 
             // 2. Gate guards: hold GateGuardRow in a 2-left / 2-right flanking formation on the inside of their assigned gate, facing out.
@@ -1536,7 +1512,7 @@ public sealed partial class FiefdomSystem
                         continue;
                     }
                     if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner) continue;
-                    if (cold.InCombat || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _hunts.ContainsKey(m)
+                    if (!CanStartAssignedDuty(world, state.Key, id, m, slot, cold, allowWakeFromBedOrder: true)
                         || (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0))
                     {
                         _gatePostActive.Remove(id);
@@ -1557,49 +1533,13 @@ public sealed partial class FiefdomSystem
                     {
                         _gatePostActive.Remove(id);
                         if (cold.Running is { Row: (TaskType)GateGuardRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
-                        if (activeFight ??= TownInActiveFight(world, town, state))
-                            WakeForDuty(world, m, slot, cold, id, clearPatrolWalk: true);
-                        else
-                            SendGuardOffShift(world, m, slot, id, cold, res.Home, bedCache);
+                        StepUnifiedGuardOffShift(world, town, state, id, m, slot, cold, res.Home, bedCache, ref activeFight);
                         continue;
                     }
 
                     bool woke = WakeForDuty(world, m, slot, cold, id, clearPatrolWalk: true);
                     var target = spots[onShiftSlot++ % GuardsPerGate];
-                    bool newlyActive = !_gatePostActive.ContainsKey(id);
-                    _gatePostActive[id] = (target, outYaw);
-                    bool jobsOff = (cold.Orders & CharacterOrders.Jobs) == 0;
-                    if (jobsOff) cold.Orders |= CharacterOrders.Jobs;
-                    int jobIdx = cold.Jobs.FindIndex(j => j.Type == (TaskType)GateGuardRow);
-                    if (jobIdx < 0)
-                    {
-                        if (cold.Running is { Source: TaskSource.Job })
-                            TaskStart.End(world, slot, TaskEnd.Stopped);
-                        cold.Jobs.Insert(0, new PermaJob((TaskType)GateGuardRow, gate.Id));
-                        jobIdx = 0;
-                        DecisionSystem.Request(world, slot);
-                    }
-                    else
-                    {
-                        if (cold.Jobs[jobIdx].Site != gate.Id)
-                            cold.Jobs[jobIdx] = new PermaJob((TaskType)GateGuardRow, gate.Id);
-                        if ((jobsOff || newlyActive) && !woke)
-                            DecisionSystem.Request(world, slot);
-                    }
-
-                    if (cold.Running is not { Row: (TaskType)GateGuardRow }) continue;
-                    var pos = table.Next[slot].Position;
-                    float dist = Vector2.Distance(new(pos.X, pos.Z), new(target.X, target.Z));
-                    byte task = table.Next[slot].Task;
-                    if (dist <= 16f && task == (byte)CharacterTask.Idle)
-                    {
-                        table.Next[slot].Yaw = outYaw;
-                    }
-                    else if (dist > 16f && task == (byte)CharacterTask.Idle
-                        && (!_gateRetry.TryGetValue(id, out long retryUntil) || world.Tick >= retryUntil))
-                    {
-                        DecisionSystem.Request(world, slot);
-                    }
+                    StepUnifiedGateGuardPost(world, id, slot, cold, gate.Id, target, outYaw, insertAtTop: true, woke: woke);
                 }
             }
         }

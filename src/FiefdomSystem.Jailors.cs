@@ -445,27 +445,9 @@ public sealed partial class FiefdomSystem
         bool hungry = TooHungry(cold, pay, r.Name);
         bool on = !hungry && pay.Unpaid == 0 && !IsResidentAwayCaptured(world, id, key) && TownCageCount(world, town.Number) > 0
             && (!isCustom || CustomDutyActive(world, id, CustomDutyKind.Jailor));
-        bool hasJob = cold.Jobs.Any(j => j.Type == (TaskType)JailorRow);
-
-        if (on)
-        {
-            if ((cold.Orders & CharacterOrders.Jobs) == 0)
-            {
-                cold.Orders |= CharacterOrders.Jobs;
-                DecisionSystem.Request(cold);
-            }
-            if (!hasJob)
-            {
-                cold.Jobs.Add(new PermaJob((TaskType)JailorRow, ""));
-                DecisionSystem.Request(cold);
-            }
-        }
-        else if (!on)
-        {
-            if (_jailorRounds.Remove(id, out var droppedRound))
-                DropJailorCaptiveIfCarried(world, c, slot, cold, droppedRound);
-            if (hasJob) DropRow(world, slot, cold, JailorRow);
-        }
+        SyncDutyRow(world, slot, cold, JailorRow, on);
+        if (!on && _jailorRounds.Remove(id, out var droppedRound))
+            DropJailorCaptiveIfCarried(world, c, slot, cold, droppedRound);
 
         if (on)
         {
@@ -482,10 +464,10 @@ public sealed partial class FiefdomSystem
                 {
                     PutCaptiveDown(world, c, slot, cold.Carrying);
                 }
-                if (!cold.InCombat && cold.Medical is not { Incapacitated: true } && !cold.IsImprisoned
-                    && !_captiveJobs.ContainsKey(id) && !_corpseJobs.ContainsKey(id) && !_executions.ContainsKey(id) && !_hunts.ContainsKey(c)
+                if (CanStartAssignedDuty(world, key, id, c, slot, cold, requestingCustomDuty: isCustom ? CustomDutyKind.Jailor : null)
                     && PlanJailorRound(world, town, TownOf(key), id) is { } planned)
                 {
+                    if (isCustom) CancelLowerRankedDutyRounds(world, id, slot, cold, CustomDutyKind.Jailor);
                     planned.LastActiveTick = world.Tick;
                     _jailorRounds[id] = planned;
                     Log($"{town.Name}: jailor {cold.Name} planned {planned.Task}");
@@ -494,11 +476,11 @@ public sealed partial class FiefdomSystem
             }
             else
             {
-                if (cold.OrderQueue.Front is { Row: TaskType.UseBed }) WakeForDuty(world, c, slot, cold, id);
                 bool runningJailor = cold.Running is { Row: (TaskType)JailorRow }
                     || (round.Task == JailorTask.CageHostile && (cold.Carrying == round.Target || round.Walking));
-                if (runningJailor && !cold.InCombat && cold.Medical is not { Incapacitated: true } && !cold.IsImprisoned)
+                if (runningJailor && CanContinueAssignedDuty(world, key, id, c, slot, cold))
                 {
+                    if (cold.OrderQueue.Front is { Row: TaskType.UseBed }) WakeForDuty(world, c, slot, cold, id);
                     round.LastActiveTick = world.Tick;
                     DriveJailorRound(world, town, TownOf(key), id, c, slot, cold, round);
                 }

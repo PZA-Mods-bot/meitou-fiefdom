@@ -254,63 +254,13 @@ public sealed partial class FiefdomSystem
     {
         if (string.IsNullOrEmpty(baselineKey)) return;
 
-        switch (baselineKey)
+        if (TryGetBaselineDuties(baselineKey, out var sharedDuties, out bool guardClass, out int capacity))
         {
-            case "porter":
-                def.Duties.Add(new CustomDuty(CustomDutyKind.DeliverMeals));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.TidyItems));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.FillWorkstations));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.HaulAllStorage));
-                return;
-            case "butcher":
-                def.Duties.Add(new CustomDuty(CustomDutyKind.Butcher));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.TidyItems));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.HaulAllStorage));
-                return;
-            case "jailor":
-                def.Duties.Add(new CustomDuty(CustomDutyKind.Jailor));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.CorpseDisposal));
-                return;
-            case "patrol":
-                def.GuardClass = true;
-                def.Duties.Add(new CustomDuty(CustomDutyKind.TownPatrol));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.FirstAid));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.CorpseDisposal));
-                return;
-            case "captain":
-                def.GuardClass = true;
-                def.Duties.Add(new CustomDuty(CustomDutyKind.GuardCaptain));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.TownPatrol));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.FirstAid));
-                return;
-            case "warden":
-                def.GuardClass = true;
-                def.Duties.Add(new CustomDuty(CustomDutyKind.GuardCaptain));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.Jailor));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.TownPatrol));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.CorpseDisposal));
-                return;
-            case "handler":
-                def.Duties.Add(new CustomDuty(CustomDutyKind.BeastHandler));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.Butcher));
-                return;
-            case "steward":
-                def.Capacity = 1;
-                def.Duties.Add(new CustomDuty(CustomDutyKind.StewardDuties));
-                return;
-            case "medic":
-                def.Duties.Add(new CustomDuty(CustomDutyKind.FirstAid));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.Robotics));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.Rescue));
-                return;
-            case "engineer":
-                def.Duties.Add(new CustomDuty(CustomDutyKind.Engineer));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.TidyItems));
-                return;
-            case "farmer":
-                def.Duties.Add(new CustomDuty(CustomDutyKind.TownFarming));
-                def.Duties.Add(new CustomDuty(CustomDutyKind.HaulAllStorage));
-                return;
+            def.GuardClass = guardClass;
+            if (capacity > 0) def.Capacity = capacity;
+            for (int i = 0; i < sharedDuties.Length; i++)
+                def.Duties.Add(new CustomDuty(sharedDuties[i]));
+            return;
         }
 
         if (baselineKey.StartsWith("gate:", StringComparison.Ordinal))
@@ -1619,23 +1569,8 @@ public sealed partial class FiefdomSystem
         return ok && stock.HasRoomIn(Carried, item);
     }
 
-    bool IsEligibleForWorkerUnload(World world, ulong id, CharacterId c, CharacterCold cold, int slot, PlayerTown town, CharacterTask task)
-    {
-        if (cold.InCombat || cold.Fleeing || cold.IsImprisoned || cold.SlaveState != 0) return false;
-        if (!cold.Carrying.IsNone || !cold.CarriedBy.IsNone || Orders.Holding(cold)) return false;
-        if (cold.InSomething == Meitou.Simulation.Locks.HeldState.Bed || task == CharacterTask.Sleep) return false;
-        if (PlayerOrders.Holds(world, slot) || InLentSquad(cold) || _mustered.ContainsKey(TownKeyOf(town)) || _musterActive.ContainsKey(c)) return false;
-        if (_hunts.ContainsKey(c) || OnErrand(id)) return false;
-        if (_traders.ContainsKey(id) || _traderTrips.ContainsKey(id) || _trips.ContainsKey(id) || _rounds.ContainsKey(id) || _butcherRounds.ContainsKey(id)) return false;
-        if (_jailorRounds.ContainsKey(id) || _handlerRounds.ContainsKey(id) || _caravanGuards.ContainsKey(id)) return false;
-        if (_patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id)) return false;
-        if (_corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id)) return false;
-        if (_treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id) || _stewardDuty.ContainsKey(id)) return false;
-        if (!InTown(world.Characters.Next[slot].Position, town)) return false;
-        return true;
-    }
-
-    static string TownKeyOf(PlayerTown town) => KeyOf(town) ?? "";
+    bool IsEligibleForWorkerUnload(World world, string townKey, ulong id, CharacterId c, CharacterCold cold, int slot, PlayerTown town) =>
+        CanRunWorkerUnload(world, townKey, id, c, slot, cold, town, alreadyUnloading: _unloadRounds.ContainsKey(id));
 
     /// <summary>
     /// Clears unneeded inventory clutter from town workers so their packs never clog up and block 5x5 Water fetches, crop harvests, or 7x1
@@ -1679,7 +1614,7 @@ public sealed partial class FiefdomSystem
             }
 
             var task = (CharacterTask)table.Next[slot].Task;
-            if (!IsEligibleForWorkerUnload(world, id, c, cold, slot, town, task))
+            if (!IsEligibleForWorkerUnload(world, res.Town, id, c, cold, slot, town))
             {
                 if (_unloadRounds.Remove(id) || cold.Jobs.Any(j => j.Type == (TaskType)UnloadRow))
                     DropRow(world, slot, cold, UnloadRow);
@@ -1753,22 +1688,8 @@ public sealed partial class FiefdomSystem
             if (cold.Jobs.Any(j => j.Type == (TaskType)UnloadRow))
                 DropRow(world, slot, cold, UnloadRow);
 
-            // Never interrupt active hauling, medical/robotics treatment, or non-routine role/external-mod jobs.
-            // Routine work (operating machines, resting, standing post, gate duty) yields so unneeded clutter is offloaded into town stock first.
-            if (task == CharacterTask.Haul || cold.HaulSite is not null
-                || task is CharacterTask.Treat or CharacterTask.Loot or CharacterTask.PickUp or CharacterTask.PutDown
-                    or CharacterTask.DeliverMaterials or CharacterTask.Attack)
-                continue;
+            // Arbiter already verified no higher-priority band or active haul/service round is running.
             bool onIdleRest = cold.Running is { Row: (TaskType)IdleRestRow or (TaskType)RestRow };
-            if (!onIdleRest && cold.Running is { } activeRun && activeRun.Row != TaskType.Idle)
-            {
-                bool yieldableModRow = activeRun.Row is (TaskType)StandPostRow or (TaskType)GateGuardRow or (TaskType)MerchantRow;
-                bool modListJob = activeRun.Source == TaskSource.Job
-                    && activeRun.Job >= 0 && activeRun.Job < cold.Jobs.Count
-                    && (int)activeRun.Row >= SimulationExtensions.FirstModCode;
-                if (modListJob && !yieldableModRow) continue;
-                if (IsHigherPriorityThanUnload(activeRun.Row) && activeRun.Runs(task)) continue;
-            }
 
             bool hasJobs = cold.Jobs.Count > 0 && (cold.Orders & CharacterOrders.Jobs) != 0;
             bool spaceBlocked = hasJobs && NeedsWorkRoom(world, cold, inv);
@@ -1905,10 +1826,10 @@ public sealed partial class FiefdomSystem
     /// Whether an idle/resting resident needs work room or carries unneeded clutter that <see cref="StepWorkerUnload"/> can immediately store or
     /// drop (real list jobs already preempt <see cref="IdleRestRow"/> directly through <see cref="DecisionSystem"/>).
     /// </summary>
-    bool ShouldLeaveIdleForWork(World world, int slot, ulong id, CharacterCold cold, PlayerTown town, CharacterTask task)
+    bool ShouldLeaveIdleForWork(World world, int slot, string townKey, ulong id, CharacterCold cold, PlayerTown town)
     {
         var c = world.Characters.IdOf(slot);
-        if (cold.Inventory is { } inv && IsEligibleForWorkerUnload(world, id, c, cold, slot, town, task))
+        if (cold.Inventory is { } inv && IsEligibleForWorkerUnload(world, townKey, id, c, cold, slot, town))
         {
             bool hasJobs = cold.Jobs.Count > 0 && (cold.Orders & CharacterOrders.Jobs) != 0;
             if (hasJobs && NeedsWorkRoom(world, cold, inv)) return true;
@@ -2116,35 +2037,7 @@ public sealed partial class FiefdomSystem
             }
             if (table.Cold(slot) is not { } cold || !IsHumanMember(world, cold)) continue;
 
-            if (_mustered.ContainsKey(res.Town) || OnErrand(id) || FindTown(world, res.Town) is not { } town)
-            {
-                _idleSince.Remove(id);
-                StopIdleLife(world, slot, cold);
-                continue;
-            }
-            if (cold.Medical is not { Dead: false, Incapacitated: false, Crawling: false } medical)
-            {
-                _idleSince.Remove(id);
-                StopIdleLife(world, slot, cold);
-                continue;
-            }
-
-            bool blocked = cold.InCombat || cold.Fleeing || cold.IsImprisoned || cold.SlaveState != 0
-                || !cold.Carrying.IsNone || !cold.CarriedBy.IsNone || Orders.Holding(cold)
-                || NeedsToEatForRest(cold, id)
-                || cold.InSomething == Meitou.Simulation.Locks.HeldState.Bed
-                || table.Next[slot].Task == (byte)CharacterTask.Sleep
-                || PlayerOrders.Holds(world, slot)
-                || InLentSquad(cold)
-                || _rounds.ContainsKey(id) || _butcherRounds.ContainsKey(id) || _jailorRounds.ContainsKey(id) || _handlerRounds.ContainsKey(id) || _unloadRounds.ContainsKey(id)
-                || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id)
-                || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id)
-                || _stewardDuty.ContainsKey(id) || _patrolWalks.ContainsKey(id) || _gatePostActive.ContainsKey(id) || _musterActive.ContainsKey(c)
-                || IsGateGuard(id) || _patrolGuards.ContainsKey(id)
-                || _traders.ContainsKey(id) || _caravanGuards.ContainsKey(id)
-                || _patrolLeaders.ContainsKey(id) || _roadGuards.ContainsKey(id)
-                || CustomDutyActive(world, id, CustomDutyKind.TownPatrol);
-            if (blocked || !InTown(table.Next[slot].Position, town))
+            if (FindTown(world, res.Town) is not { } town || !CanRunIdleLife(world, res.Town, id, c, slot, cold, town))
             {
                 _idleSince.Remove(id);
                 StopIdleLife(world, slot, cold);
@@ -2160,20 +2053,6 @@ public sealed partial class FiefdomSystem
 
             var task = (CharacterTask)table.Next[slot].Task;
 
-            // Never steal a character whose running provenance is currently running their task, or is an active mod list job
-            // (such as MerchantRow, StandPostRow, or external mod jobs that stand at their post in CharacterTask.Idle).
-            if (cold.Running is { } activeRun && activeRun.Row != (TaskType)IdleRestRow && activeRun.Row != TaskType.Idle)
-            {
-                bool modListJob = activeRun.Source == TaskSource.Job
-                    && activeRun.Job >= 0 && activeRun.Job < cold.Jobs.Count
-                    && (int)activeRun.Row >= SimulationExtensions.FirstModCode;
-                if (activeRun.Runs(task) || modListJob)
-                {
-                    _idleSince.Remove(id);
-                    continue;
-                }
-            }
-
             bool hasWorkJobs = cold.Jobs.Count > 0 && (cold.Orders & CharacterOrders.Jobs) != 0 && ResidentOnShiftNow(world, id, res.Town);
             long stagger = (long)(Rng.Hash(world.Seed, id, RollPurpose, 0x1D11u) % 180);
             long phased = nowTick + stagger;
@@ -2186,7 +2065,7 @@ public sealed partial class FiefdomSystem
                 bool badSeat = task == CharacterTask.Operate
                     && (string.IsNullOrEmpty(cold.OperateSite) || !IsSeatStillValidForRest(world, town, cold.OperateSite));
                 bool windowOver = phased % 900 < SettlerEvery;
-                bool workWaiting = ShouldLeaveIdleForWork(world, slot, id, cold, town, task);
+                bool workWaiting = ShouldLeaveIdleForWork(world, slot, res.Town, id, cold, town);
                 if (arrived || badSeat || windowOver || cold.PathFailed || workWaiting)
                 {
                     TaskStart.End(world, slot, TaskEnd.Done);
@@ -2205,7 +2084,7 @@ public sealed partial class FiefdomSystem
                 continue;
             }
 
-            if (ShouldLeaveIdleForWork(world, slot, id, cold, town, task))
+            if (ShouldLeaveIdleForWork(world, slot, res.Town, id, cold, town))
             {
                 _idleSince.Remove(id);
                 DecisionSystem.Request(cold);
@@ -2303,10 +2182,7 @@ public sealed partial class FiefdomSystem
         }
         if (!hasGate && !hasPatrol && !def.EffectiveGuardClass) return;
 
-        bool busy = cold.InCombat || cold.Medical is { Incapacitated: true } || cold.IsImprisoned || _mustered.ContainsKey(res.Town)
-            || _jailorRounds.ContainsKey(id) || _rounds.ContainsKey(id) || _butcherRounds.ContainsKey(id) || _handlerRounds.ContainsKey(id)
-            || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _treating.ContainsKey(id)
-            || _kitTrips.ContainsKey(id) || _bedHealing.ContainsKey(id);
+        bool busy = !CanStartAssignedDuty(world, res.Town, id, c, slot, cold, allowWakeFromBedOrder: true);
 
         if (!on && def.EffectiveGuardClass)
         {
@@ -2342,55 +2218,23 @@ public sealed partial class FiefdomSystem
             }
             if (rank < GuardsPerGate)
             {
-                if (world.Tick % 150 == 0 || !_gatePostActive.ContainsKey(id))
-                {
-                    var (spots, outDir) = GateFlankSpots(world, town, gateSite);
-                    float facingYaw = MathF.Atan2(outDir.X, outDir.Y);
-                    _gatePostActive[id] = (spots[rank], facingYaw);
-                }
-                int ggIdx = cold.Jobs.FindIndex(j => j.Type == (TaskType)GateGuardRow);
-                if (ggIdx < 0)
-                {
-                    cold.Jobs.Add(new PermaJob((TaskType)GateGuardRow, gateSiteId));
-                    cold.Orders |= CharacterOrders.Jobs;
-                    DecisionSystem.Request(cold);
-                }
-                else if (cold.Jobs[ggIdx].Site != gateSiteId)
-                {
-                    cold.Jobs[ggIdx] = new PermaJob((TaskType)GateGuardRow, gateSiteId);
-                }
-                if (cold.Running is { Row: (TaskType)GateGuardRow } && _gatePostActive.TryGetValue(id, out var post))
-                {
-                    var pos = world.Characters.Next[slot].Position;
-                    float dist = Vector2.Distance(new(pos.X, pos.Z), new(post.Spot.X, post.Spot.Z));
-                    if (dist <= 12f) world.Characters.Next[slot].Yaw = post.OutYaw;
-                }
+                var (spot, outYaw) = (world.Tick % 150 == 0 || !_gatePostActive.TryGetValue(id, out var existing))
+                    ? ComputeGateRankPost(world, town, gateSite, rank)
+                    : existing;
+                StepUnifiedGateGuardPost(world, id, slot, cold, gateSiteId, spot, outYaw, insertAtTop: false, woke: false);
                 return;
             }
             if (_gatePostActive.Remove(id)) DropGateGuardJob(world, slot, cold);
         }
 
-        if (hasPatrol && on && !busy && world.Tick % 120 == 0
-            && !AiSystem.WeighsGoal(world, slot, TaskType.PatrolTown)
-            && world.Characters.Next[slot].Task == (byte)CharacterTask.Idle && !PlayerOrders.Holds(world, slot))
-        {
-            var stops = new List<(string Id, Vector3 Pos)>();
-            foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
-            {
-                if (site.Ruined) continue;
-                bool isGate = GateRecords.Contains(site.Record);
-                if (!RuleRecords.Contains(site.Record) && !isGate) continue;
-                stops.Add((site.Id, isGate ? GateRallyPoint(world, town, site) : site.Position));
-            }
-            if (stops.Count > 0)
-            {
-                stops.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
-                int idx = (int)((world.Tick / 120 + (long)(id % 97)) % stops.Count);
-                var goal = stops[idx].Pos;
-                _patrolWalks[id] = goal;
-                world.GiveOrder(c, TaskType.MoveCusOrdered, point: goal);
-            }
-        }
+        if (hasPatrol && on && !busy && world.Tick % 120 == 0)
+            StepUnifiedPatrolWalk(world, town, id, c, slot, useStepCounter: false);
+    }
+
+    static (Vector3 Spot, float OutYaw) ComputeGateRankPost(World world, PlayerTown town, BuildSite gateSite, int rank)
+    {
+        var (spots, outDir) = GateFlankSpots(world, town, gateSite);
+        return (spots[rank], MathF.Atan2(outDir.X, outDir.Y));
     }
 
     /// <summary>

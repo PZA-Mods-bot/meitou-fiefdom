@@ -773,7 +773,7 @@ public sealed partial class FiefdomSystem
     /// whether someone is idle) switches over it, and the compiler refuses a switch that leaves a role out, so a new role is added here and then
     /// wherever the build points.
     /// </summary>
-    enum TownRole : byte { None, Post, Guard, GateGuard, Porter, Jailor, Trader, CaravanGuard, BeastHandler, PatrolLeader, RoadGuard, Steward, CustomJob }
+    internal enum TownRole : byte { None, Post, Guard, GateGuard, Porter, Jailor, Trader, CaravanGuard, BeastHandler, PatrolLeader, RoadGuard, Steward, CustomJob }
 
     /// <summary>
     /// The role resident <paramref name="id"/> holds (assigning one role clears the others, so there is at most one).

@@ -1272,24 +1272,26 @@ public sealed partial class FiefdomSystem
                 if (isCustom) DropRow(world, slot, cold, BeastHandlerRow);
                 continue;
             }
-            if (cold.InCombat || cold.Medical.Incapacitated) continue;
             if (FindTown(world, key) is not { } town) continue;
 
-            cold.Orders |= CharacterOrders.Jobs;
-            if (!cold.Jobs.Any(j => j.Type == (TaskType)BeastHandlerRow))
-                cold.Jobs.Add(new PermaJob((TaskType)BeastHandlerRow, ""));
+            SyncDutyRow(world, slot, cold, BeastHandlerRow, active: true);
 
             if (!_handlerRounds.TryGetValue(id, out var round))
             {
-                // Built-in handlers finish an active butcher round before starting a new animal care round (custom-job duties stay hermetic).
-                if (!isCustom && _butcherRounds.ContainsKey(id)) continue;
+                // Built-in handlers finish an active butcher round before starting a new animal care round; custom jobs follow their ordered duty priority.
+                if (!CanStartAssignedDuty(world, key, id, c, slot, cold, requestingCustomDuty: isCustom ? CustomDutyKind.BeastHandler : null)) continue;
                 round = PlanHandlerRound(world, town, key, id, table.Next[slot].Position, cold.Inventory);
                 if (round is not null)
                 {
+                    if (isCustom) CancelLowerRankedDutyRounds(world, id, slot, cold, CustomDutyKind.BeastHandler);
                     _handlerRounds[id] = round;
                     WakeForDuty(world, c, slot, cold, id);
                 }
                 else continue;
+            }
+            else if (!CanContinueAssignedDuty(world, key, id, c, slot, cold))
+            {
+                continue;
             }
             else if (cold.OrderQueue.Front is { Row: TaskType.UseBed })
             {
