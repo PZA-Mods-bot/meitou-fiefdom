@@ -1662,9 +1662,7 @@ public sealed partial class FiefdomSystem
         _patrols.Clear();
         _benchedRoadGuards.Clear();
         _patrolsStayOut.Clear();
-        _threatSeen.Clear();
         _seedThreats = true;
-        _patrolSquads.Clear();
     }
 
     void HashPatrols(ref StateHasher hasher)

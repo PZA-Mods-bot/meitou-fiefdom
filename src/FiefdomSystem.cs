@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// The save data's format number. Each format adds to the one before and older ones still load; FEATURES.md "How it is built" lists what
     /// each adds.
     /// </summary>
-    const int SaveVersion = 41;
+    internal const int SaveVersion = 41;
 
     /// <summary>
     /// How often, in ticks, simulation pruning runs and the view is rebuilt while the Town window is open (or in multiplayer).
@@ -590,63 +590,13 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     {
         _hookWorld = world;
         Volatile.Write(ref s_uiSystem, this);
-        InvalidateWorldIndex();
+        ClearTransientRuntimeState();
         ConnectDynamicNamesFromWorld(world);
-        _brokenDecisions.Clear();
-        _brokenCrime.Clear();
-        _brokenCageFilters.Clear();
-        _brokenExecutions.Clear();
-        _executionRetry.Clear();
-        _testingThieves.Clear();
         FiefdomApi.UnregisterCrime(TestingCrimeId);
-        _reportedRoles.Clear();
-        _lastResidentStatus.Clear();
         foreach (var (rid, rrec) in _residents)
             _lastResidentStatus[rid] = ResidentStatusOf(world, rid, rrec.Town);
         FiefdomApi.Bind(world, this);
         _dirty = true;
-        _platoons.Clear();
-        _walking.Clear();
-        _seenStates.Clear();
-        _lastDistance.Clear();
-        _trips.Clear();
-        _kitTripAmmo.Clear();
-        _kitFetchedHoldUntil.Clear();
-        _animalBoxSkip.Clear();
-        ClearRunnersRuntime();
-        _idleSince.Clear();
-        ClearUnloadRuntime();
-        _squadOptionsSent.Clear();
-        _cosmeticWalking.Clear();
-        _jailorRounds.Clear();
-        _captiveJobs.Clear();
-        _captiveRetry.Clear();
-        _noCarryOut.Clear();
-        _reachFails.Clear();
-        _corpseCarryFails.Clear();
-        _cageFails.Clear();
-        _patrolWalks.Clear();
-        _gatePostActive.Clear();
-        _gateRetry.Clear();
-        _mustered.Clear();
-        _musterActive.Clear();
-        _musterRetry.Clear();
-        _foughtTown.Clear();
-        _nearSince.Clear();
-        _haulHeldLogged.Clear();
-        _musterHeldLogged.Clear();
-        _lastFight.Clear();
-        _slaveUnwatchedSince.Clear();
-        _traderCooldown.Clear();
-        _caravanReturnWalk.Clear();
-        _kitTripAmmo.Clear();
-        _kitFetchedHoldUntil.Clear();
-        _bedHealing.Clear();
-        _bedHealingReloadPending = true;
-        _bedRedirected.Clear();
-        _customOnShift.Clear();
-        _hireTalkBySeat.Clear();
-        _caravanLook = 0;
         _reattach = true;
         Interlocked.Exchange(ref s_viewRequested, 0);
         ResetStoreCache();
@@ -899,6 +849,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     public void Read(Stream stream)
     {
         using var r = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        ClearTransientRuntimeState();
         _rules.Clear();
         _marks.Clear();
         _towns.Clear();
@@ -906,7 +857,6 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _residents.Clear();
         _starvingSince.Clear();
         _pendingDismiss.Clear();
-        _lastResidentStatus.Clear();
         _holders.Clear();
         _sells.Clear();
         _carrying.Clear();
@@ -915,7 +865,6 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _lineSexRules.Clear();
         _pay.Clear();
         _runners.Clear();
-        _rounds.Clear();
         _given.Clear();
         _shareOwed.Clear();
         _sharesToday.Clear();
@@ -924,34 +873,13 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _lent.Clear();
         _titles.Clear();
         _cosmeticPosts.Clear();
-        _cosmeticWalking.Clear();
         _jailors.Clear();
-        _jailorRounds.Clear();
-        _captiveJobs.Clear();
-        _captiveRetry.Clear();
-        _noCarryOut.Clear();
-        _reachFails.Clear();
-        _corpseCarryFails.Clear();
-        _cageFails.Clear();
-        _patrolWalks.Clear();
         _patrolGuards.Clear();
         _gateGuards.Clear();
-        _gatePostActive.Clear();
-        _gateRetry.Clear();
-        _mustered.Clear();
-        _musterActive.Clear();
-        _musterRetry.Clear();
-        _foughtTown.Clear();
-        _nearSince.Clear();
-        _haulHeldLogged.Clear();
-        _musterHeldLogged.Clear();
-        _lastFight.Clear();
         _slaves.Clear();
-        _slaveUnwatchedSince.Clear();
         _townSlaveOwners = [];
         _publishedView = FiefdomView.Empty;
         _charTitles = [];
-        InvalidateWorldIndex();
         if (IsUiSystem)
         {
             MapHiddenCharacters = [];
@@ -961,9 +889,6 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         }
         _animals.Clear();
         _handlers.Clear();
-        _handlerRounds.Clear();
-        _animalBoxSkip.Clear();
-        _animalTrainedTick.Clear();
         _packManifests.Clear();
         _packCargoRepairPending = true;
         _traders.Clear();
@@ -976,29 +901,17 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _sentences.Clear();
         _policySentences.Clear();
         _enslavedAt.Clear();
-        _executions.Clear();
-        _stewardDuty.Clear();
-        _sentenceOutSince.Clear();
         ClearCrimeState();
         ClearBedState();
         ClearCustomJobState();
-        ClearRunnersRuntime();
         _errands.Clear();
         _caravanTradedAt.Clear();
-        _caravanLook = 0;
         _caravansFromOldSave = false;
         _caravanAnimalsFromOldSave = false;
         _traderTrips.Clear();
-        _traderCooldown.Clear();
-        _caravanReturnWalk.Clear();
-        _kitTripAmmo.Clear();
-        _kitFetchedHoldUntil.Clear();
-        _bedHealing.Clear();
-        _bedHealingReloadPending = true;
         _directTakingsToday.Clear();
         _traderProfitToday.Clear();
         _yesterdayTakings.Clear();
-        _hireTalkBySeat.Clear();
         _loadedLent = null;
         _nextLentKey = 1;
         _adoptJobs = false;

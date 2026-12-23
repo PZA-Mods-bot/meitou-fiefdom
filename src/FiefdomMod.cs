@@ -1,8 +1,11 @@
+using System.Runtime.CompilerServices;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Modding;
 using Meitou.Simulation;
+
+[assembly: InternalsVisibleTo("Fiefdom.Tests")]
 
 namespace Fiefdom;
 

@@ -2490,13 +2490,6 @@ public sealed partial class FiefdomSystem
     {
         _customJobs.Clear();
         _customJobHolders.Clear();
-        _customOnShift.Clear();
-        _townSeatsTick = -1;
-        _townSeatsByTown.Clear();
-        _townStrollTick = -1;
-        _townStrollByTown.Clear();
-        _idleSince.Clear();
-        ClearUnloadRuntime();
     }
 
     void WriteCustomJobs(BinaryWriter w)

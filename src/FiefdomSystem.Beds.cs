@@ -485,7 +485,6 @@ public sealed partial class FiefdomSystem : IBedFilter
     {
         _forbiddenBeds.Clear();
         _bedOwners.Clear();
-        _bedRedirected.Clear();
     }
 
     void WriteBeds(BinaryWriter w)
