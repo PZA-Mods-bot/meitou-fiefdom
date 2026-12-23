@@ -191,6 +191,15 @@ sealed partial class FiefdomUi
                 _ => "Off",
             }) + " v", town.Loot != LootRule.Off, "dd:loot", 128f);
 
+        if (town.SisterTowns.Count > 0 || town.OverflowPrisonerTown.Length > 0)
+        {
+            string ovLabel = town.OverflowPrisonerTownName.Length > 0 ? town.OverflowPrisonerTownName : "None";
+            AddTogglePolicyRow("pol-overflow-prison", "policy-overflow-prison-lbl", "policy-overflow-prison",
+                "Overflow prison camp",
+                "When local cages fill up, escort excess prisoners and slaves to this sister town whenever it has free cages.",
+                FitText(ovLabel + " v", 124f, SmallButtonScale), town.OverflowPrisonerTown.Length > 0, "dd:overflow-prison", 136f);
+        }
+
         if (lawShown)
         {
             AddTogglePolicyRow("pol-r3", "policy-law-lbl", "policy-law-dd",

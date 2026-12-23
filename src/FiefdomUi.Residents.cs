@@ -523,17 +523,31 @@ sealed partial class FiefdomUi
                     Placement = P(UiLength.Fill, 26f), Style = i % 2 == 0 ? keys.RowEven : keys.RowOdd,
                 };
                 string factionPlain = pr.Faction.Length == 0 ? "" : $" · {pr.Faction}{(pr.Enemy ? " (enemy)" : "")}";
-                string prFull = $"{pr.Name}{factionPlain} · {SentenceText(pr, town)}";
-                string prFit = FitText(prFull, rowW - 210f, 0.90f);
+                bool canSendPrisoner = town.SisterTowns.Count > 0;
+                float prBtnsW = canSendPrisoner ? 286f : 206f;
+                string xferNote = pr.TransferTo.Length > 0 ? FiefdomText.T($" · Transfer: {pr.TransferTo}") : "";
+                string prFull = $"{pr.Name}{factionPlain} · {SentenceText(pr, town)}{xferNote}";
+                string prFit = FitText(prFull, rowW - prBtnsW - 4f, 0.90f);
                 int prDot = prFit.IndexOf(" · ", StringComparison.Ordinal);
                 string prStyled = prDot >= 0
                     ? $"{HexBright}{Esc(prFit[..prDot])} {HexDim}{Esc(prFit[(prDot + 1)..])}"
                     : $"{HexBright}{Esc(prFit)}";
                 row.Children.Add(new UiNode(keys.Node($"res-prisoner-{i}"), UiNodeKind.Label)
                 {
-                    Placement = P(new UiLength(-206f, 1f), 24f, 8f, 1f), Style = keys.Text,
+                    Placement = P(new UiLength(-prBtnsW, 1f), 24f, 8f, 1f), Style = keys.Text,
                     Text = prStyled, Tooltip = prFit != prFull ? Esc(prFull) : "",
                 });
+                if (canSendPrisoner)
+                {
+                    bool inTransit = pr.TransferTo.StartsWith("In transit", StringComparison.Ordinal);
+                    row.Children.Add(new UiNode(keys.Node($"res-prisoner-xfer-{i}"), UiNodeKind.Button)
+                    {
+                        Placement = P(74f, 20f, Right: 202f, Top: 3f), Style = pr.TransferTo.Length > 0 ? keys.SmallChosen : keys.Small,
+                        Text = inTransit ? "In transit" : (pr.TransferTo.Length > 0 ? "Queued v" : "Transfer v"),
+                        Tooltip = inTransit ? Esc(pr.TransferTo) : "Send this prisoner to a sister Fiefdom town via escorted prisoner convoy",
+                        Action = inTransit ? "" : keys.Do, Argument = inTransit ? "" : $"dd:transfer-prisoner:{i}",
+                    });
+                }
                 row.Children.Add(new UiNode(keys.Node($"res-sentence-{i}"), UiNodeKind.Button)
                 {
                     Placement = P(126f, 20f, Right: 70f, Top: 3f), Style = pr.ByPlayer ? keys.SmallChosen : keys.Small,
@@ -655,17 +669,31 @@ sealed partial class FiefdomUi
                     {
                         Placement = P(UiLength.Fill, 26f), Style = i % 2 == 0 ? keys.RowEven : keys.RowOdd,
                     };
-                    string slFull = $"{s.Name} · {s.Status}";
-                    string slFit = FitText(slFull, rowW - 88f, 0.90f);
+                    bool canSendSlave = town.SisterTowns.Count > 0;
+                    float slBtnsW = canSendSlave ? 166f : 84f;
+                    string slXfer = s.TransferTo.Length > 0 ? FiefdomText.T($" · Transfer: {s.TransferTo}") : "";
+                    string slFull = $"{s.Name} · {s.Status}{slXfer}";
+                    string slFit = FitText(slFull, rowW - slBtnsW - 4f, 0.90f);
                     int slDot = slFit.IndexOf(" · ", StringComparison.Ordinal);
                     string slStyled = slDot >= 0
                         ? $"{HexBright}{Esc(slFit[..slDot])} {HexDim}{Esc(slFit[(slDot + 1)..])}"
                         : $"{HexBright}{Esc(slFit)}";
                     row.Children.Add(new UiNode(keys.Node($"res-slave-{i}"), UiNodeKind.Label)
                     {
-                        Placement = P(new UiLength(-84f, 1f), 24f, 8f, 1f), Style = keys.Text,
+                        Placement = P(new UiLength(-slBtnsW, 1f), 24f, 8f, 1f), Style = keys.Text,
                         Text = slStyled, Tooltip = slFit != slFull ? slFull : "",
                     });
+                    if (canSendSlave)
+                    {
+                        bool inTransit = s.TransferTo.StartsWith("In transit", StringComparison.Ordinal);
+                        row.Children.Add(new UiNode(keys.Node($"res-slave-xfer-{i}"), UiNodeKind.Button)
+                        {
+                            Placement = P(78f, 20f, Right: 76f, Top: 3f), Style = s.TransferTo.Length > 0 ? keys.SmallChosen : keys.Small,
+                            Text = inTransit ? "In transit" : (s.TransferTo.Length > 0 ? "Queued v" : "Transfer v"),
+                            Tooltip = inTransit ? Esc(s.TransferTo) : "March this enslaved worker to a sister Fiefdom town under guard escort",
+                            Action = inTransit ? "" : keys.Do, Argument = inTransit ? "" : $"dd:transfer-slave:{i}",
+                        });
+                    }
                     row.Children.Add(new UiNode(keys.Node($"res-free-slave-{i}"), UiNodeKind.Button)
                     {
                         Placement = P(68f, 20f, Right: 4f, Top: 3f), Style = keys.Small, Text = "Free", Action = keys.Do, Argument = $"free-slave:{IdText(s.Id)}",

@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// The save data's format number. Each format adds to the one before and older ones still load; FEATURES.md "How it is built" lists what
     /// each adds.
     /// </summary>
-    internal const int SaveVersion = 41;
+    internal const int SaveVersion = 42;
 
     /// <summary>
     /// How often, in ticks, simulation pruning runs and the view is rebuilt while the Town window is open (or in multiplayer).
@@ -282,7 +282,9 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
                     ApplyCloseHireTalk(world, cht);
                     break;
                 default:
-                    if (!ApplyCrimeCommand(world, command) && !ApplyBedCommand(world, command) && !ApplyActionCommand(world, command) && !ApplyStorageBatchCommand(world, command))
+                    if (!ApplyCrimeCommand(world, command) && !ApplyBedCommand(world, command) && !ApplyActionCommand(world, command)
+                        && !ApplyStorageBatchCommand(world, command) && !ApplyCaravanRouteCommand(world, command)
+                        && !ApplyPrisonerConvoyCommand(world, command))
                         ApplyCustomJobCommand(world, command);
                     break;
             }
@@ -503,6 +505,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             StepCorpseDisposal(world);
             StepCaptives(world);
             StepTraders(world);
+            StepPrisonerConvoys(world);
             StepPolicies(world);
             StepAnimals(world);
             StepCrimes(world);
@@ -591,6 +594,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         _hookWorld = world;
         Volatile.Write(ref s_uiSystem, this);
         ClearTransientRuntimeState();
+        RebuildConvoyRuntimeCaches();
         ConnectDynamicNamesFromWorld(world);
         FiefdomApi.UnregisterCrime(TestingCrimeId);
         foreach (var (rid, rrec) in _residents)
@@ -840,6 +844,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         }
         w.Write(_pendingDismiss.Count);
         foreach (ulong pid in _pendingDismiss) w.Write(pid);
+        WritePrisonerConvoys(w);
     }
 
     /// <summary>
@@ -904,6 +909,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         ClearCrimeState();
         ClearBedState();
         ClearCustomJobState();
+        ClearPrisonerConvoyState();
         _errands.Clear();
         _caravanTradedAt.Clear();
         _caravansFromOldSave = false;
@@ -1002,7 +1008,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             for (int n = r.ReadInt32(); n > 0; n--) _cosmeticPosts.Add(r.ReadString());
             for (int n = r.ReadInt32(); n > 0; n--) _jailors[r.ReadUInt64()] = r.ReadString();
             for (int n = r.ReadInt32(); n > 0; n--) _traders[r.ReadUInt64()] = r.ReadString();
-            for (int n = r.ReadInt32(); n > 0; n--) _traderTrips[r.ReadUInt64()] = TraderTrip.Read(r);
+            for (int n = r.ReadInt32(); n > 0; n--) _traderTrips[r.ReadUInt64()] = TraderTrip.Read(r, version);
             for (int n = r.ReadInt32(); n > 0; n--) _directTakingsToday[r.ReadString()] = r.ReadInt64();
             for (int n = r.ReadInt32(); n > 0; n--) _traderProfitToday[r.ReadString()] = r.ReadInt64();
             for (int n = r.ReadInt32(); n > 0; n--) _yesterdayTakings[r.ReadString()] = new TownTakings(r.ReadInt64(), r.ReadInt64(), r.ReadInt64());
@@ -1060,6 +1066,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             }
         if (version >= 41)
             for (int n = r.ReadInt32(); n > 0; n--) _pendingDismiss.Add(r.ReadUInt64());
+        if (version >= 42)
+            ReadPrisonerConvoys(r);
         _dirty = true;
     }
 
@@ -1265,6 +1273,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         HashRoads(ref hasher);
         HashCaravanTrade(ref hasher);
         HashErrands(ref hasher);
+        HashPrisonerConvoys(ref hasher);
     }
 
     #endregion

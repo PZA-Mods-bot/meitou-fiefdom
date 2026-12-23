@@ -646,6 +646,27 @@ sealed partial class FiefdomUi
                 string leader = cv.Leader.Length > 0 ? cv.Leader : "no trader";
                 AddWrappedLines(into, keys, $"insp-caravan-{cv.Number}",
                     FiefdomText.T($"Caravan {cv.Number}: {leader}, {CaravanCounts(cv)} · {where}"), inspW, keys.Text, 0.90f, 18f);
+                var rrow = new UiNode(keys.Node($"insp-caravan-rrow-{cv.Number}")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+                float routeW = cv.IsSupplyRoute ? MathF.Floor((inspW - 6f) * 0.54f) : inspW;
+                string routeLbl = FitText(FiefdomText.T($"Route: {cv.DestinationName} v"), routeW - 10f, SmallButtonScale);
+                rrow.Children.Add(new UiNode(keys.Node($"insp-caravan-route-{cv.Number}"), UiNodeKind.Button)
+                {
+                    Placement = P(routeW, 22f, 0f, 1f), Style = cv.Destination.Length > 0 ? keys.SmallChosen : keys.Small,
+                    Text = Esc(routeLbl), Tooltip = FiefdomText.T($"Set destination or inter-town supply route for Caravan {cv.Number}"),
+                    Action = keys.Do, Argument = $"dd:caravan-route:{cv.Number}",
+                });
+                if (cv.IsSupplyRoute)
+                {
+                    float retW = inspW - routeW - 6f;
+                    string retText = cv.ReturnGoods == Goods.None ? "Backhaul: None v" : FiefdomText.T($"Backhaul: {FiefdomSystem.GoodsSummary(cv.ReturnGoods)} v");
+                    rrow.Children.Add(new UiNode(keys.Node($"insp-caravan-ret-{cv.Number}"), UiNodeKind.Button)
+                    {
+                        Placement = P(retW, 22f, routeW + 6f, 1f), Style = cv.ReturnGoods != Goods.None ? keys.SmallChosen : keys.Small,
+                        Text = Esc(FitText(retText, retW - 10f, SmallButtonScale)), Tooltip = "Choose surplus goods to haul back from the destination town",
+                        Action = keys.Do, Argument = $"dd:caravan-return:{cv.Number}",
+                    });
+                }
+                into.Children.Add(rrow);
             }
         }
         else if (line.Kind is PostKind.Machine or PostKind.Turret or PostKind.Offer or PostKind.Custom or PostKind.Cosmetic)

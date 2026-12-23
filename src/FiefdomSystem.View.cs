@@ -75,7 +75,12 @@ public sealed record FiefdomView(
 }
 
 /// <summary>
-/// One friendly NPC town selectable as a destination for town traders.
+/// One sister Fiefdom town of the same faction eligible for supply convoys and prisoner/slave transfers.
+/// </summary>
+public sealed record SisterTownOption(string Key, string Name, int Distance, int FreeCages);
+
+/// <summary>
+/// One friendly NPC town (or sister Fiefdom town prefixed with <c>fiefdom:</c>) selectable as a destination for town traders.
 /// </summary>
 public sealed record TradeTownOption(string Id, string Name, int Distance, string Region = "");
 
@@ -222,6 +227,18 @@ public sealed record TownView(
 
     /// <summary>Per-building Town Stock vs Private storage counts for batch storage controls.</summary>
     public IReadOnlyList<BuildingBoxSummary> BuildingBoxes { get; init; } = [];
+
+    /// <summary>Sister Fiefdom towns of the same faction available for inter-town supply routes and prisoner/slave transfer convoys.</summary>
+    public IReadOnlyList<SisterTownOption> SisterTowns { get; init; } = [];
+
+    /// <summary>Optional overflow prisoner camp town key (empty: disabled).</summary>
+    public string OverflowPrisonerTown { get; init; } = "";
+
+    /// <summary>Display name of <see cref="OverflowPrisonerTown"/>, or empty when none.</summary>
+    public string OverflowPrisonerTownName { get; init; } = "";
+
+    /// <summary>Number of active outgoing or incoming prisoner/slave transfer convoys involving this town.</summary>
+    public int ActivePrisonerConvoys { get; init; }
 }
 
 /// <summary>
@@ -233,7 +250,8 @@ public sealed record CrimeLine(int Serial, string CulpritName, string Offense, s
 /// One prisoner in the town's cages: who they are, whether their faction is the player's enemy, and their sentence (none: the steward decides)
 /// and who gave it.
 /// </summary>
-public sealed record PrisonerLine(CharacterId Id, string Name, string Faction, bool Enemy, Sentence Sentence, bool ByPlayer, bool ByPolicy = false);
+public sealed record PrisonerLine(CharacterId Id, string Name, string Faction, bool Enemy, Sentence Sentence, bool ByPlayer, bool ByPolicy = false,
+    string TransferTo = "", ulong LastingId = 0);
 
 /// <summary>
 /// One settled town animal for the Residents tab and animal role pickers.
@@ -243,7 +261,7 @@ public sealed record AnimalLine(CharacterId Id, string Name, string Race, string
 /// <summary>
 /// One enslaved town worker: who they are and what they are currently doing (working a machine, returning to cage, caged, or escaped).
 /// </summary>
-public sealed record SlaveLine(CharacterId Id, string Name, string Status);
+public sealed record SlaveLine(CharacterId Id, string Name, string Status, string TransferTo = "", ulong LastingId = 0);
 
 /// <summary>
 /// A race (people or animals) or a faction for the Policies tab: its string id and name, whether the guards attack it on sight, when it was last
@@ -397,6 +415,18 @@ public sealed record CaravanLine(int Number, string Leader, int Guards, bool App
     /// Whether the caravan is out (loading for a run, on one, or any of its people outside the town), so nobody can be moved into or out of it.
     /// </summary>
     public bool Away { get; init; }
+
+    /// <summary>Optional per-caravan route override id (empty: town default; <c>fiefdom:&lt;key&gt;</c>: player supply route).</summary>
+    public string Destination { get; init; } = "";
+
+    /// <summary>Display label of the caravan's effective route destination.</summary>
+    public string DestinationName { get; init; } = "";
+
+    /// <summary>Return-leg backhaul goods categories for player supply convoys.</summary>
+    public Goods ReturnGoods { get; init; } = Goods.None;
+
+    /// <summary>Whether this caravan's effective destination is another Fiefdom town (supply convoy).</summary>
+    public bool IsSupplyRoute { get; init; }
 }
 
 /// <summary>
@@ -669,10 +699,32 @@ public sealed partial class FiefdomSystem
             else captain = "away";
         }
 
-        var tradeTowns = FriendlyTradeTowns(world, town)
-            .Take(12)
-            .Select(t => new TradeTownOption(t.Id, t.Name, (int)MathF.Round(t.Distance), RegionNameAt(t.Pos)))
-            .ToList();
+        var sisterTowns = new List<SisterTownOption>();
+        var originCentre = Centre(town);
+        foreach (var (otherTown, otherState) in LiveTowns(world))
+        {
+            if (otherState.Key == state.Key || otherTown.Owner != town.Owner) continue;
+            int dist = (int)MathF.Round(Vector2.Distance(originCentre, Centre(otherTown)));
+            sisterTowns.Add(new SisterTownOption(otherState.Key, otherTown.Name, dist, CountFreeTransferCages(world, otherTown, otherState.Key)));
+        }
+        sisterTowns.Sort(static (a, b) =>
+        {
+            int cmp = a.Distance.CompareTo(b.Distance);
+            return cmp != 0 ? cmp : StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
+        });
+
+        var tradeTowns = new List<TradeTownOption>(sisterTowns.Count + 12);
+        foreach (var st in sisterTowns)
+            tradeTowns.Add(new TradeTownOption(FormatPlayerTownDest(st.Key), st.Name, st.Distance, "Your town"));
+        foreach (var t in FriendlyTradeTowns(world, town).Take(12))
+            tradeTowns.Add(new TradeTownOption(t.Id, t.Name, (int)MathF.Round(t.Distance), RegionNameAt(t.Pos)));
+
+        int activeConvoys = 0;
+        foreach (var cv in _prisonerConvoys.Values)
+            if (cv.OriginTown == state.Key || cv.DestTown == state.Key) activeConvoys++;
+        string overflowName = state.OverflowPrisonerTown.Length > 0
+            ? (FindTown(world, state.OverflowPrisonerTown)?.Name ?? state.OverflowPrisonerTown)
+            : "";
 
         var animalLines = AnimalLines(world, state, out var freeAnimals);
         var stockRecords = TownStockRecordSet(world, town, out int stockBoxCount, out int foodUnits, out int firstAidKits, out int robotKits, out var stockBoxes);
@@ -698,6 +750,10 @@ public sealed partial class FiefdomSystem
             HealthAlerts = healthAlerts,
             StockReserves = BuildStockReserveSummary(world, town, state, foodUnits, firstAidKits, robotKits, stockBoxes),
             BuildingBoxes = BuildBuildingBoxSummaries(world, town),
+            SisterTowns = sisterTowns,
+            OverflowPrisonerTown = state.OverflowPrisonerTown,
+            OverflowPrisonerTownName = overflowName,
+            ActivePrisonerConvoys = activeConvoys,
         };
     }
 
@@ -1063,12 +1119,23 @@ public sealed partial class FiefdomSystem
         var caravanLines = new List<CaravanLine>();
         foreach (var cv in _caravans)
             if (cv.Town == state.Key)
+            {
+                string effDest = cv.Destination.Length > 0 ? cv.Destination : state.TraderDestination;
+                bool isSupply = IsPlayerTownDestination(effDest, out _);
+                string destLabel = cv.Destination.Length > 0
+                    ? ResolveDestinationLabel(world, town, cv.Destination)
+                    : (state.TraderDestination.Length > 0 ? ResolveDestinationLabel(world, town, state.TraderDestination) : "Town default");
                 caravanLines.Add(new CaravanLine(cv.Number, cv.Leader != 0 && _residents.TryGetValue(cv.Leader, out var lr) ? lr.Name : "",
                     cv.Members.Count, cv.Approved, cv.Leader != 0 ? TripStage(cv.Leader) : "",
                     CountInPool(cv.Animals, cv.Town, CaravanPool.PackAnimals), CountInPool(cv.Animals, cv.Town, CaravanPool.GuardAnimals))
                 {
                     Away = CaravanAway(world, cv, town),
+                    Destination = cv.Destination,
+                    DestinationName = destLabel,
+                    ReturnGoods = cv.ReturnGoods,
+                    IsSupplyRoute = isSupply,
                 });
+            }
         var traders = new List<HolderLine>();
         foreach (var (id, key) in _traders)
         {
@@ -1687,12 +1754,13 @@ public sealed partial class FiefdomSystem
             if (rec.Town != state.Key) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int s) || table.Cold(s) is not { Medical.Dead: false } cold) continue;
-            string status = cold.SlaveState >= 2 ? "escaped"
+            string status = IsCaptiveInTransit(id) ? "in prisoner convoy"
+                : cold.SlaveState >= 2 ? "escaped"
                 : cold.IsImprisoned ? "in cage"
                 : rec.WorkSite.Length > 0 && (world.Buildings.Find(rec.WorkSite) is not null || (Meitou.Simulation.Production.ProductionSystem.IsNatural(rec.WorkSite) && world.Machines.Find(rec.WorkSite) is not null))
                     ? FiefdomText.T($"working at {NameOfSite(world, rec.WorkSite)} (unpaid)")
                 : "returning to cage";
-            list.Add(new SlaveLine(c, cold.Name, status));
+            list.Add(new SlaveLine(c, cold.Name, status, CaptiveTransferDestLabel(world, id), id));
         }
         return list;
     }

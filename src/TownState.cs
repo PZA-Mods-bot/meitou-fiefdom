@@ -303,6 +303,11 @@ public sealed class TownState
     public int? InnPriceOverride { get; set; }
 
     /// <summary>
+    /// Optional sister Fiefdom town key receiving automatic overflow prisoner and slave transfers when this town's cages are full (saved in format 42).
+    /// </summary>
+    public string OverflowPrisonerTown { get; set; } = "";
+
+    /// <summary>
     /// Adds a fixed line to the news, dropping the oldest past <see cref="NewsLines"/>. Stored in English and translated when shown
     /// (<see cref="FiefdomText.ShowNews"/>).
     /// </summary>
@@ -416,6 +421,7 @@ public sealed class TownState
         w.Write(GuardWageOverride ?? -1);
         w.Write(InnPriceOverride ?? -1);
         w.Write(CiviliansJoinFights);
+        w.Write(OverflowPrisonerTown);
     }
 
     /// <summary>
@@ -513,6 +519,8 @@ public sealed class TownState
             town.InnPriceOverride = innPrice >= 0 ? Math.Clamp(innPrice, FiefdomSystem.MinInnPrice, FiefdomSystem.MaxInnPrice) : null;
             town.CiviliansJoinFights = r.ReadBoolean();
         }
+        if (version >= 42)
+            town.OverflowPrisonerTown = r.ReadString();
         return town;
     }
 
@@ -566,6 +574,7 @@ public sealed class TownState
         h.Add((GuardWageOverride ?? -1) + 102);
         h.Add((InnPriceOverride ?? -1) + 103);
         h.Add(CiviliansJoinFights ? 105 : 104);
+        h.Add(Meitou.Simulation.Rng.StableHash(OverflowPrisonerTown) + 106);
     }
 }
 

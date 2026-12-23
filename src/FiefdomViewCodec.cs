@@ -12,7 +12,7 @@ public sealed class FiefdomViewCodec
 {
     public const string ExtraName = "view";
     public const string ExtraKey = FiefdomSystem.ModId + ":" + ExtraName;
-    const byte WireVersion = 7;
+    const byte WireVersion = 8;
 
     readonly object _encodeLock = new();
     FiefdomView? _lastEncodedView;
@@ -352,13 +352,13 @@ public sealed class FiefdomViewCodec
         w.Write(t.TradeTowns.Count);
         foreach (var tt in t.TradeTowns) { w.Write(tt.Id); w.Write(tt.Name); w.Write(tt.Distance); w.Write(tt.Region); }
         w.Write(t.Slaves.Count);
-        foreach (var sl in t.Slaves) { WriteCharId(w, sl.Id); w.Write(sl.Name); w.Write(sl.Status); }
+        foreach (var sl in t.Slaves) { WriteCharId(w, sl.Id); w.Write(sl.Name); w.Write(sl.Status); w.Write(sl.TransferTo); w.Write(sl.LastingId); }
         w.Write(t.SlaveUniform); w.Write(t.AnimalCap);
         WriteAnimals(w, t.Animals);
         WriteAnimals(w, t.FreeAnimals);
         w.Write(t.VisitorDrawNote);
         w.Write(t.Prisoners.Count);
-        foreach (var pr in t.Prisoners) { WriteCharId(w, pr.Id); w.Write(pr.Name); w.Write(pr.Faction); w.Write(pr.Enemy); w.Write((byte)pr.Sentence); w.Write(pr.ByPlayer); w.Write(pr.ByPolicy); }
+        foreach (var pr in t.Prisoners) { WriteCharId(w, pr.Id); w.Write(pr.Name); w.Write(pr.Faction); w.Write(pr.Enemy); w.Write((byte)pr.Sentence); w.Write(pr.ByPlayer); w.Write(pr.ByPolicy); w.Write(pr.TransferTo); w.Write(pr.LastingId); }
         w.Write((byte)t.Law); w.Write(t.LawShown);
         w.Write(t.Crimes.Count);
         foreach (var cr in t.Crimes) { w.Write(cr.Serial); w.Write(cr.CulpritName); w.Write(cr.Offense); w.Write(cr.Witness); w.Write(cr.Amount); w.Write(cr.Caged); w.Write(cr.Indefinite); w.Write(cr.SentenceStatus); }
@@ -394,6 +394,9 @@ public sealed class FiefdomViewCodec
         {
             w.Write(bb.SiteId); w.Write(bb.Name); w.Write(bb.TownStockBoxes); w.Write(bb.PrivateBoxes); w.Write(bb.AllTownStockRule);
         }
+        w.Write(t.SisterTowns.Count);
+        foreach (var st in t.SisterTowns) { w.Write(st.Key); w.Write(st.Name); w.Write(st.Distance); w.Write(st.FreeCages); }
+        w.Write(t.OverflowPrisonerTown); w.Write(t.OverflowPrisonerTownName); w.Write(t.ActivePrisonerConvoys);
     }
 
     static TownView ReadTownView(BinaryReader r)
@@ -428,13 +431,13 @@ public sealed class FiefdomViewCodec
         n = r.ReadInt32(); var tradeTowns = new List<TradeTownOption>(n);
         for (int i = 0; i < n; i++) tradeTowns.Add(new TradeTownOption(r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadString()));
         n = r.ReadInt32(); var slaves = new List<SlaveLine>(n);
-        for (int i = 0; i < n; i++) slaves.Add(new SlaveLine(ReadCharId(r), r.ReadString(), r.ReadString()));
+        for (int i = 0; i < n; i++) slaves.Add(new SlaveLine(ReadCharId(r), r.ReadString(), r.ReadString(), r.ReadString(), r.ReadUInt64()));
         string slaveUniform = r.ReadString(); int animalCap = r.ReadInt32();
         var animals = ReadAnimals(r);
         var freeAnimals = ReadAnimals(r);
         string visitorDraw = r.ReadString();
         n = r.ReadInt32(); var prisoners = new List<PrisonerLine>(n);
-        for (int i = 0; i < n; i++) prisoners.Add(new PrisonerLine(ReadCharId(r), r.ReadString(), r.ReadString(), r.ReadBoolean(), (Sentence)r.ReadByte(), r.ReadBoolean(), r.ReadBoolean()));
+        for (int i = 0; i < n; i++) prisoners.Add(new PrisonerLine(ReadCharId(r), r.ReadString(), r.ReadString(), r.ReadBoolean(), (Sentence)r.ReadByte(), r.ReadBoolean(), r.ReadBoolean(), r.ReadString(), r.ReadUInt64()));
         var law = (LawPolicy)r.ReadByte(); bool lawShown = r.ReadBoolean();
         n = r.ReadInt32(); var crimes = new List<CrimeLine>(n);
         for (int i = 0; i < n; i++) crimes.Add(new CrimeLine(r.ReadInt32(), r.ReadString(), r.ReadString(), r.ReadString(), r.ReadInt64(), r.ReadBoolean(), r.ReadBoolean(), r.ReadString()));
@@ -460,6 +463,10 @@ public sealed class FiefdomViewCodec
         n = r.ReadInt32(); var buildingBoxes = new List<BuildingBoxSummary>(n);
         for (int i = 0; i < n; i++)
             buildingBoxes.Add(new BuildingBoxSummary(r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()));
+        n = r.ReadInt32(); var sisterTowns = new List<SisterTownOption>(n);
+        for (int i = 0; i < n; i++)
+            sisterTowns.Add(new SisterTownOption(r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadInt32()));
+        string overflowTown = r.ReadString(); string overflowTownName = r.ReadString(); int activeConvoys = r.ReadInt32();
 
         return new TownView(number, name, region, open, cap, pace, allowHarmed, harms, races, steward, stewardNote, pull, pullReasons, nextGroup,
             residents, beds, freeBeds, homes, groups, news, stewardId, posts, unposted, lines, people, lastPaid, lastUnpaid, policies, captain,
@@ -479,6 +486,10 @@ public sealed class FiefdomViewCodec
             HealthAlerts = healthAlerts,
             StockReserves = stockReserves,
             BuildingBoxes = buildingBoxes,
+            SisterTowns = sisterTowns,
+            OverflowPrisonerTown = overflowTown,
+            OverflowPrisonerTownName = overflowTownName,
+            ActivePrisonerConvoys = activeConvoys,
         };
     }
 
@@ -509,7 +520,11 @@ public sealed class FiefdomViewCodec
         w.Write(l.CustomWage.HasValue); if (l.CustomWage.HasValue) w.Write(l.CustomWage.Value);
         w.Write(l.TitleKey);
         w.Write(l.Caravans.Count);
-        foreach (var c in l.Caravans) { w.Write(c.Number); w.Write(c.Leader); w.Write(c.Guards); w.Write(c.Approved); w.Write(c.Stage); w.Write(c.PackAnimals); w.Write(c.GuardAnimals); w.Write(c.Away); }
+        foreach (var c in l.Caravans)
+        {
+            w.Write(c.Number); w.Write(c.Leader); w.Write(c.Guards); w.Write(c.Approved); w.Write(c.Stage); w.Write(c.PackAnimals); w.Write(c.GuardAnimals); w.Write(c.Away);
+            w.Write(c.Destination); w.Write(c.DestinationName); w.Write((int)c.ReturnGoods); w.Write(c.IsSupplyRoute);
+        }
         w.Write(l.Patrols.Count);
         foreach (var p in l.Patrols) { w.Write(p.Number); w.Write(p.Leader); w.Write(p.Guards); w.Write(p.Road); w.Write(p.RoadName); w.Write(p.Stage); w.Write(p.Away); w.Write(p.RoadPos.X); w.Write(p.RoadPos.Y); w.Write(p.RoadRegion); }
         w.Write(l.PatrolsDefend);
@@ -528,7 +543,15 @@ public sealed class FiefdomViewCodec
         long? customWage = r.ReadBoolean() ? r.ReadInt64() : null;
         string titleKey = r.ReadString();
         int n = r.ReadInt32(); var caravans = new List<CaravanLine>(n);
-        for (int i = 0; i < n; i++) caravans.Add(new CaravanLine(r.ReadInt32(), r.ReadString(), r.ReadInt32(), r.ReadBoolean(), r.ReadString(), r.ReadInt32(), r.ReadInt32()) { Away = r.ReadBoolean() });
+        for (int i = 0; i < n; i++)
+            caravans.Add(new CaravanLine(r.ReadInt32(), r.ReadString(), r.ReadInt32(), r.ReadBoolean(), r.ReadString(), r.ReadInt32(), r.ReadInt32())
+            {
+                Away = r.ReadBoolean(),
+                Destination = r.ReadString(),
+                DestinationName = r.ReadString(),
+                ReturnGoods = (Goods)r.ReadInt32(),
+                IsSupplyRoute = r.ReadBoolean(),
+            });
         n = r.ReadInt32(); var patrols = new List<PatrolLine>(n);
         for (int i = 0; i < n; i++) patrols.Add(new PatrolLine(r.ReadInt32(), r.ReadString(), r.ReadInt32(), r.ReadString(), r.ReadString(), r.ReadString()) { Away = r.ReadBoolean(), RoadPos = new System.Numerics.Vector2(r.ReadSingle(), r.ReadSingle()), RoadRegion = r.ReadString() });
         bool defend = r.ReadBoolean();

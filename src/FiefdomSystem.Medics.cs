@@ -561,7 +561,7 @@ public sealed partial class FiefdomSystem
                 else residentFetchingKit = true;
             }
             if (_treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id)
-                || _executions.ContainsKey(id)) continue;
+                || _executions.ContainsKey(id) || IsInPrisonerConvoy(id)) continue;
             if (guard && _pay.TryGetValue(id, out var pay) && pay.Unpaid > 0) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive
@@ -975,7 +975,7 @@ public sealed partial class FiefdomSystem
             if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, CarriedBy.IsNone: true, Carrying.IsNone: true } cold || cold.Faction != town.Owner) continue;
             if (!InTown(table.Next[slot].Position, town)) continue;
             if (_treating.ContainsKey(id) || _kitTrips.ContainsKey(id) || _hunts.ContainsKey(c) || _traderTrips.ContainsKey(id)
-                || _captiveJobs.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _executions.ContainsKey(id)) continue;
+                || _captiveJobs.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _executions.ContainsKey(id) || IsInPrisonerConvoy(id)) continue;
             if (_caravanGuards.ContainsKey(id) && _traderTrips.Values.Any(t => t.Town == r.Town && t.Stage == TraderStage.Loading)) continue;
             if (table.Next[slot].Task == (byte)CharacterTask.Sleep || cold.InSomething == HeldState.Bed || HoldsOtherOrder(world, slot, id)) continue;
 

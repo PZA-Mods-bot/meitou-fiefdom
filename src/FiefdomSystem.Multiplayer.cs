@@ -383,6 +383,9 @@ public sealed partial class FiefdomSystem
             case SetGuardCaravan c: return TownManageableBySeat(world, c.Town, seat);
             case ArrangeCaravans c: return TownManageableBySeat(world, c.Town, seat);
             case SetCaravanApproved c: return TownManageableBySeat(world, c.Town, seat);
+            case SetCaravanRoute c: return TownManageableBySeat(world, c.Town, seat);
+            case SetCaptiveTransfer c: return TownManageableBySeat(world, c.Town, seat);
+            case SetOverflowPrisonerTown c: return TownManageableBySeat(world, c.Town, seat);
             case SetAnimalCaravan c: return TownManageableBySeat(world, c.Town, seat);
             case SetPatrolRoad c: return TownManageableBySeat(world, c.Town, seat);
             case SetRoadGuardPatrol c: return TownManageableBySeat(world, c.Town, seat);

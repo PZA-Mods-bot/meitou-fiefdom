@@ -442,6 +442,11 @@ public sealed partial class FiefdomSystem
         if (c.IsNone || !table.TryResolveNext(c, out int slot) || table.Cold(slot) is not { } cold) return;
 
         var pay = PayOf(id);
+        if (IsInPrisonerConvoy(id))
+        {
+            SyncDutyRow(world, slot, cold, JailorRow, false);
+            return;
+        }
         bool hungry = TooHungry(cold, pay, r.Name);
         bool on = !hungry && pay.Unpaid == 0 && !IsResidentAwayCaptured(world, id, key) && TownCageCount(world, town.Number) > 0
             && (!isCustom || CustomDutyActive(world, id, CustomDutyKind.Jailor));
@@ -525,6 +530,13 @@ public sealed partial class FiefdomSystem
                 _slaves.Remove(id);
                 _slaveUnwatchedSince.Remove(id);
                 _dirty = true;
+                continue;
+            }
+
+            // In-transit marching slave in an escorted prisoner convoy: suspend home-town runaway checks and work assignments until delivered or escort falls.
+            if (IsCaptiveInTransit(id))
+            {
+                _slaveUnwatchedSince.Remove(id);
                 continue;
             }
 
@@ -894,6 +906,8 @@ public sealed partial class FiefdomSystem
     HashSet<string> ReservedSlaveCages(World world, int town, int townOwner, ulong exceptSlaveId = 0)
     {
         var reserved = new HashSet<string>(StringComparer.Ordinal);
+        if (world.Buildings.FindTown(town) is { } pt && KeyOf(pt) is { } ptKey)
+            AddReservedTransferCages(ptKey, reserved);
         if (_slaves.Count == 0) return reserved;
         var table = world.Characters;
         IReadOnlySet<LastingId>? kept = null;

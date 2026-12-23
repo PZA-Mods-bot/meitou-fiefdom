@@ -573,7 +573,7 @@ public sealed partial class FiefdomSystem
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
             if (table.Cold(slot) is not { InCombat: false, Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner || !cold.Carrying.IsNone) continue;
             if (_captiveJobs.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id)
-                || _bedHealing.ContainsKey(id) || _hunts.ContainsKey(c)) continue;
+                || _bedHealing.ContainsKey(id) || _hunts.ContainsKey(c) || IsInPrisonerConvoy(id)) continue;
             if (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0) continue;
             bool onShift = ResidentOnShiftNow(world, id, state.Key);
             if (table.Next[slot].Task == (byte)CharacterTask.Sleep || !onShift) continue;

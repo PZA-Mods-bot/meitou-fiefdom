@@ -36,10 +36,12 @@ public enum TraderStage : byte
     Returning = 2,
     Shopping = 3,
     WaitingAtBar = 4,
+    UnloadingAtPlayerTown = 5,
+    LoadingReturnAtPlayerTown = 6,
 }
 
 /// <summary>
-/// A town trader's active caravan trip (saved in format 18; Shopping/WaitingAtBar reuse the same byte Stage).
+/// A town trader's active caravan trip (saved in format 18; Shopping/WaitingAtBar reuse the same byte Stage; supply-route fields saved in format 42).
 /// </summary>
 public sealed class TraderTrip
 {
@@ -51,8 +53,13 @@ public sealed class TraderTrip
     public double StartedAt { get; set; }
     public double ExpectedArrive { get; set; }
     public int CargoUnits { get; set; }
+    public bool IsSupplyRoute { get; set; }
+    public bool CarryingReturnCargo { get; set; }
+    public Goods ReturnGoods { get; set; } = Goods.None;
     public List<string> Manifest { get; } = [];
     public string? LoadBox;
+    public string? UnloadBox;
+    public int DeliveredUnits;
     public long LastWalkTick;
     public long BoxWalkDeadline;
     public bool BoxTriedFlat;
@@ -96,9 +103,12 @@ public sealed class TraderTrip
         w.Write(CargoUnits);
         w.Write(Manifest.Count);
         foreach (string r in Manifest) w.Write(r);
+        w.Write(IsSupplyRoute);
+        w.Write(CarryingReturnCargo);
+        w.Write((int)ReturnGoods);
     }
 
-    public static TraderTrip Read(BinaryReader r)
+    public static TraderTrip Read(BinaryReader r, int version = FiefdomSystem.SaveVersion)
     {
         var trip = new TraderTrip
         {
@@ -112,6 +122,12 @@ public sealed class TraderTrip
             CargoUnits = r.ReadInt32(),
         };
         for (int n = r.ReadInt32(); n > 0; n--) trip.Manifest.Add(r.ReadString());
+        if (version >= 42)
+        {
+            trip.IsSupplyRoute = r.ReadBoolean();
+            trip.CarryingReturnCargo = r.ReadBoolean();
+            trip.ReturnGoods = (Goods)r.ReadInt32();
+        }
         return trip;
     }
 
@@ -124,6 +140,9 @@ public sealed class TraderTrip
         h.Add((long)(ExpectedArrive * 100));
         h.Add(CargoUnits);
         h.Add(Manifest.Count);
+        h.Add(IsSupplyRoute ? 1 : 0);
+        h.Add(CarryingReturnCargo ? 2 : 0);
+        h.Add((int)ReturnGoods + 3);
     }
 }
 
@@ -253,19 +272,91 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Picks the destination town for a trader of <paramref name="town"/>: the configured destination if still friendly, else the nearest friendly
-    /// town.
+    /// Destination id prefix identifying an inter-town supply route to another player-owned Fiefdom town (<c>fiefdom:&lt;townKey&gt;</c>).
     /// </summary>
-    (string Id, string Name, Vector3 Pos, float Distance)? PickTradeDestination(World world, PlayerTown town, TownState state)
+    public const string PlayerTownDestPrefix = "fiefdom:";
+
+    /// <summary>
+    /// Formats a sister Fiefdom town key as a caravan supply destination id.
+    /// </summary>
+    public static string FormatPlayerTownDest(string townKey) => PlayerTownDestPrefix + townKey;
+
+    /// <summary>
+    /// Returns true and extracts the destination Fiefdom town key when <paramref name="destId"/> targets another player Fiefdom town.
+    /// </summary>
+    public static bool IsPlayerTownDestination(string? destId, out string townKey)
     {
+        if (!string.IsNullOrEmpty(destId) && destId.StartsWith(PlayerTownDestPrefix, StringComparison.Ordinal) && destId.Length > PlayerTownDestPrefix.Length)
+        {
+            townKey = destId[PlayerTownDestPrefix.Length..];
+            return true;
+        }
+        townKey = "";
+        return false;
+    }
+
+    /// <summary>
+    /// Handles <see cref="SetCaravanRoute"/>: sets a specific caravan's destination route and optional return-leg backhaul goods.
+    /// </summary>
+    bool ApplyCaravanRouteCommand(World world, SimCommand command)
+    {
+        if (command is not SetCaravanRoute route) return false;
+        if (world.Buildings.FindTown(route.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
+        if (FindCaravan(key, route.Number) is not { } caravan) return true;
+
+        string dest = (route.Destination ?? "").Trim();
+        if (IsPlayerTownDestination(dest, out string destKey))
+        {
+            if (destKey == key || FindTown(world, destKey) is not { } dt || dt.Owner != town.Owner) return true;
+        }
+        caravan.Destination = dest;
+        caravan.ReturnGoods = IsPlayerTownDestination(dest, out _) ? route.ReturnGoods : Goods.None;
+
+        string destLabel = ResolveDestinationLabel(world, town, dest);
+        string backhaul = caravan.ReturnGoods != Goods.None ? $" (backhaul: {GoodsSummary(caravan.ReturnGoods)})" : "";
+        TownOf(key).Tell(world.GameHours, $"Caravan {caravan.Number} route set to {destLabel}{backhaul}");
+        Log($"{town.Name}: caravan {caravan.Number} route set to '{dest}' ({destLabel}), returnGoods={caravan.ReturnGoods}");
+        _dirty = true;
+        return true;
+    }
+
+    string ResolveDestinationLabel(World world, PlayerTown originTown, string destId)
+    {
+        if (string.IsNullOrEmpty(destId)) return "town default";
+        if (IsPlayerTownDestination(destId, out string key))
+            return FindTown(world, key)?.Name is { } name ? $"{name} (supply)" : key;
+        foreach (var t in FriendlyTradeTowns(world, originTown))
+            if (t.Id == destId) return t.Name;
+        return destId;
+    }
+
+    /// <summary>
+    /// Picks the destination town for a trader of <paramref name="town"/>: per-caravan route override first, then town default
+    /// <see cref="TownState.TraderDestination"/>, supporting both sister Fiefdom towns (<c>fiefdom:&lt;key&gt;</c>) and friendly NPC towns.
+    /// </summary>
+    (string Id, string Name, Vector3 Pos, float Distance, bool IsSupplyRoute)? PickTradeDestination(World world, PlayerTown town, TownState state, Caravan? caravan = null)
+    {
+        string configured = caravan is { Destination.Length: > 0 } ? caravan.Destination : state.TraderDestination;
+        if (IsPlayerTownDestination(configured, out string destKey))
+        {
+            if (destKey != state.Key && FindTown(world, destKey) is { } destTown && destTown.Owner == town.Owner)
+            {
+                float d = Vector2.Distance(Centre(town), Centre(destTown));
+                return (configured, destTown.Name, destTown.Position, d, true);
+            }
+            // Configured sister town is gone: do not silently redirect a supply convoy to an NPC shop.
+            return null;
+        }
+
         var candidates = FriendlyTradeTowns(world, town);
         if (candidates.Count == 0) return null;
-        if (!string.IsNullOrEmpty(state.TraderDestination))
+        if (!string.IsNullOrEmpty(configured))
         {
             foreach (var c in candidates)
-                if (c.Id == state.TraderDestination) return c;
+                if (c.Id == configured) return (c.Id, c.Name, c.Pos, c.Distance, false);
         }
-        return candidates[0];
+        var first = candidates[0];
+        return (first.Id, first.Name, first.Pos, first.Distance, false);
     }
 
     /// <summary>
@@ -293,11 +384,15 @@ public sealed partial class FiefdomSystem
         {
             case SetTraderDestination dest:
                 if (world.Buildings.FindTown(dest.Town) is not { } dt || !IsFiefdom(world, dt) || KeyOf(dt) is not { } dkey) return true;
+                string cleanDest = (dest.Destination ?? "").Trim();
+                if (IsPlayerTownDestination(cleanDest, out string targetTownKey))
+                {
+                    if (targetTownKey == dkey || FindTown(world, targetTownKey) is not { } targetTown || targetTown.Owner != dt.Owner)
+                        return true;
+                }
                 var dstate = TownOf(dkey);
-                dstate.TraderDestination = dest.Destination ?? "";
-                string dlabel = string.IsNullOrEmpty(dstate.TraderDestination) ? "nearest friendly town" : dstate.TraderDestination;
-                foreach (var t in FriendlyTradeTowns(world, dt))
-                    if (t.Id == dstate.TraderDestination) { dlabel = t.Name; break; }
+                dstate.TraderDestination = cleanDest;
+                string dlabel = string.IsNullOrEmpty(dstate.TraderDestination) ? "nearest friendly town" : ResolveDestinationLabel(world, dt, dstate.TraderDestination);
                 dstate.Tell(world.GameHours, $"caravan traders now trade with {dlabel}");
                 _dirty = true;
                 return true;
@@ -486,15 +581,18 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Finds the highest-value town-stock surplus item in <paramref name="town"/> above <see cref="TownReserve"/> matching <paramref name="allowed"/>
-    /// and worth at least <see cref="TraderMinUnitValue"/> cats per unit, skipping any unreachable boxes in <paramref name="skipped"/>.
+    /// Finds the highest-value town-stock surplus item in <paramref name="town"/> above <see cref="TownReserve"/> matching <paramref name="allowed"/>.
+    /// On NPC trade runs, skips utility items worth less than <see cref="TraderMinUnitValue"/> cats; on inter-town player supply routes
+    /// (<paramref name="isSupplyRoute"/>), allows bulk staples and raw materials (water, ore, stone, crops) while still respecting town reserves.
     /// </summary>
-    (string BoxId, ItemInstance Item, int Available)? FindSurplusForTrader(World world, PlayerTown town, TownState state, Goods allowed, HashSet<string>? skipped = null, HashSet<string>? skippedRecords = null)
+    (string BoxId, ItemInstance Item, int Available)? FindSurplusForTrader(World world, PlayerTown town, TownState state, Goods allowed,
+        HashSet<string>? skipped = null, HashSet<string>? skippedRecords = null, bool isSupplyRoute = false)
     {
         if (allowed == Goods.None) return null;
         var stockList = TownStock(world, town.Number).Where(p => !IsArmory(p.Site)).ToList();
         if (stockList.Count == 0) return null;
         var reserve = ReserveOf(world, town.Number, state.Key, stockList);
+        long minValue = isSupplyRoute ? 0 : TraderMinUnitValue;
 
         (string BoxId, ItemInstance Item, int Available)? best = null;
         long bestPrice = -1;
@@ -509,7 +607,7 @@ public sealed partial class FiefdomSystem
                 int avail = reserve.Spare(item);
                 if (avail <= 0) continue;
                 long price = PriceOf(item);
-                if (price < TraderMinUnitValue) continue;
+                if (price < minValue) continue;
                 if (best is null || price > bestPrice
                     || (price == bestPrice && string.CompareOrdinal(site.Id, best.Value.BoxId) < 0)
                     || (price == bestPrice && site.Id == best.Value.BoxId && string.CompareOrdinal(item.Record, best.Value.Item.Record) < 0))
@@ -808,9 +906,6 @@ public sealed partial class FiefdomSystem
                         && (!_traderCooldown.TryGetValue(id, out double until) || world.GameHours >= until))
                     {
                         var state = TownOf(key);
-                        bool hasStock = FindSurplusForTrader(world, town, state, state.TraderGoods) is not null;
-                        bool hasBag = (cold.Inventory is { } tinv && CountBackpackTradeGoods(tinv, state.TraderGoods) > 0)
-                            || CountInTownPackAnimalCargo(world, town, state, id) > 0;
                         if (CaravanLedBy(id) is not { Approved: true } caravan)
                         {
                             // Held: the caravan waits at home until the player sends it out.
@@ -820,20 +915,32 @@ public sealed partial class FiefdomSystem
                         {
                             // Another mod's decision holds the caravan at home for now.
                         }
-                        else if (PickTradeDestination(world, town, state) is { } dest && (hasStock || hasBag))
+                        else if (PickTradeDestination(world, town, state, caravan) is { } dest)
                         {
-                            ProvisionCaravan(world, town, state, id, cold);
-                            _traderTrips[id] = new TraderTrip
+                            bool hasStock = FindSurplusForTrader(world, town, state, state.TraderGoods, isSupplyRoute: dest.IsSupplyRoute) is not null;
+                            bool hasBag = (cold.Inventory is { } tinv && CountBackpackTradeGoods(tinv, state.TraderGoods) > 0)
+                                || CountInTownPackAnimalCargo(world, town, state, id) > 0;
+                            if (hasStock || hasBag)
                             {
-                                Town = key,
-                                DestinationId = dest.Id,
-                                DestinationName = dest.Name,
-                                DestinationPos = dest.Pos,
-                                Stage = TraderStage.Loading,
-                                StartedAt = world.GameHours,
-                                ExpectedArrive = world.GameHours + 3.0,
-                            };
-                            if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(world, slot);
+                                ProvisionCaravan(world, town, state, id, cold);
+                                _traderTrips[id] = new TraderTrip
+                                {
+                                    Town = key,
+                                    DestinationId = dest.Id,
+                                    DestinationName = dest.Name,
+                                    DestinationPos = dest.Pos,
+                                    Stage = TraderStage.Loading,
+                                    StartedAt = world.GameHours,
+                                    ExpectedArrive = world.GameHours + 3.0,
+                                    IsSupplyRoute = dest.IsSupplyRoute,
+                                    ReturnGoods = dest.IsSupplyRoute ? caravan.ReturnGoods : Goods.None,
+                                };
+                                if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(world, slot);
+                            }
+                            else
+                            {
+                                _traderCooldown[id] = world.GameHours + 1.0;
+                            }
                         }
                         else
                         {
@@ -946,6 +1053,11 @@ public sealed partial class FiefdomSystem
             var pos = table.Next[slot].Position;
 
             // Leave a wounded caravan guard resting in a town bed until StepTownBedHealing wakes them.
+            if (IsInPrisonerConvoy(id))
+            {
+                ClearCaravanBodyguardJob(world, id);
+                continue;
+            }
             if (_bedHealing.ContainsKey(id) && InTown(pos, town))
             {
                 ClearCaravanBodyguardJob(world, id);
@@ -1249,7 +1361,7 @@ public sealed partial class FiefdomSystem
                 // Phase 1B: pick up the next batch from town-stock boxes to physically carry to an in-town Pack animal.
                 if (!loadingTimedOut && FindPackAnimalToLoad(world, town, state.Key, trip.LoadedAnimals, id) is { } packTarget)
                 {
-                    if (FindSurplusForTrader(world, town, state, state.TraderGoods, trip.SkippedBoxes, trip.SkippedRecords) is { } animalBox)
+                    if (FindSurplusForTrader(world, town, state, state.TraderGoods, trip.SkippedBoxes, trip.SkippedRecords, trip.IsSupplyRoute) is { } animalBox)
                     {
                         if (world.Buildings.Find(animalBox.BoxId) is { Complete: true } boxSite && world.Machines.Find(animalBox.BoxId)?.Storage is { } boxStock)
                         {
@@ -1268,6 +1380,7 @@ public sealed partial class FiefdomSystem
                                 int totalMoved = 0;
                                 var stockList = TownStock(world, town.Number).Where(p => !IsArmory(p.Site)).ToList();
                                 var reserve = ReserveOf(world, town.Number, state.Key, stockList);
+                                long minSupplyPrice = trip.IsSupplyRoute ? 0 : TraderMinUnitValue;
                                 while (trip.AnimalLoadBatch.Count < batchLimit && trip.Manifest.Count < maxCargo)
                                 {
                                     ItemInstance? pick = null;
@@ -1280,7 +1393,7 @@ public sealed partial class FiefdomSystem
                                         int sp = reserve.Spare(cand);
                                         if (sp <= 0) continue;
                                         long pr = PriceOf(cand);
-                                        if (pr < TraderMinUnitValue) continue;
+                                        if (pr < minSupplyPrice) continue;
                                         if (pick is null || pr > bestPrice || (pr == bestPrice && string.CompareOrdinal(cand.Record, pick.Record) < 0))
                                         {
                                             pick = cand;
@@ -1371,7 +1484,7 @@ public sealed partial class FiefdomSystem
                 }
 
                 // Phase 2: load the trader's own pack from remaining town-stock surplus.
-                if (!loadingTimedOut && trip.Manifest.Count < maxCargo && FindSurplusForTrader(world, town, state, state.TraderGoods, trip.SkippedBoxes, trip.SkippedRecords) is { } next)
+                if (!loadingTimedOut && trip.Manifest.Count < maxCargo && FindSurplusForTrader(world, town, state, state.TraderGoods, trip.SkippedBoxes, trip.SkippedRecords, trip.IsSupplyRoute) is { } next)
                 {
                     if (world.Buildings.Find(next.BoxId) is { Complete: true } boxSite && world.Machines.Find(next.BoxId)?.Storage is { } boxStock)
                     {
@@ -1468,7 +1581,33 @@ public sealed partial class FiefdomSystem
 
             case TraderStage.Outbound:
                 float distToDest = Vector2.Distance(new Vector2(pos.X, pos.Z), new Vector2(trip.DestinationPos.X, trip.DestinationPos.Z));
-                if (distToDest <= 700f || (cold.WalkEnd == WalkEnd.Finished && distToDest <= 1000f))
+                if (trip.IsSupplyRoute)
+                {
+                    if (!IsPlayerTownDestination(trip.DestinationId, out string destKey)
+                        || FindTown(world, destKey) is not { } destTown || destTown.Owner != town.Owner)
+                    {
+                        state.Tell(world.GameHours, $"{cold.Name} turned back from {trip.DestinationName}: supply destination is no longer available");
+                        BeginTraderReturn(world, town, slot, cold, trip);
+                        return;
+                    }
+                    if (distToDest <= MathF.Max(destTown.Radius, 280f) || (cold.WalkEnd == WalkEnd.Finished && distToDest <= destTown.Radius + 250f))
+                    {
+                        trip.Stage = TraderStage.UnloadingAtPlayerTown;
+                        trip.ExpectedArrive = Math.Max(trip.ExpectedArrive, world.GameHours + 8.0);
+                        trip.PathRetries = 0;
+                        trip.UnloadBox = null;
+                        trip.SkippedBoxes.Clear();
+                        trip.SkippedRecords.Clear();
+                        trip.RelayedAnimals.Clear();
+                        trip.RelayAnimalId = 0;
+                        trip.RelayTrips = 0;
+                        trip.DeliveredUnits = 0;
+                        trip.LastWalkTick = 0;
+                        Log($"{town.Name}: supply convoy {cold.Name} arrived at {destTown.Name}, unloading cargo");
+                        return;
+                    }
+                }
+                else if (distToDest <= 700f || (cold.WalkEnd == WalkEnd.Finished && distToDest <= 1000f))
                 {
                     trip.Stage = TraderStage.Shopping;
                     trip.ExpectedArrive = Math.Max(trip.ExpectedArrive, world.GameHours + 8.0);
@@ -1786,11 +1925,25 @@ public sealed partial class FiefdomSystem
                 }
                 break;
 
+            case TraderStage.UnloadingAtPlayerTown:
+                DriveSupplyUnloadAtTown(world, town, state, id, slot, cold, trip);
+                break;
+
+            case TraderStage.LoadingReturnAtPlayerTown:
+                DriveSupplyLoadReturnAtTown(world, town, state, id, slot, cold, trip);
+                break;
+
             case TraderStage.Returning:
                 var home = Centre(town);
                 float distHome = Vector2.Distance(new Vector2(pos.X, pos.Z), home);
                 if (distHome <= MathF.Max(town.Radius, 180f) || (cold.WalkEnd == WalkEnd.Finished && distHome <= MathF.Max(town.Radius + 150f, 350f)))
                 {
+                    if (trip.IsSupplyRoute && (trip.CarryingReturnCargo || trip.Manifest.Count > 0
+                        || FindNearbyPackAnimalWithManifest(world, trip.Town, id, pos, trip.RelayedAnimals) is not null))
+                    {
+                        if (!UnloadManifestIntoTownStockStep(world, town, state, id, slot, cold, trip, isReturnLeg: true))
+                            return;
+                    }
                     state.Tell(world.GameHours, $"{cold.Name} returned home from {trip.DestinationName}");
                     EmitTownEvent(world, FiefdomTownEventKind.CaravanReturned, state.Key, town.Name, actorLastingId: id, detail: trip.DestinationName);
                     Log($"{town.Name}: trader {cold.Name} returned from {trip.DestinationName}");
@@ -1822,6 +1975,350 @@ public sealed partial class FiefdomSystem
                 }
                 break;
         }
+    }
+
+    void DriveSupplyUnloadAtTown(World world, PlayerTown originTown, TownState originState, ulong id, int slot, CharacterCold cold, TraderTrip trip)
+    {
+        if (!IsPlayerTownDestination(trip.DestinationId, out string destKey)
+            || FindTown(world, destKey) is not { } destTown || destTown.Owner != originTown.Owner)
+        {
+            BeginTraderReturn(world, originTown, slot, cold, trip);
+            return;
+        }
+        var destState = TownOf(destKey);
+        if (!UnloadManifestIntoTownStockStep(world, destTown, destState, id, slot, cold, trip, isReturnLeg: false))
+            return;
+
+        if (trip.DeliveredUnits > 0)
+        {
+            originState.Tell(world.GameHours, $"{cold.Name} delivered {trip.DeliveredUnits} supply item(s) to {destTown.Name}");
+            destState.Tell(world.GameHours, $"Received {trip.DeliveredUnits} supply item(s) from {originTown.Name}");
+            Log($"{originTown.Name}: supply convoy {cold.Name} delivered {trip.DeliveredUnits} unit(s) into {destTown.Name} town stock");
+        }
+        if (trip.Manifest.Count > 0)
+        {
+            destState.Tell(world.GameHours, $"{cold.Name} left {trip.Manifest.Count} item(s) packed: no room in town stock");
+            Log($"{destTown.Name}: supply convoy {cold.Name} could not unload {trip.Manifest.Count} remaining item(s) (town stock full)");
+        }
+
+        if (trip.ReturnGoods != Goods.None)
+        {
+            trip.Stage = TraderStage.LoadingReturnAtPlayerTown;
+            trip.StartedAt = world.GameHours;
+            trip.ExpectedArrive = world.GameHours + 4.0;
+            trip.LoadBox = null;
+            trip.SkippedBoxes.Clear();
+            trip.SkippedRecords.Clear();
+            trip.LoadedAnimals.Clear();
+            trip.LoadAnimalId = 0;
+            trip.LoadAnimalHandingOff = false;
+            trip.AnimalLoadBatch.Clear();
+            trip.CargoUnits = trip.Manifest.Count;
+            trip.DeliveredUnits = 0;
+            return;
+        }
+
+        BeginTraderReturn(world, originTown, slot, cold, trip);
+    }
+
+    /// <summary>
+    /// Walks the trader to accepting non-armory Town Stock containers in <paramref name="targetTown"/> and deposits carried manifest items
+    /// (relaying from caravan pack animals when needed). Never deletes overflow when no box accepts or fits remaining items. Returns true when
+    /// unloading is complete or no further items can be placed.
+    /// </summary>
+    bool UnloadManifestIntoTownStockStep(World world, PlayerTown targetTown, TownState targetState, ulong id, int slot, CharacterCold cold,
+        TraderTrip trip, bool isReturnLeg)
+    {
+        if (cold.Inventory is not { } inv) return true;
+        if (world.GameHours >= trip.ExpectedArrive) return true;
+
+        var table = world.Characters;
+        var pos = table.Next[slot].Position;
+
+        // Step A: if walking to a nearby pack animal to pull its cargo into the trader's pack for unloading, handle that first.
+        if (trip.RelayAnimalId != 0)
+        {
+            var ac = world.LastingIds.Find(new LastingId(trip.RelayAnimalId));
+            int aslot = -1;
+            bool validAnimal = !ac.IsNone && table.TryResolveNext(ac, out aslot) && table.Next[aslot].Alive
+                && table.Cold(aslot) is { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false, CarriedBy.IsNone: true } relayCold
+                && relayCold.Faction == targetTown.Owner;
+            if (!validAnimal || world.Tick > trip.RelayDeadlineTick)
+            {
+                trip.RelayedAnimals.Add(trip.RelayAnimalId);
+                trip.RelayAnimalId = 0;
+                return false;
+            }
+            var apos = table.Next[aslot].Position;
+            float distAnimal = Vector2.Distance(new(pos.X, pos.Z), new(apos.X, apos.Z));
+            if (distAnimal <= 85f || (cold.WalkEnd == WalkEnd.Finished && distAnimal <= 145f))
+            {
+                int cap = inv.Backpack?.Contents is not null ? TraderBackpackMaxCargoUnits : TraderMaxCargoUnits;
+                int moved = PullCargoFromPackAnimal(world, trip.RelayAnimalId, inv, trip, Goods.None, cap);
+                if (moved > 0) trip.RelayTrips++;
+                else trip.RelayedAnimals.Add(trip.RelayAnimalId);
+                trip.RelayAnimalId = 0;
+                trip.UnloadBox = null;
+                return false;
+            }
+            if (table.Next[slot].Task != (byte)CharacterTask.GoTo && world.Tick - trip.LastWalkTick >= 150)
+            {
+                WalkTraderTo(world, slot, cold, apos);
+                trip.LastWalkTick = world.Tick;
+            }
+            return false;
+        }
+
+        // Step B: find an accepting non-armory Town Stock box for any still-carried manifest item.
+        string? boxId = null;
+        if (trip.Manifest.Count > 0)
+        {
+            var manifestSet = new HashSet<string>(trip.Manifest, StringComparer.Ordinal);
+            foreach (var (_, carried) in CarriedItems(inv))
+            {
+                if (carried.Quantity <= 0 || !manifestSet.Contains(carried.Record)) continue;
+                if (FindSupplyDepositBox(world, targetTown.Number, carried, pos, trip.SkippedBoxes) is { } found)
+                {
+                    boxId = found;
+                    break;
+                }
+            }
+        }
+
+        if (boxId is null)
+        {
+            // No more items in the trader pack can be stored: check if a nearby pack animal still has manifest items to unload.
+            if (trip.RelayTrips < 12 && FindNearbyPackAnimalWithManifest(world, trip.Town, id, pos, trip.RelayedAnimals) is { } relayAnimal)
+            {
+                trip.RelayAnimalId = relayAnimal.Id;
+                trip.RelayDeadlineTick = world.Tick + 2700;
+                WalkTraderTo(world, slot, cold, relayAnimal.Pos);
+                trip.LastWalkTick = world.Tick;
+                return false;
+            }
+            return true;
+        }
+
+        if (world.Buildings.Find(boxId) is not { Complete: true, Destroyed: false } boxSite
+            || world.Machines.Find(boxId) is not { Closed: false, Storage: { } stock } boxMachine
+            || !IsTownStock(boxSite) || IsArmory(boxSite))
+        {
+            trip.SkippedBoxes.Add(boxId);
+            trip.UnloadBox = null;
+            return false;
+        }
+
+        float bd = Vector2.Distance(new(pos.X, pos.Z), new(boxSite.Position.X, boxSite.Position.Z));
+        bool sameFloor = MathF.Abs(pos.Y - boxSite.Position.Y) <= 30f;
+        bool reached = (bd <= 42f && sameFloor) || (cold.WalkEnd == WalkEnd.Finished && bd <= 70f && sameFloor);
+        if (reached)
+        {
+            var wanted = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (string rec in trip.Manifest) wanted[rec] = wanted.GetValueOrDefault(rec) + 1;
+            int putTotal = 0;
+            foreach (var (container, piece) in CarriedItems(inv).ToList())
+            {
+                if (!wanted.TryGetValue(piece.Record, out int need) || need <= 0) continue;
+                if (!BoxAcceptsWorkerItem(boxMachine, piece)) continue;
+                int put = ItemMoves.Move(container, piece, Math.Min(need, piece.Quantity), stock, Carried);
+                if (put > 0)
+                {
+                    putTotal += put;
+                    wanted[piece.Record] = need - put;
+                    for (int k = 0; k < put; k++) trip.Manifest.Remove(piece.Record);
+                }
+            }
+            if (putTotal > 0)
+            {
+                world.Machines.Touch();
+                trip.DeliveredUnits += putTotal;
+                trip.CargoUnits = Math.Max(0, trip.CargoUnits - putTotal);
+            }
+            else
+            {
+                trip.SkippedBoxes.Add(boxId);
+            }
+            trip.UnloadBox = null;
+            return false;
+        }
+
+        if (trip.UnloadBox != boxId)
+        {
+            trip.UnloadBox = boxId;
+            trip.BoxTriedFlat = false;
+            trip.BoxWalkDeadline = world.Tick + Math.Max(2400L, (long)(30f * bd));
+            WalkTraderTo(world, slot, cold, boxSite.Position);
+            trip.LastWalkTick = world.Tick;
+            return false;
+        }
+        bool walkFailed = cold.WalkEnd == WalkEnd.Failed;
+        if (walkFailed && !trip.BoxTriedFlat)
+        {
+            trip.BoxTriedFlat = true;
+            MovementSystem.GoTo(world.Characters, slot, new Vector2(boxSite.Position.X, boxSite.Position.Z), (byte)SpeedMode.Walk);
+            trip.LastWalkTick = world.Tick;
+            return false;
+        }
+        if (walkFailed || world.Tick > trip.BoxWalkDeadline)
+        {
+            trip.SkippedBoxes.Add(boxId);
+            trip.UnloadBox = null;
+            return false;
+        }
+        if (table.Next[slot].Task != (byte)CharacterTask.GoTo)
+        {
+            WalkTraderTo(world, slot, cold, boxSite.Position);
+            trip.LastWalkTick = world.Tick;
+        }
+        return false;
+    }
+
+    string? FindSupplyDepositBox(World world, int townNumber, ItemInstance item, Vector3 near, HashSet<string> skipped)
+    {
+        string? bestSpec = null, bestGen = null;
+        float bestSpecD2 = float.MaxValue, bestGenD2 = float.MaxValue;
+        var from2 = new Vector2(near.X, near.Z);
+        foreach (var (m, site) in GetWorldIndex(world).ForTown(townNumber).CompleteMachines)
+        {
+            if (skipped.Contains(site.Id)) continue;
+            if (!m.Data.IsStorage || m.Closed || m.Storage is not { } stock) continue;
+            if (!IsTownStock(site) || IsArmory(site)) continue;
+
+            bool specialized = m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != Meitou.Data.Fcs.FcsRecordType.Item;
+            if (specialized)
+            {
+                if (!m.Data.Accepts(item.Record, item.Type) || !stock.HasRoomIn(Carried, item)) continue;
+                float d2 = Vector2.DistanceSquared(from2, new(site.Position.X, site.Position.Z));
+                if (bestSpec is null || d2 < bestSpecD2 || (d2 == bestSpecD2 && StringComparer.Ordinal.Compare(site.Id, bestSpec) < 0))
+                {
+                    bestSpec = site.Id;
+                    bestSpecD2 = d2;
+                }
+            }
+            else
+            {
+                if (bestSpec is not null) continue;
+                if (!m.Data.TakesByHand(item.Record, item.Type) || !stock.HasRoomIn(Carried, item)) continue;
+                float d2 = Vector2.DistanceSquared(from2, new(site.Position.X, site.Position.Z));
+                if (bestGen is null || d2 < bestGenD2 || (d2 == bestGenD2 && StringComparer.Ordinal.Compare(site.Id, bestGen) < 0))
+                {
+                    bestGen = site.Id;
+                    bestGenD2 = d2;
+                }
+            }
+        }
+        return bestSpec ?? bestGen;
+    }
+
+    (ulong Id, Vector3 Pos)? FindNearbyPackAnimalWithManifest(World world, string originTownKey, ulong traderId, Vector3 nearPos, HashSet<ulong> done)
+    {
+        var table = world.Characters;
+        const float rangeSq = 700f * 700f;
+        (ulong Id, Vector3 Pos)? best = null;
+        float bestD2 = float.MaxValue;
+        foreach (var (aid, rec) in _animals)
+        {
+            if (rec.Town != originTownKey || rec.Role != AnimalRole.Pack || done.Contains(aid) || !PackOfTrader(aid, traderId)) continue;
+            if (!_packManifests.TryGetValue(aid, out var pm) || pm.Count == 0) continue;
+            var ac = world.LastingIds.Find(new LastingId(aid));
+            if (ac.IsNone || !table.TryResolveNext(ac, out int aslot) || !table.Next[aslot].Alive) continue;
+            if (table.Cold(aslot) is not { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, CarriedBy.IsNone: true }) continue;
+            var apos = table.Next[aslot].Position;
+            float d2 = Vector2.DistanceSquared(new(apos.X, apos.Z), new(nearPos.X, nearPos.Z));
+            if (d2 > rangeSq) continue;
+            if (best is null || d2 < bestD2 || (MathF.Abs(d2 - bestD2) < 1f && aid < best.Value.Id))
+            {
+                best = (aid, apos);
+                bestD2 = d2;
+            }
+        }
+        return best;
+    }
+
+    void DriveSupplyLoadReturnAtTown(World world, PlayerTown originTown, TownState originState, ulong id, int slot, CharacterCold cold, TraderTrip trip)
+    {
+        if (cold.Inventory is not { } inv
+            || !IsPlayerTownDestination(trip.DestinationId, out string destKey)
+            || FindTown(world, destKey) is not { } destTown || destTown.Owner != originTown.Owner)
+        {
+            BeginTraderReturn(world, originTown, slot, cold, trip);
+            return;
+        }
+        var destState = TownOf(destKey);
+        int maxCargo = inv.Backpack?.Contents is not null ? TraderBackpackMaxCargoUnits : TraderMaxCargoUnits;
+        bool timedOut = world.GameHours >= trip.ExpectedArrive;
+        var table = world.Characters;
+        var pos = table.Next[slot].Position;
+
+        if (!timedOut && trip.Manifest.Count < maxCargo
+            && FindSurplusForTrader(world, destTown, destState, trip.ReturnGoods, trip.SkippedBoxes, trip.SkippedRecords, isSupplyRoute: true) is { } next)
+        {
+            if (world.Buildings.Find(next.BoxId) is { Complete: true } boxSite && world.Machines.Find(next.BoxId)?.Storage is { } boxStock)
+            {
+                float bd = Vector2.Distance(new(pos.X, pos.Z), new(boxSite.Position.X, boxSite.Position.Z));
+                bool sameFloor = MathF.Abs(pos.Y - boxSite.Position.Y) <= 30f;
+                bool reached = (bd <= 42f && sameFloor) || (cold.WalkEnd == WalkEnd.Finished && bd <= 70f && sameFloor);
+                if (reached)
+                {
+                    int want = Math.Min(next.Available, maxCargo - trip.Manifest.Count);
+                    int moved = ItemMoves.Move(boxStock, next.Item, want, inv, null);
+                    if (moved > 0)
+                    {
+                        world.Machines.Touch();
+                        trip.CargoUnits += moved;
+                        trip.CarryingReturnCargo = true;
+                        for (int i = 0; i < moved; i++) trip.Manifest.Add(next.Item.Record);
+                        trip.LoadBox = null;
+                        return;
+                    }
+                    trip.SkippedRecords.Add(next.Item.Record);
+                    trip.LoadBox = null;
+                    return;
+                }
+                if (trip.LoadBox != next.BoxId)
+                {
+                    trip.LoadBox = next.BoxId;
+                    trip.BoxTriedFlat = false;
+                    trip.BoxWalkDeadline = world.Tick + Math.Max(2400L, (long)(30f * bd));
+                    WalkTraderTo(world, slot, cold, boxSite.Position);
+                    trip.LastWalkTick = world.Tick;
+                    return;
+                }
+                if (cold.WalkEnd == WalkEnd.Failed && !trip.BoxTriedFlat)
+                {
+                    trip.BoxTriedFlat = true;
+                    MovementSystem.GoTo(world.Characters, slot, new Vector2(boxSite.Position.X, boxSite.Position.Z), (byte)SpeedMode.Walk);
+                    trip.LastWalkTick = world.Tick;
+                    return;
+                }
+                if (cold.WalkEnd == WalkEnd.Failed || world.Tick > trip.BoxWalkDeadline)
+                {
+                    trip.SkippedBoxes.Add(next.BoxId);
+                    trip.LoadBox = null;
+                    return;
+                }
+                if (table.Next[slot].Task != (byte)CharacterTask.GoTo)
+                {
+                    WalkTraderTo(world, slot, cold, boxSite.Position);
+                    trip.LastWalkTick = world.Tick;
+                }
+                return;
+            }
+            trip.SkippedBoxes.Add(next.BoxId);
+            return;
+        }
+
+        if (trip.CarryingReturnCargo && trip.Manifest.Count > 0)
+        {
+            destState.Tell(world.GameHours, $"{cold.Name} loaded {trip.Manifest.Count} backhaul item(s) for {originTown.Name}");
+            Log($"{destTown.Name}: supply convoy {cold.Name} loaded {trip.Manifest.Count} return item(s) for {originTown.Name}");
+        }
+        trip.SkippedBoxes.Clear();
+        trip.SkippedRecords.Clear();
+        trip.UnloadBox = null;
+        trip.RelayedAnimals.Clear();
+        trip.RelayTrips = 0;
+        BeginTraderReturn(world, originTown, slot, cold, trip);
     }
 
     static float ShopPriceMultiplier(Market? market, Trader? terms, ItemInstance item)
@@ -2033,6 +2530,11 @@ public sealed partial class FiefdomSystem
         trip.TargetShopBuilding = null;
         trip.WaitBarBuilding = null;
         trip.RelayAnimalId = 0;
+        trip.RelayedAnimals.Clear();
+        trip.RelayTrips = 0;
+        trip.SkippedBoxes.Clear();
+        trip.SkippedRecords.Clear();
+        trip.UnloadBox = null;
         trip.LoadAnimalId = 0;
         trip.LoadAnimalHandingOff = false;
         trip.AnimalLoadBatch.Clear();

@@ -2069,7 +2069,7 @@ public sealed partial class FiefdomSystem
                 if (resident.Town != state.Key) continue;
                 if (!IsGuard(id) && !_jailors.ContainsKey(id) && !CustomDutyActive(world, id, CustomDutyKind.CorpseDisposal)) continue;
                 if (_corpseJobs.ContainsKey(id) || _captiveJobs.ContainsKey(id) || _executions.ContainsKey(id) || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id)
-                    || _bedHealing.ContainsKey(id) || _jailorRounds.ContainsKey(id)) continue;
+                    || _bedHealing.ContainsKey(id) || _jailorRounds.ContainsKey(id) || IsInPrisonerConvoy(id)) continue;
                 if (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0) continue;
                 var c = world.LastingIds.Find(new LastingId(id));
                 if (c.IsNone || _hunts.ContainsKey(c) || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;

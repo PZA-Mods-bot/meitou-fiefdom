@@ -166,7 +166,8 @@ public sealed partial class FiefdomSystem
         bool carryingForOwnHaul = !cold.Carrying.IsNone
             && ((_jailorRounds.TryGetValue(id, out var jrCarry) && jrCarry.Task == JailorTask.CageHostile && cold.Carrying == jrCarry.Target)
                 || (_captiveJobs.TryGetValue(id, out var cjCarry) && cold.Carrying == cjCarry.Target)
-                || (_corpseJobs.TryGetValue(id, out var deadCarry) && cold.Carrying == deadCarry.Corpse));
+                || (_corpseJobs.TryGetValue(id, out var deadCarry) && cold.Carrying == deadCarry.Corpse)
+                || IsCarryingConvoyCaptive(world, id, cold.Carrying));
         bool medicalOrRescue = _treating.ContainsKey(id)
             || _kitTrips.ContainsKey(id)
             || (!cold.Carrying.IsNone && !carryingForOwnHaul)
@@ -208,6 +209,7 @@ public sealed partial class FiefdomSystem
         if (_stewardDuty.ContainsKey(id)
             || _corpseJobs.ContainsKey(id)
             || _captiveJobs.ContainsKey(id)
+            || IsInPrisonerConvoy(id)
             || _traders.ContainsKey(id)
             || _traderTrips.ContainsKey(id)
             || _trips.ContainsKey(id)

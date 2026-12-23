@@ -27,6 +27,12 @@ public sealed record SetCaravanApproved(int Town, int Number, bool On) : Settler
 public sealed record SetAnimalCaravan(int Town, CharacterId Animal, int Number) : SettlerCommand;
 
 /// <summary>
+/// Sets a specific caravan's destination route (empty: town default; <c>fiefdom:&lt;key&gt;</c>: inter-town supply convoy to another Fiefdom town;
+/// otherwise an NPC town id) and optional return-leg backhaul goods categories for player-town supply routes.
+/// </summary>
+public sealed record SetCaravanRoute(int Town, int Number, string Destination, Goods ReturnGoods) : SimCommand;
+
+/// <summary>
 /// The three pools caravans are filled from: caravan guards, pack animals and caravan guard animals. Each is shared out over the caravans on
 /// its own, so every caravan gets its share of each.
 /// </summary>
@@ -84,6 +90,18 @@ public sealed class Caravan : TownGroup
     /// </summary>
     public List<ulong> Animals { get; } = [];
     public SortedSet<ulong> PinnedAnimals { get; } = [];
+
+    /// <summary>
+    /// Optional per-caravan destination override (empty: use town's <see cref="TownState.TraderDestination"/>; <c>fiefdom:&lt;townKey&gt;</c>:
+    /// inter-town supply convoy to a sister Fiefdom town; otherwise an NPC town site id). Saved from format 42.
+    /// </summary>
+    public string Destination { get; set; } = "";
+
+    /// <summary>
+    /// Optional return-leg backhaul goods categories loaded at the destination Fiefdom town's Town Stock above reserve on inter-town supply routes
+    /// (<see cref="Goods.None"/> = one-way delivery). Saved from format 42.
+    /// </summary>
+    public Goods ReturnGoods { get; set; } = Goods.None;
 
     /// <summary>
     /// No trader and nobody in it: nothing left to keep.
@@ -225,6 +243,8 @@ public sealed partial class FiefdomSystem
             TraderStage.Outbound => $"outbound to {trip.DestinationName}",
             TraderStage.Shopping => $"shopping in {trip.DestinationName}",
             TraderStage.WaitingAtBar => $"waiting in {trip.DestinationName}",
+            TraderStage.UnloadingAtPlayerTown => $"unloading at {trip.DestinationName}",
+            TraderStage.LoadingReturnAtPlayerTown => $"loading return at {trip.DestinationName}",
             TraderStage.Returning => $"returning from {trip.DestinationName}",
             _ => trip.DestinationName,
         }
@@ -694,6 +714,8 @@ public sealed partial class FiefdomSystem
                 w.Write(a);
                 w.Write(c.PinnedAnimals.Contains(a));
             }
+            w.Write(c.Destination);
+            w.Write((int)c.ReturnGoods);
         }
         w.Write(_benchedGuards.Count);
         foreach (ulong id in _benchedGuards) w.Write(id);
@@ -726,6 +748,11 @@ public sealed partial class FiefdomSystem
                     c.Animals.Add(id);
                     if (r.ReadBoolean()) c.PinnedAnimals.Add(id);
                 }
+            if (version >= 42)
+            {
+                c.Destination = r.ReadString();
+                c.ReturnGoods = (Goods)r.ReadInt32();
+            }
             _caravans.Add(c);
         }
         for (int n = r.ReadInt32(); n > 0; n--) _benchedGuards.Add(r.ReadUInt64());
@@ -759,6 +786,8 @@ public sealed partial class FiefdomSystem
                 hasher.Add(a + 2026);
                 hasher.Add(c.PinnedAnimals.Contains(a) ? 1 : 0);
             }
+            hasher.Add(Rng.StableHash(c.Destination) + 2031);
+            hasher.Add((int)c.ReturnGoods + 2033);
         }
         foreach (ulong id in _benchedGuards) hasher.Add(id + 995);
         hasher.Add(_caravansFromOldSave ? 997 : 996);

@@ -704,8 +704,10 @@ public sealed partial class FiefdomSystem
             var mark = !cold.LastingId.IsNone && _sentences.TryGetValue(cold.LastingId.Value, out var m) ? m : default;
             string faction = cold.Faction >= 0 && cold.Faction < _data.Factions.Count ? _data.Factions[cold.Faction].Name : "";
             var cid = table.IdOf(s);
+            ulong plid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
+            string transferTo = plid != 0 ? CaptiveTransferDestLabel(world, plid) : "";
             list.Add(new PrisonerLine(cid, cold.Name, faction, CageableHostile(cid, cold, state, town.Owner), mark.Sentence,
-                mark.ByPlayer, !cold.LastingId.IsNone && _policySentences.Contains(cold.LastingId.Value)));
+                mark.ByPlayer, !cold.LastingId.IsNone && _policySentences.Contains(cold.LastingId.Value), transferTo, plid));
         }
         return list;
     }

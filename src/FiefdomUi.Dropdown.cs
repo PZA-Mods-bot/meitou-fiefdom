@@ -476,15 +476,146 @@ sealed partial class FiefdomUi
                 {
                     var list = new List<DropdownOption>
                     {
-                        new("", "Nearest friendly town (automatic)", "Picks closest friendly market", Selected: string.IsNullOrEmpty(tv.TraderDestination)),
+                        new("", "Nearest friendly town (automatic)", "Picks closest friendly market", Group: "Default", Selected: string.IsNullOrEmpty(tv.TraderDestination)),
                     };
                     foreach (var tt in tv.TradeTowns)
                     {
-                        string subLbl = tt.Region.Length > 0 ? FiefdomText.T($"{tt.Region} · {tt.Distance}m") : FiefdomText.T($"{tt.Distance}m");
-                        list.Add(new DropdownOption(tt.Id, tt.Name, subLbl, Selected: tv.TraderDestination == tt.Id));
+                        bool isSupply = FiefdomSystem.IsPlayerTownDestination(tt.Id, out _);
+                        string grp = isSupply ? "Your towns (supply route)" : "Friendly NPC towns";
+                        string subLbl = isSupply ? FiefdomText.T($"Inter-town supply · {tt.Distance}m")
+                            : (tt.Region.Length > 0 ? FiefdomText.T($"{tt.Region} · {tt.Distance}m") : FiefdomText.T($"{tt.Distance}m"));
+                        list.Add(new DropdownOption(tt.Id, tt.Name, subLbl, Group: grp, Selected: tv.TraderDestination == tt.Id));
                     }
                     return list;
                 }, (tv, picked) => Send(new SetTraderDestination(tv.Number, picked) { Tick = 0 }), showSearch: true, requiresManage: true);
+                break;
+
+            case "caravan-route":
+            {
+                int num = Number(sub);
+                OpenDropdown($"caravan-route:{num}", FiefdomText.T($"Caravan {num} Route"), 400f, tv =>
+                {
+                    var line = tv.Lines.FirstOrDefault(l => l.Kind == PostKind.Trader);
+                    var cv = line?.Caravans.FirstOrDefault(c => c.Number == num);
+                    string curDest = cv?.Destination ?? "";
+                    var list = new List<DropdownOption>
+                    {
+                        new("", "Use town default destination", "Follows town caravan setting", Group: "Default", Selected: curDest.Length == 0),
+                    };
+                    foreach (var tt in tv.TradeTowns)
+                    {
+                        bool isSupply = FiefdomSystem.IsPlayerTownDestination(tt.Id, out _);
+                        string grp = isSupply ? "Your towns (supply route)" : "Friendly NPC towns";
+                        string subLbl = isSupply ? FiefdomText.T($"Supply into town stock · {tt.Distance}m")
+                            : (tt.Region.Length > 0 ? FiefdomText.T($"{tt.Region} · {tt.Distance}m") : FiefdomText.T($"{tt.Distance}m"));
+                        list.Add(new DropdownOption(tt.Id, tt.Name, subLbl, Group: grp, Selected: curDest == tt.Id));
+                    }
+                    return list;
+                }, (tv, picked) =>
+                {
+                    var line = tv.Lines.FirstOrDefault(l => l.Kind == PostKind.Trader);
+                    var cv = line?.Caravans.FirstOrDefault(c => c.Number == num);
+                    var ret = FiefdomSystem.IsPlayerTownDestination(picked, out _) ? (cv?.ReturnGoods ?? Goods.None) : Goods.None;
+                    Send(new SetCaravanRoute(tv.Number, num, picked, ret) { Tick = 0 });
+                }, showSearch: true, requiresManage: true);
+                break;
+            }
+
+            case "caravan-return":
+            {
+                int num = Number(sub);
+                OpenDropdown($"caravan-return:{num}", FiefdomText.T($"Caravan {num} Backhaul Goods"), 340f, tv =>
+                {
+                    var line = tv.Lines.FirstOrDefault(l => l.Kind == PostKind.Trader);
+                    var cv = line?.Caravans.FirstOrDefault(c => c.Number == num);
+                    var cur = cv?.ReturnGoods ?? Goods.None;
+                    var list = new List<DropdownOption>
+                    {
+                        new("none", "No backhaul (one-way supply)", "Returns empty after delivery", Selected: cur == Goods.None),
+                        new("all", "All surplus goods", "Brings back any surplus above reserve", Selected: cur == FiefdomSystem.DefaultTraderGoods),
+                    };
+                    Goods[] kinds = [Goods.Food, Goods.Medicine, Goods.Drugs, Goods.Weapons, Goods.Armour, Goods.Bags, Goods.Robotics, Goods.Other];
+                    foreach (var k in kinds)
+                    {
+                        bool on = (cur & k) != 0;
+                        list.Add(new DropdownOption(((int)k).ToString(), GoodsName(k), on ? "Included (click to remove)" : "Excluded (click to include)",
+                            Group: "Toggle category", Selected: on));
+                    }
+                    return list;
+                }, (tv, picked) =>
+                {
+                    var line = tv.Lines.FirstOrDefault(l => l.Kind == PostKind.Trader);
+                    var cv = line?.Caravans.FirstOrDefault(c => c.Number == num);
+                    if (cv is null) return;
+                    string effDest = cv.Destination.Length > 0 ? cv.Destination : tv.TraderDestination;
+                    Goods next = picked == "none" ? Goods.None
+                        : picked == "all" ? FiefdomSystem.DefaultTraderGoods
+                        : (cv.ReturnGoods ^ (Goods)Number(picked));
+                    Send(new SetCaravanRoute(tv.Number, num, effDest, next) { Tick = 0 });
+                }, showSearch: false, requiresManage: true);
+                break;
+            }
+
+            case "transfer-prisoner":
+            {
+                int idx = Number(sub);
+                OpenDropdown($"transfer-prisoner:{idx}", "Transfer Prisoner to Camp", 380f, tv =>
+                {
+                    if (Pick(tv.Prisoners, idx) is not { } pr) return [];
+                    var list = new List<DropdownOption>();
+                    if (pr.TransferTo.Length > 0 && !pr.TransferTo.StartsWith("In transit", StringComparison.Ordinal))
+                        list.Add(new DropdownOption("", "Cancel transfer", FiefdomText.T($"Currently queued: {pr.TransferTo}"), Selected: false));
+                    foreach (var st in tv.SisterTowns)
+                    {
+                        string cages = st.FreeCages > 0 ? FiefdomText.T($"{st.FreeCages} free cage(s) · {st.Distance}m") : FiefdomText.T($"No free cages · {st.Distance}m");
+                        list.Add(new DropdownOption(st.Key, st.Name, cages, Alert: st.FreeCages == 0));
+                    }
+                    return list;
+                }, (tv, picked) =>
+                {
+                    if (Pick(tv.Prisoners, idx) is { } pr)
+                        Send(new SetCaptiveTransfer(tv.Number, pr.Id, picked, pr.LastingId) { Tick = 0 });
+                }, showSearch: true, requiresManage: true);
+                break;
+            }
+
+            case "transfer-slave":
+            {
+                int idx = Number(sub);
+                OpenDropdown($"transfer-slave:{idx}", "Transfer Slave to Camp", 380f, tv =>
+                {
+                    if (Pick(tv.Slaves, idx) is not { } sl) return [];
+                    var list = new List<DropdownOption>();
+                    if (sl.TransferTo.Length > 0 && !sl.TransferTo.StartsWith("In transit", StringComparison.Ordinal))
+                        list.Add(new DropdownOption("", "Cancel transfer", FiefdomText.T($"Currently queued: {sl.TransferTo}"), Selected: false));
+                    foreach (var st in tv.SisterTowns)
+                    {
+                        string cages = st.FreeCages > 0 ? FiefdomText.T($"{st.FreeCages} free cage(s) · {st.Distance}m") : FiefdomText.T($"No free cages · {st.Distance}m");
+                        list.Add(new DropdownOption(st.Key, st.Name, cages, Alert: st.FreeCages == 0));
+                    }
+                    return list;
+                }, (tv, picked) =>
+                {
+                    if (Pick(tv.Slaves, idx) is { } sl)
+                        Send(new SetCaptiveTransfer(tv.Number, sl.Id, picked, sl.LastingId) { Tick = 0 });
+                }, showSearch: true, requiresManage: true);
+                break;
+            }
+
+            case "overflow-prison":
+                OpenDropdown("overflow-prison", "Overflow Prison Camp", 380f, tv =>
+                {
+                    var list = new List<DropdownOption>
+                    {
+                        new("", "Disabled (keep locally)", "Do not auto-transfer overflow prisoners", Selected: tv.OverflowPrisonerTown.Length == 0),
+                    };
+                    foreach (var st in tv.SisterTowns)
+                    {
+                        string cages = st.FreeCages > 0 ? FiefdomText.T($"{st.FreeCages} free cage(s) · {st.Distance}m") : FiefdomText.T($"No free cages · {st.Distance}m");
+                        list.Add(new DropdownOption(st.Key, st.Name, cages, Selected: tv.OverflowPrisonerTown == st.Key, Alert: st.FreeCages == 0));
+                    }
+                    return list;
+                }, (tv, picked) => Send(new SetOverflowPrisonerTown(tv.Number, picked) { Tick = 0 }), showSearch: true, requiresManage: true);
                 break;
 
             case "patrol-road":
@@ -501,6 +632,7 @@ sealed partial class FiefdomUi
                     };
                     foreach (var tt in tv.TradeTowns)
                     {
+                        if (FiefdomSystem.IsPlayerTownDestination(tt.Id, out _)) continue;
                         string subLbl = tt.Region.Length > 0 ? FiefdomText.T($"{tt.Region} · {tt.Distance}m") : FiefdomText.T($"{tt.Distance}m");
                         list.Add(new DropdownOption(tt.Id, tt.Name, subLbl, Selected: curRoad == tt.Id));
                     }

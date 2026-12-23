@@ -423,7 +423,7 @@ public sealed partial class FiefdomSystem
                 if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != playerFaction) continue;
                 if (cold.InCombat) { fighting = true; continue; }
                 if (_captiveJobs.ContainsKey(id) || _corpseJobs.ContainsKey(id) || _treating.ContainsKey(id) || _kitTrips.ContainsKey(id)
-                    || _bedHealing.ContainsKey(id) || _hunts.ContainsKey(c) || _executions.ContainsKey(id)) continue;
+                    || _bedHealing.ContainsKey(id) || _hunts.ContainsKey(c) || _executions.ContainsKey(id) || IsInPrisonerConvoy(id)) continue;
                 if (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0)
                 {
                     if (CarriesCaptive(table, cold, playerFaction)) PutCaptiveDown(world, c, slot, cold.Carrying);
