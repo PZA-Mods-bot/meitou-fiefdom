@@ -28,7 +28,7 @@ sealed partial class FiefdomUi
         {
             Placement = P(leftW - 10f, leftH - 34f, 5f, 28f), Flow = UiFlow.Column, Gap = Px(4f), Padding = Px(2f), ScrollBar = true, ScrollStep = Px(28f),
         };
-        float rowInnerW = Math.Max(200f, leftW - 30f);
+        float rowInnerW = Math.Max(200f, leftW - 52f);
         int rowIdx = 0;
 
         void AddTogglePolicyRow(string rowId, string lblId, string btnId, string title, string desc, string btnText, bool chosen,
@@ -54,7 +54,7 @@ sealed partial class FiefdomUi
             {
                 row.Children.Add(new UiNode(keys.Node($"{lblId}-d{di}"), UiNodeKind.Label)
                 {
-                    Placement = P(new UiLength(-16f, 1f), 16f, 8f, 26f + di * 16f), Style = keys.Note,
+                    Placement = P(new UiLength(-22f, 1f), 16f, 8f, 26f + di * 16f), Style = keys.Note,
                     Text = Esc(descLines[di]),
                 });
             }
@@ -92,7 +92,7 @@ sealed partial class FiefdomUi
             }
             capRow.Children.Add(new UiNode(keys.Node("pol-cap-note"), UiNodeKind.Label)
             {
-                Placement = P(new UiLength(-16f, 1f), 16f, 8f, 26f), Style = keys.Note,
+                Placement = P(new UiLength(-22f, 1f), 16f, 8f, 26f), Style = keys.Note,
                 Text = FitText("Musters guards and turrets toward raids; right-click any character to appoint too.", rowInnerW - 16f, 0.85f),
             });
             pscroll.Children.Add(capRow);
@@ -153,7 +153,7 @@ sealed partial class FiefdomUi
         {
             r2.Children.Add(new UiNode(keys.Node($"policy-slave-uniform-d{si}"), UiNodeKind.Label)
             {
-                Placement = P(new UiLength(-16f, 1f), 16f, 8f, 26f + si * 16f), Style = keys.Note,
+                Placement = P(new UiLength(-22f, 1f), 16f, 8f, 26f + si * 16f), Style = keys.Note,
                 Text = hasSlaveUni ? $"{HexInk}{Esc(suLines[si])}" : Esc(suLines[si]),
             });
         }

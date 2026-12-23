@@ -816,7 +816,7 @@ sealed partial class FiefdomUi : IUiExtension
                     s_dragOrigin = s_winPos ?? s_lastWinDefault;
                     break;
                 case UiEventKind.Drag:
-                    var origin = s_dragOrigin ?? s_winPos ?? s_lastWinDefault;
+                    var origin = s_dragOrigin ??= (s_winPos ?? s_lastWinDefault);
                     var moved = origin + (context.Position - context.Start) / G;
                     s_winPos = ClampWindowPos(moved, s_lastWinW, s_lastWinH, view.Width, view.Height);
                     break;
@@ -1809,16 +1809,6 @@ sealed partial class FiefdomUi : IUiExtension
         // Draggable header strip (title, live status pills); interactive buttons sit on panel above header so clicking them never starts a drag.
         const float pad = 10f, headerH = 36f;
         float headerW = winW - pad * 2;
-        var header = new UiNode(keys.Node("win-header"))
-        {
-            Placement = P(headerW, headerH, pad, 8f),
-            Style = keys.HeaderBar,
-            Action = keys.Do,
-            Argument = "win-drag",
-            Pointer = UiPointerEvents.Drag | UiPointerEvents.Release,
-            Tooltip = "Drag to move window",
-        };
-
         long net = town.Budget.NetPerDay;
         string netHex = net >= 0 ? HexGood : HexBad;
         string netSign = net >= 0 ? "+" : "";
@@ -1843,14 +1833,15 @@ sealed partial class FiefdomUi : IUiExtension
             ];
         bool compactHeader = headerW < 800f;
         float pillRight = 34f; // leave space for X close button
+        var pillNodes = new List<UiNode>(pills.Length);
         for (int p = pills.Length - 1; p >= 0; p--)
         {
             var pill = pills[p];
             if (compactHeader && !pill.Essential) continue;
             float pillW = Math.Max(pill.W, FiefdomText.ShownWidth(pill.Text, 0.85f) + 12f);
-            header.Children.Add(new UiNode(keys.Node(pill.Id), UiNodeKind.Label)
+            pillNodes.Add(new UiNode(keys.Node(pill.Id), UiNodeKind.Label)
             {
-                Placement = P(pillW, 24f, Right: pillRight, Top: 6f), Style = keys.Pill, Text = pill.Text,
+                Placement = P(pillW, 24f, Right: pillRight, Top: 6f), Style = keys.Pill, Text = pill.Text, Pickable = false,
             });
             pillRight += pillW + 5f;
         }
@@ -1866,6 +1857,21 @@ sealed partial class FiefdomUi : IUiExtension
         bool canManage = FiefdomSystem.LocalViewer.CanManage(town);
         string readOnly = FiefdomText.T("(Read-only)");
         string fullTitle = canManage ? FiefdomText.T($"Fiefdom: {town.Name}") : FiefdomText.T($"Fiefdom: {town.Name}") + " " + readOnly;
+        string fitTitle = showSwitcher ? fullTitle : FitText(fullTitle, titleW, 1.08f);
+        string headerTip = !showSwitcher && fitTitle != fullTitle
+            ? $"{Esc(fullTitle)} - {FiefdomText.T("Drag to move window")}"
+            : "Drag to move window";
+        var header = new UiNode(keys.Node("win-header"))
+        {
+            Placement = P(headerW, headerH, pad, 8f),
+            Style = keys.HeaderBar,
+            Action = keys.Do,
+            Argument = "win-drag",
+            Pointer = UiPointerEvents.Drag | UiPointerEvents.Release,
+            Tooltip = headerTip,
+        };
+        foreach (var pn in pillNodes) header.Children.Add(pn);
+
         UiNode? switcherBtn = null;
         if (showSwitcher)
         {
@@ -1881,14 +1887,12 @@ sealed partial class FiefdomUi : IUiExtension
         }
         else
         {
-            string fitTitle = FitText(fullTitle, titleW, 1.08f);
             string titleText = !canManage && fitTitle.EndsWith(readOnly, StringComparison.Ordinal)
                 ? $"{Esc(fitTitle[..^readOnly.Length])}{HexDim}{Esc(readOnly)}"
                 : Esc(fitTitle);
             header.Children.Add(new UiNode(keys.Node("window-title"), UiNodeKind.Label)
             {
-                Placement = P(titleW, headerH, 10f, 0f), Style = keys.TitleLeft, Text = titleText,
-                Tooltip = fitTitle != fullTitle ? Esc(fullTitle) : "",
+                Placement = P(titleW, headerH, 10f, 0f), Style = keys.TitleLeft, Text = titleText, Pickable = false,
             });
         }
 
