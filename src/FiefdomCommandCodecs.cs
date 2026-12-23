@@ -45,6 +45,7 @@ static class FiefdomCommandCodecs
         Reg<AppointCaptain>(ctx, "appoint-captain", (w, c) => { w.Write(c.Town); WriteC(w, c.Character); }, (r, t) => new AppointCaptain(r.ReadInt32(), ReadC(r)) { Tick = t });
         Reg<AnswerGroup>(ctx, "answer-group", (w, c) => { w.Write(c.Serial); w.Write(c.Accept); }, (r, t) => new AnswerGroup(r.ReadInt32(), r.ReadBoolean()) { Tick = t });
         Reg<EvictResident>(ctx, "evict-resident", (w, c) => { WriteC(w, c.Character); w.Write(c.LastingId); }, (r, t) => new EvictResident(ReadC(r)) { Tick = t, LastingId = r.ReadUInt64() });
+        Reg<RelocateResident>(ctx, "relocate-resident", (w, c) => { w.Write(c.Town); WriteC(w, c.Character); w.Write(c.DestTownKey ?? ""); w.Write(c.LastingId); }, (r, t) => new RelocateResident(r.ReadInt32(), ReadC(r), r.ReadString(), r.ReadUInt64()) { Tick = t });
         Reg<SettleMember>(ctx, "settle-member", (w, c) => { w.Write(c.Town); WriteC(w, c.Character); }, (r, t) => new SettleMember(r.ReadInt32(), ReadC(r)) { Tick = t });
         Reg<ReclaimResident>(ctx, "reclaim-resident", (w, c) => WriteC(w, c.Character), (r, t) => new ReclaimResident(ReadC(r)) { Tick = t });
         Reg<ReleaseGuard>(ctx, "release-guard", (w, c) => { WriteC(w, c.Character); w.Write(c.LastingId); }, (r, t) => new ReleaseGuard(ReadC(r)) { Tick = t, LastingId = r.ReadUInt64() });
@@ -71,6 +72,7 @@ static class FiefdomCommandCodecs
         Reg<SetAttackOnSight>(ctx, "set-attack-race", (w, c) => { w.Write(c.Town); w.Write(c.Race); w.Write(c.Attack); }, (r, t) => new SetAttackOnSight(r.ReadInt32(), r.ReadString(), r.ReadBoolean()) { Tick = t });
         Reg<SetFactionAttack>(ctx, "set-attack-faction", (w, c) => { w.Write(c.Town); w.Write(c.Faction); w.Write(c.Attack); }, (r, t) => new SetFactionAttack(r.ReadInt32(), r.ReadString(), r.ReadBoolean()) { Tick = t });
         Reg<SetEnslavePolicy>(ctx, "set-enslave-policy", (w, c) => { w.Write(c.Town); w.Write(c.On); }, (r, t) => new SetEnslavePolicy(r.ReadInt32(), r.ReadBoolean()) { Tick = t });
+        Reg<SetRecruitPolicy>(ctx, "set-recruit-policy", (w, c) => { w.Write(c.Town); w.Write(c.On); }, (r, t) => new SetRecruitPolicy(r.ReadInt32(), r.ReadBoolean()) { Tick = t });
         Reg<SetAutoCageHostiles>(ctx, "set-auto-cage", (w, c) => { w.Write(c.Town); w.Write(c.On); }, (r, t) => new SetAutoCageHostiles(r.ReadInt32(), r.ReadBoolean()) { Tick = t });
         Reg<SetCiviliansJoinFights>(ctx, "set-civ-fights", (w, c) => { w.Write(c.Town); w.Write(c.On); }, (r, t) => new SetCiviliansJoinFights(r.ReadInt32(), r.ReadBoolean()) { Tick = t });
         Reg<SetLocalResidentLife>(ctx, "set-local-life", (w, c) => { w.Write(c.Town); w.Write(c.On); }, (r, t) => new SetLocalResidentLife(r.ReadInt32(), r.ReadBoolean()) { Tick = t });

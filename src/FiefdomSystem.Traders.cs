@@ -364,6 +364,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     bool IsTradeDestinationHostile(World world, string destId, int playerFaction = -1)
     {
+        if (IsPlayerTownDestination(destId, out _)) return false;
         if (playerFaction < 0) playerFaction = world.Player.Faction;
         foreach (var site in _data.Sites)
         {

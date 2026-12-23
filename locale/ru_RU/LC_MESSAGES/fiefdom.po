@@ -5019,3 +5019,291 @@ msgstr "снял(а) общую метку с ящиков в"
 
 msgid "reverted town storage boxes to private"
 msgstr "вернул(а) все ящики города в личные"
+
+msgid "Jailor (cage, feed & recruit)"
+msgstr "Тюремщик (клетки, кормёжка и вербовка)"
+
+msgid "town policy: jailors attempt to recruit eligible caged prisoners"
+msgstr "политика города: тюремщики пытаются вербовать подходящих пленников в клетках"
+
+msgid "town policy: automatic prisoner recruitment turned off"
+msgstr "политика города: автоматическая вербовка пленников выключена"
+
+msgid "animals cannot be recruited"
+msgstr "животных нельзя вербовать"
+
+msgid "already in faction"
+msgstr "уже во фракции"
+
+msgid "race blocked in Settlers"
+msgstr "раса запрещена в Поселенцах"
+
+msgid "at resident cap"
+msgstr "достигнут предел жителей"
+
+msgid "no resident home"
+msgstr "нет дома для жителей"
+
+msgid "home squads full"
+msgstr "отряды домов заполнены"
+
+msgid "~{1}% · retry in {2}h ({3} tries)"
+msgstr "~{1}% · повтор через {2} ч ({3} попыток)"
+
+msgid "~{1}% · awaiting jailor"
+msgstr "~{1}% · ждёт тюремщика"
+
+msgid "Join the town and earn your keep, and we open this cage."
+msgstr "Вступай в город и зарабатывай на жизнь, и мы откроем клетку."
+
+msgid "{1} refused {2}'s recruitment offer"
+msgstr "{1} отказался от предложения вербовки от {2}"
+
+msgid "Deal. Let me out and point me to work."
+msgstr "Договорились. Выпускай и покажи работу."
+
+msgid "{1} recruited prisoner {2} as a town resident"
+msgstr "{1} завербовал пленника {2} в жители города"
+
+msgid "{1} is marked for recruitment"
+msgstr "{1} отмечен для вербовки"
+
+msgid "Click or select a character wearing the outfit you want to use as a uniform."
+msgstr "Нажмите или выберите персонажа в одежде, которую хотите сделать формой."
+
+msgid "Set as slave uniform"
+msgstr "Назначить формой рабов"
+
+msgid "Set as {1} uniform"
+msgstr "Назначить формой: {1}"
+
+msgid "Recruit"
+msgstr "Вербовать"
+
+msgid "attempting recruitment ({1}; {2})"
+msgstr "попытка вербовки ({1}; {2})"
+
+msgid "attempting recruitment ({1})"
+msgstr "попытка вербовки ({1})"
+
+msgid "Attempt recruitment"
+msgstr "Попытаться завербовать"
+
+msgid "Jailors persuade prisoners to join town"
+msgstr "Тюремщики убеждают пленников вступить в город"
+
+msgid "Jailors persuade prisoner to join town"
+msgstr "Тюремщики убеждают пленника вступить в город"
+
+msgid "Recruit prisoners"
+msgstr "Вербовка пленников"
+
+msgid "Jailors periodically try to persuade unsentenced caged prisoners to join town as residents when a bed and cap space are free."
+msgstr "Тюремщики периодически пытаются убедить неосуждённых пленников в клетках вступить в город, если есть свободные кровати и место."
+
+msgid "Copy clothing worn by {1}"
+msgstr "Скопировать одежду с {1}"
+
+msgid "Click or select any character wearing the clothing you want to copy"
+msgstr "Нажмите или выберите любого персонажа в одежде для копирования"
+
+msgid "Update from targeted"
+msgstr "Обновить по цели"
+
+msgid "Use targeted outfit"
+msgstr "Взять наряд цели"
+
+msgid "Recruited"
+msgstr "Вербовка"
+
+msgid "Steward uniform"
+msgstr "Форма управляющего"
+
+msgid "Cages hostiles, feeds prisoners, and attempts recruitment on prisoners marked to recruit ({1}c/day)."
+msgstr "Сажает врагов в клетки, кормит пленников и пытается вербовать отмеченных ({1} к/день)."
+
+msgid "Copy outfit worn by {1}"
+msgstr "Скопировать снаряжение с {1}"
+
+msgid "Click or select any character wearing the outfit you want to copy"
+msgstr "Нажмите или выберите любого персонажа в снаряжении для копирования"
+
+msgid "Use targeted"
+msgstr "Взять с цели"
+
+msgid "Dialogue: {1} (prefix only)"
+msgstr "Диалог: {1} (только префикс)"
+
+msgid "Returning to {1}"
+msgstr "Возвращается в {1}"
+
+msgid "Relocating to {1}"
+msgstr "Переезжает в {1}"
+
+msgid "{1} left the guards"
+msgstr "{1} покинул стражу"
+
+msgid "already enslaved here"
+msgstr "уже в рабстве здесь"
+
+msgid "needs a jailor assigned"
+msgstr "нужен назначенный тюремщик"
+
+msgid "in transit"
+msgstr "в пути"
+
+msgid "waiting: {1}"
+msgstr "ожидание: {1}"
+
+msgid "waiting to wake up"
+msgstr "ждёт пробуждения"
+
+msgid "waiting: hungry"
+msgstr "ожидание: голоден"
+
+msgid "{1}cancelled relocation of {2}"
+msgstr "{1}отменил переезд: {2}"
+
+msgid "{1}{2} is returning to {3}"
+msgstr "{1}{2} возвращается в {3}"
+
+msgid "Destination settlement is no longer available."
+msgstr "Целевое поселение больше недоступно."
+
+msgid "{1}{2} redirected to relocate to {3}"
+msgstr "{1}{2} перенаправлен на переезд в {3}"
+
+msgid "{1} is relocating here from {2}"
+msgstr "{1} переезжает сюда из {2}"
+
+msgid "{1} is on loan from another mod and cannot be relocated."
+msgstr "{1} одолжен другим модом и не может быть переведён."
+
+msgid "{1} is currently away and cannot relocate right now."
+msgstr "{1} сейчас отсутствует и не может переехать."
+
+msgid "{1} must be awake, uncaged, and standing free to relocate."
+msgstr "{1} должен быть в сознании, вне клетки и свободен для переезда."
+
+msgid "Could not start relocation for {1}."
+msgstr "Не удалось начать переезд для {1}."
+
+msgid "{1}{2} set out to relocate to {3}"
+msgstr "{1}{2} отправился на переезд в {3}"
+
+msgid "{1} returned to {2}"
+msgstr "{1} вернулся в {2}"
+
+msgid "{1} arrived and settled in {2}"
+msgstr "{1} прибыл и поселился в {2}"
+
+msgid "{1} is returning: destination settlement is gone"
+msgstr "{1} возвращается: целевое поселение исчезло"
+
+msgid "{1} could not move into {2} ({3}) and is returning to {4}"
+msgstr "{1} не смог заселиться в {2} ({3}) и возвращается в {4}"
+
+msgid "{1} could not reach {2} in time and is returning"
+msgstr "{1} не успел добраться до {2} и возвращается"
+
+msgid "{1} could not find a road to {2} and is returning"
+msgstr "{1} не нашёл дорогу в {2} и возвращается"
+
+msgid "{1} could not settle in {2}."
+msgstr "{1} не смог поселиться в {2}."
+
+msgid "Animals cannot be used as a uniform template."
+msgstr "Животных нельзя использовать как шаблон формы."
+
+msgid "Select a living character wearing the outfit you want to copy."
+msgstr "Выберите живого персонажа в снаряжении для копирования."
+
+msgid "Relocate to another settlement..."
+msgstr "Переселить в другое поселение..."
+
+msgid "{1} blocker"
+msgstr "{1} проблема"
+
+msgid "{1} blockers"
+msgstr "{1} проблем(ы)"
+
+msgid "Relocate Resident"
+msgstr "Переселить жителя"
+
+msgid "Cancel relocation"
+msgstr "Отменить переезд"
+
+msgid "Currently moving to {1}"
+msgstr "Сейчас направляется в {1}"
+
+msgid "Outpost"
+msgstr "Аванпост"
+
+msgid "{1} · {2}/{3} cap · {4}m"
+msgstr "{1} · {2}/{3} лимит · {4}м"
+
+msgid "{1} · {2} free bed(s) · {3}/{4} cap · {5}m"
+msgstr "{1} · {2} своб. коек · {3}/{4} лимит · {5}м"
+
+msgid "Moving v"
+msgstr "В пути v"
+
+msgid "Relocate v"
+msgstr "Переезд v"
+
+msgid "Currently moving to {1}. Click to redirect or cancel."
+msgstr "Сейчас направляется в {1}. Нажмите, чтобы перенаправить или отменить."
+
+msgid "Relocate this resident to another outpost or City Property"
+msgstr "Переселить этого жителя в другой аванпост или городское здание"
+
+msgid "Save your breath. I would rather rot here."
+msgstr "Не трать слова. Лучше я сгнию здесь."
+
+msgid "My loyalty is not for sale."
+msgstr "Моя верность не продаётся."
+
+msgid "I do not trust you... leave me be."
+msgstr "Я тебе не доверяю... оставь меня."
+
+msgid "Not enough incentive yet. Ask again later."
+msgstr "Пока маловато выгоды. Спроси позже."
+
+msgid "No deal. Not today."
+msgstr "Сделки не будет. Не сегодня."
+
+msgid "caged for recruitment"
+msgstr "в клетке для вербовки"
+
+msgid "marked for recruitment"
+msgstr "отмечен для вербовки"
+
+msgid "recruit"
+msgstr "вербовка"
+
+msgid "steward {1} marked {2} for recruitment"
+msgstr "управляющий {1} отметил {2} для вербовки"
+
+msgid "Your settlements"
+msgstr "Ваши поселения"
+
+msgid "{1} is heading back to {2}: origin settlement is gone"
+msgstr "{1} возвращается в {2}: исходное поселение исчезло"
+
+msgid "{1} could not settle back into {2} and is heading to {3}"
+msgstr "{1} не смог вернуться в {2} и направляется в {3}"
+
+msgid "{1} returned to {2} but has no home squad with room: build a resident bed"
+msgstr "{1} вернулся в {2}, но в домашних отрядах нет места: постройте кровать для жителя"
+
+msgid "{1} came back with {2} but could not join a town robot squad"
+msgstr "{1} вернулся с {2}, но не смог вступить в городской отряд роботов"
+
+msgid "{1} arrived from a vanished settlement, but {2} cannot take them ({3})"
+msgstr "{1} прибыл из исчезнувшего поселения, но {2} не может его принять ({3})"
+
+msgid "{1} could not reach {2} and their origin settlement is gone"
+msgstr "{1} не смог добраться до {2}, а его исходное поселение исчезло"
+
+msgid "{1} could not find a road to {2} and their origin settlement is gone"
+msgstr "{1} не смог найти дорогу в {2}, а его исходное поселение исчезло"

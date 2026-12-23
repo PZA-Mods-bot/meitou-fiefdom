@@ -541,6 +541,16 @@ public sealed partial class FiefdomSystem
             };
         }
 
+        if (_relocations.TryGetValue(id, out var rel))
+        {
+            string destName = rel.Returning
+                ? (FindTown(world, rel.OriginTown)?.Name ?? rel.OriginTown)
+                : (FindTown(world, rel.DestTown)?.Name ?? rel.DestTown);
+            return (ResidentActivityKind.Working, rel.Returning
+                ? FiefdomText.T($"Returning to {destName}")
+                : FiefdomText.T($"Relocating to {destName}"));
+        }
+
         var table = world.Characters;
         if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive || table.Cold(slot) is not { } cold)
             return (ResidentActivityKind.Idle, FiefdomText.T("Unloaded"));

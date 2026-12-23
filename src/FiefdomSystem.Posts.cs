@@ -765,7 +765,8 @@ public sealed partial class FiefdomSystem
     /// The residents of a town without a post, in lasting-id order (a lasting id of a living character).
     /// </summary>
     IEnumerable<ulong> IdleResidents(World world, string key) =>
-        _residents.Where(p => p.Value.Town == key && !HasRole(p.Key) && !world.LastingIds.Find(new LastingId(p.Key)).IsNone
+        _residents.Where(p => p.Value.Town == key && !HasRole(p.Key) && !_relocations.ContainsKey(p.Key)
+            && !world.LastingIds.Find(new LastingId(p.Key)).IsNone
             && !IsResidentAwayCaptured(world, p.Key, key)).Select(p => p.Key);
 
     /// <summary>

@@ -266,7 +266,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
         if (_ai is null || _player is null || _trade is null) return null;
 
         string? parentKey = FindParentSiteOrShell(world, counter)?.Id;
-        string homeId = parentKey is not null && BedsIn(world, parentKey) > 0 ? parentKey : fallbackHome;
+        string homeId = fallbackHome.Length > 0 && parentKey is not null && BedsIn(world, parentKey) > 0 ? parentKey : fallbackHome;
         var squad = ShopSquadOf(world, counter.Id);
         if (squad is null)
         {
@@ -321,7 +321,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive || table.Cold(slot) is not { } cold) continue;
 
             staffedCounters.Add(holder.Site);
-            var shopSquad = EnsureShopSquad(world, town, counter, r.Home);
+            var shopSquad = EnsureShopSquad(world, town, counter, IsRobot(cold) ? "" : r.Home);
             if (!OnShift(holder.Shift, now)) continue;
 
             if (!activeMerchants.TryGetValue(holder.Site, out var onDuty))
@@ -366,6 +366,15 @@ public sealed partial class FiefdomSystem : IChooserOwner
     void ReturnMerchantToHome(World world, CharacterId c, ulong id)
     {
         if (!_residents.TryGetValue(id, out var r) || FindTown(world, r.Town) is not { } town) return;
+        if (world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } mcold && IsRobot(mcold))
+        {
+            if (RobotHomeSquad(world, town, r.Town) is { } rhs && MoveTo(world, c, rhs))
+            {
+                if (r.Home.Length > 0) _residents[id] = r with { Home = "" };
+                Log($"{town.Name}: {r.Name} returned to robot resident squad {rhs.Id}");
+            }
+            return;
+        }
         var homes = Homes(world, town);
         var target = homes.Find(h => h.Site.Id == r.Home) ?? homes.FirstOrDefault(h => h.Free > 0) ?? homes.FirstOrDefault();
         if (target is null || HomeSquad(world, town, target) is not { } homeSquad) return;

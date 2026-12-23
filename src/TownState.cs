@@ -235,6 +235,11 @@ public sealed class TownState
     public bool EnslavePrisoners { get; set; }
 
     /// <summary>
+    /// Town policy: when on, unsentenced eligible caged prisoners are marked for recruitment by jailors (saved in format 45).
+    /// </summary>
+    public bool RecruitPrisoners { get; set; }
+
+    /// <summary>
     /// Destination NPC town id for town traders (empty: nearest friendly town; saved in format 18).
     /// </summary>
     public string TraderDestination { get; set; } = "";
@@ -429,6 +434,7 @@ public sealed class TownState
         w.Write(CiviliansJoinFights);
         w.Write(OverflowPrisonerTown);
         w.Write(LocalResidentLife);
+        w.Write(RecruitPrisoners);
     }
 
     /// <summary>
@@ -530,6 +536,8 @@ public sealed class TownState
             town.OverflowPrisonerTown = r.ReadString();
         if (version >= 43)
             town.LocalResidentLife = r.ReadBoolean();
+        if (version >= 45)
+            town.RecruitPrisoners = r.ReadBoolean();
         return town;
     }
 
@@ -585,6 +593,7 @@ public sealed class TownState
         h.Add(CiviliansJoinFights ? 105 : 104);
         h.Add(Meitou.Simulation.Rng.StableHash(OverflowPrisonerTown) + 106);
         h.Add(LocalResidentLife ? 108 : 107);
+        h.Add(RecruitPrisoners ? 110 : 109);
     }
 }
 

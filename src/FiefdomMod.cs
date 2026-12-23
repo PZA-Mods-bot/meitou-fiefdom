@@ -70,6 +70,7 @@ public sealed class FiefdomMod : IMod
             EngineHooks.BeginFrame();
             FiefdomUi.UiScale = frame.UiScale;
             FiefdomViewCodec.SyncFromSnapshot(frame.Snapshot, viewCodec);
+            FiefdomUi.SyncTargetedCharacter(frame.Snapshot);
         });
         AddConsoleRows(context);
         AddRow(context, "Fiefdom: bring settlers now", BringNow);
@@ -765,6 +766,7 @@ public sealed class FiefdomMod : IMod
         var sentence = words.Length == 0 ? Sentence.None : words[0].ToLowerInvariant() switch
         {
             "keep" => Sentence.Keep,
+            "recruit" => Sentence.Recruit,
             "enslave" => Sentence.Enslave,
             "free" => Sentence.Free,
             "execute" => Sentence.Execute,
@@ -847,7 +849,7 @@ public sealed class FiefdomMod : IMod
         SimCommand? cmd = w[0].ToLowerInvariant() switch
         {
             "race" or "faction" when w.Length >= 3 => new SetTownPolicy(town.Number, w[0] == "race" ? PolicyKind.RaceFate : PolicyKind.FactionFate,
-                string.Join(' ', w[1..^1]), (byte)(v switch { "enslave" => DownedFate.Enslave, "execute" => DownedFate.Execute, _ => DownedFate.Cage })) { Tick = context.Tick },
+                string.Join(' ', w[1..^1]), (byte)(v switch { "recruit" => DownedFate.Recruit, "enslave" => DownedFate.Enslave, "execute" => DownedFate.Execute, _ => DownedFate.Cage })) { Tick = context.Tick },
             "attack" when w.Length >= 4 && w[1] == "race" => new SetAttackOnSight(town.Number, string.Join(' ', w[2..^1]), v == "on") { Tick = context.Tick },
             "attack" when w.Length >= 4 && w[1] == "faction" => new SetFactionAttack(town.Number, string.Join(' ', w[2..^1]), v == "on") { Tick = context.Tick },
             "settler" when w.Length >= 3 => new SetTownPolicy(town.Number, PolicyKind.SettlerRaceSex, string.Join(' ', w[1..^1]),
@@ -857,7 +859,7 @@ public sealed class FiefdomMod : IMod
             "linesex" when w.Length >= 3 => new SetTownPolicy(town.Number, PolicyKind.LineSexRule, string.Join(' ', w[1..^1]),
                 (byte)(v switch { "men" => WorkSexRule.MenOnly, "women" => WorkSexRule.WomenOnly, _ => WorkSexRule.Anyone })) { Tick = context.Tick },
             "nosteward" => new SetTownPolicy(town.Number, PolicyKind.NoStewardSentence, "",
-                (byte)(v switch { "free" => Sentence.Free, "enslave" => Sentence.Enslave, "execute" => Sentence.Execute, _ => Sentence.Keep })) { Tick = context.Tick },
+                (byte)(v switch { "free" => Sentence.Free, "recruit" => Sentence.Recruit, "enslave" => Sentence.Enslave, "execute" => Sentence.Execute, _ => Sentence.Keep })) { Tick = context.Tick },
             "runaways" => new SetTownPolicy(town.Number, PolicyKind.Runaways, "",
                 (byte)(v switch { "letgo" => RunawayRule.LetGo, "execute" => RunawayRule.Execute, _ => RunawayRule.BringBack })) { Tick = context.Tick },
             "freeafter" => new SetTownPolicy(town.Number, PolicyKind.FreeAfterDays, "", byte.TryParse(v, out byte d) ? d : (byte)0) { Tick = context.Tick },

@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// The save data's format number. Each format adds to the one before and older ones still load; FEATURES.md "How it is built" lists what
     /// each adds.
     /// </summary>
-    internal const int SaveVersion = 44;
+    internal const int SaveVersion = 45;
 
     /// <summary>
     /// How often, in ticks, simulation pruning runs and the view is rebuilt while the Town window is open (or in multiplayer).
@@ -286,6 +286,9 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
                     break;
                 case CloseHireTalk cht:
                     ApplyCloseHireTalk(world, cht);
+                    break;
+                case RelocateResident reloc:
+                    ApplyRelocateResident(world, reloc);
                     break;
                 default:
                     if (!ApplyCrimeCommand(world, command) && !ApplyBedCommand(world, command) && !ApplyActionCommand(world, command)
@@ -524,8 +527,10 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             StepCaptives(world);
             StepTraders(world);
             StepPrisonerConvoys(world);
+            StepRelocations(world);
             StepPolicies(world);
             StepAnimals(world);
+            if (world.Tick % 300 == 0) MigrateHomelessRobots(world);
             StepCrimes(world);
             StepBeds(world);
             StepCustomJobs(world);
@@ -637,6 +642,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             ClearMusterRowsOnLoad(world);
             AdoptReloadedBedHealers(world, clearPending: false);
             RecoverOrphanedTownAnimals(world);
+            MigrateHomelessRobots(world);
             ClearStrayRestOrders(world);
         }
         BuildStores(world, rebuildBoxes: true);
@@ -873,6 +879,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         WritePrisonerConvoys(w);
         WriteLocalLife(w);
         WriteCityProperties(w);
+        WriteRecruitTries(w);
+        WriteRelocations(w);
     }
 
     /// <summary>
@@ -940,6 +948,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         ClearPrisonerConvoyState();
         ClearLocalLifeState();
         ClearCityPropertyState();
+        ClearRecruitState();
+        ClearRelocationState();
         _errands.Clear();
         _caravanTradedAt.Clear();
         _caravansFromOldSave = false;
@@ -1102,6 +1112,11 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             ReadLocalLife(r);
         if (version >= 44)
             ReadCityProperties(r);
+        if (version >= 45)
+        {
+            ReadRecruitTries(r);
+            ReadRelocations(r);
+        }
         _dirty = true;
     }
 
@@ -1310,6 +1325,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         HashPrisonerConvoys(ref hasher);
         HashLocalLife(ref hasher);
         HashCityProperties(ref hasher);
+        HashRecruitTries(ref hasher);
+        HashRelocations(ref hasher);
     }
 
     #endregion

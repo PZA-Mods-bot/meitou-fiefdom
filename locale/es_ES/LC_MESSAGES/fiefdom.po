@@ -4996,3 +4996,291 @@ msgstr "revirtió los cofres en"
 
 msgid "reverted town storage boxes to private"
 msgstr "devolvió los cofres a privados"
+
+msgid "Jailor (cage, feed & recruit)"
+msgstr "Carcelero (jaulas, comida y reclutamiento)"
+
+msgid "town policy: jailors attempt to recruit eligible caged prisoners"
+msgstr "política del pueblo: los carceleros intentan reclutar a los prisioneros elegibles en jaulas"
+
+msgid "town policy: automatic prisoner recruitment turned off"
+msgstr "política del pueblo: reclutamiento automático de prisioneros desactivado"
+
+msgid "animals cannot be recruited"
+msgstr "no se puede reclutar animales"
+
+msgid "already in faction"
+msgstr "ya está en la facción"
+
+msgid "race blocked in Settlers"
+msgstr "raza bloqueada en Colonos"
+
+msgid "at resident cap"
+msgstr "límite de residentes alcanzado"
+
+msgid "no resident home"
+msgstr "no hay vivienda para residentes"
+
+msgid "home squads full"
+msgstr "escuadrones de vivienda llenos"
+
+msgid "~{1}% · retry in {2}h ({3} tries)"
+msgstr "~{1}% · reintento en {2} h ({3} intentos)"
+
+msgid "~{1}% · awaiting jailor"
+msgstr "~{1}% · esperando al carcelero"
+
+msgid "Join the town and earn your keep, and we open this cage."
+msgstr "Únete al pueblo y gánate la vida, y abriremos esta jaula."
+
+msgid "{1} refused {2}'s recruitment offer"
+msgstr "{1} rechazó la oferta de reclutamiento de {2}"
+
+msgid "Deal. Let me out and point me to work."
+msgstr "Trato hecho. Déjame salir y dime en qué trabajar."
+
+msgid "{1} recruited prisoner {2} as a town resident"
+msgstr "{1} reclutó al prisionero {2} como residente del pueblo"
+
+msgid "{1} is marked for recruitment"
+msgstr "{1} está marcado para reclutamiento"
+
+msgid "Click or select a character wearing the outfit you want to use as a uniform."
+msgstr "Haz clic o selecciona un personaje que lleve el atuendo que quieras usar como uniforme."
+
+msgid "Set as slave uniform"
+msgstr "Establecer como uniforme de esclavo"
+
+msgid "Set as {1} uniform"
+msgstr "Establecer como uniforme de {1}"
+
+msgid "Recruit"
+msgstr "Reclutar"
+
+msgid "attempting recruitment ({1}; {2})"
+msgstr "intentando reclutar ({1}; {2})"
+
+msgid "attempting recruitment ({1})"
+msgstr "intentando reclutar ({1})"
+
+msgid "Attempt recruitment"
+msgstr "Intentar reclutamiento"
+
+msgid "Jailors persuade prisoners to join town"
+msgstr "Los carceleros persuaden a los prisioneros de unirse al pueblo"
+
+msgid "Jailors persuade prisoner to join town"
+msgstr "Los carceleros persuaden al prisionero de unirse al pueblo"
+
+msgid "Recruit prisoners"
+msgstr "Reclutar prisioneros"
+
+msgid "Jailors periodically try to persuade unsentenced caged prisoners to join town as residents when a bed and cap space are free."
+msgstr "Los carceleros intentan periódicamente persuadir a los prisioneros enjaulados sin sentencia de unirse al pueblo si hay cama y cupo libres."
+
+msgid "Copy clothing worn by {1}"
+msgstr "Copiar la ropa que lleva {1}"
+
+msgid "Click or select any character wearing the clothing you want to copy"
+msgstr "Haz clic o selecciona cualquier personaje que lleve la ropa que quieras copiar"
+
+msgid "Update from targeted"
+msgstr "Actualizar desde objetivo"
+
+msgid "Use targeted outfit"
+msgstr "Usar atuendo del objetivo"
+
+msgid "Recruited"
+msgstr "Reclutados"
+
+msgid "Steward uniform"
+msgstr "Uniforme de mayordomo"
+
+msgid "Cages hostiles, feeds prisoners, and attempts recruitment on prisoners marked to recruit ({1}c/day)."
+msgstr "Enjaula hostiles, alimenta prisioneros e intenta reclutar a los marcados ({1} c/día)."
+
+msgid "Copy outfit worn by {1}"
+msgstr "Copiar el atuendo que lleva {1}"
+
+msgid "Click or select any character wearing the outfit you want to copy"
+msgstr "Haz clic o selecciona cualquier personaje que lleve el atuendo que quieras copiar"
+
+msgid "Use targeted"
+msgstr "Usar objetivo"
+
+msgid "Dialogue: {1} (prefix only)"
+msgstr "Diálogo: {1} (solo prefijo)"
+
+msgid "Returning to {1}"
+msgstr "Volviendo a {1}"
+
+msgid "Relocating to {1}"
+msgstr "Trasladándose a {1}"
+
+msgid "{1} left the guards"
+msgstr "{1} dejó la guardia"
+
+msgid "already enslaved here"
+msgstr "ya está esclavizado aquí"
+
+msgid "needs a jailor assigned"
+msgstr "necesita un carcelero asignado"
+
+msgid "in transit"
+msgstr "en tránsito"
+
+msgid "waiting: {1}"
+msgstr "esperando: {1}"
+
+msgid "waiting to wake up"
+msgstr "esperando a despertar"
+
+msgid "waiting: hungry"
+msgstr "esperando: hambriento"
+
+msgid "{1}cancelled relocation of {2}"
+msgstr "{1}canceló el traslado de {2}"
+
+msgid "{1}{2} is returning to {3}"
+msgstr "{1}{2} regresa a {3}"
+
+msgid "Destination settlement is no longer available."
+msgstr "El asentamiento de destino ya no está disponible."
+
+msgid "{1}{2} redirected to relocate to {3}"
+msgstr "{1}{2} redirigido para trasladarse a {3}"
+
+msgid "{1} is relocating here from {2}"
+msgstr "{1} se traslada aquí desde {2}"
+
+msgid "{1} is on loan from another mod and cannot be relocated."
+msgstr "{1} está prestado por otro mod y no puede trasladarse."
+
+msgid "{1} is currently away and cannot relocate right now."
+msgstr "{1} está ausente y no puede trasladarse ahora."
+
+msgid "{1} must be awake, uncaged, and standing free to relocate."
+msgstr "{1} debe estar despierto, fuera de la jaula y libre para trasladarse."
+
+msgid "Could not start relocation for {1}."
+msgstr "No se pudo iniciar el traslado de {1}."
+
+msgid "{1}{2} set out to relocate to {3}"
+msgstr "{1}{2} partió para trasladarse a {3}"
+
+msgid "{1} returned to {2}"
+msgstr "{1} regresó a {2}"
+
+msgid "{1} arrived and settled in {2}"
+msgstr "{1} llegó y se instaló en {2}"
+
+msgid "{1} is returning: destination settlement is gone"
+msgstr "{1} regresa: el asentamiento de destino desapareció"
+
+msgid "{1} could not move into {2} ({3}) and is returning to {4}"
+msgstr "{1} no pudo instalarse en {2} ({3}) y regresa a {4}"
+
+msgid "{1} could not reach {2} in time and is returning"
+msgstr "{1} no pudo llegar a {2} a tiempo y regresa"
+
+msgid "{1} could not find a road to {2} and is returning"
+msgstr "{1} no encontró un camino a {2} y regresa"
+
+msgid "{1} could not settle in {2}."
+msgstr "{1} no pudo establecerse en {2}."
+
+msgid "Animals cannot be used as a uniform template."
+msgstr "Los animales no pueden usarse como plantilla de uniforme."
+
+msgid "Select a living character wearing the outfit you want to copy."
+msgstr "Selecciona un personaje vivo que lleve el atuendo a copiar."
+
+msgid "Relocate to another settlement..."
+msgstr "Trasladar a otro asentamiento..."
+
+msgid "{1} blocker"
+msgstr "{1} bloqueo"
+
+msgid "{1} blockers"
+msgstr "{1} bloqueos"
+
+msgid "Relocate Resident"
+msgstr "Trasladar residente"
+
+msgid "Cancel relocation"
+msgstr "Cancelar traslado"
+
+msgid "Currently moving to {1}"
+msgstr "Moviéndose actualmente a {1}"
+
+msgid "Outpost"
+msgstr "Puesto avanzado"
+
+msgid "{1} · {2}/{3} cap · {4}m"
+msgstr "{1} · {2}/{3} cap · {4}m"
+
+msgid "{1} · {2} free bed(s) · {3}/{4} cap · {5}m"
+msgstr "{1} · {2} cama(s) libre(s) · {3}/{4} cap · {5}m"
+
+msgid "Moving v"
+msgstr "En ruta v"
+
+msgid "Relocate v"
+msgstr "Trasladar v"
+
+msgid "Currently moving to {1}. Click to redirect or cancel."
+msgstr "Moviéndose actualmente a {1}. Haz clic para rediriger o cancelar."
+
+msgid "Relocate this resident to another outpost or City Property"
+msgstr "Trasladar este residente a otro puesto avanzado o propiedad en ciudad"
+
+msgid "Save your breath. I would rather rot here."
+msgstr "Ahorra saliva. Prefiero pudrirme aquí."
+
+msgid "My loyalty is not for sale."
+msgstr "Mi lealtad no está en venta."
+
+msgid "I do not trust you... leave me be."
+msgstr "No confío en ti... déjame en paz."
+
+msgid "Not enough incentive yet. Ask again later."
+msgstr "Aún no hay suficiente incentivo. Pregunta luego."
+
+msgid "No deal. Not today."
+msgstr "Sin trato. Hoy no."
+
+msgid "caged for recruitment"
+msgstr "enjaulado para reclutar"
+
+msgid "marked for recruitment"
+msgstr "marcado para reclutar"
+
+msgid "recruit"
+msgstr "reclutar"
+
+msgid "steward {1} marked {2} for recruitment"
+msgstr "el mayordomo {1} marcó a {2} para reclutar"
+
+msgid "Your settlements"
+msgstr "Tus asentamientos"
+
+msgid "{1} is heading back to {2}: origin settlement is gone"
+msgstr "{1} regresa a {2}: el asentamiento de origen desapareció"
+
+msgid "{1} could not settle back into {2} and is heading to {3}"
+msgstr "{1} no pudo volver a instalarse en {2} y se dirige a {3}"
+
+msgid "{1} returned to {2} but has no home squad with room: build a resident bed"
+msgstr "{1} regresó a {2}, pero no hay espacio en ningún escuadrón residencial: construye una cama de residente"
+
+msgid "{1} came back with {2} but could not join a town robot squad"
+msgstr "{1} volvió con {2}, pero no pudo unirse a un escuadrón robótico de la ciudad"
+
+msgid "{1} arrived from a vanished settlement, but {2} cannot take them ({3})"
+msgstr "{1} llegó de un asentamiento desaparecido, pero {2} no puede recibirlo ({3})"
+
+msgid "{1} could not reach {2} and their origin settlement is gone"
+msgstr "{1} no pudo llegar a {2} y su asentamiento de origen desapareció"
+
+msgid "{1} could not find a road to {2} and their origin settlement is gone"
+msgstr "{1} no pudo encontrar el camino a {2} y su asentamiento de origen desapareció"

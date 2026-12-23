@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Ai;
@@ -23,6 +24,12 @@ namespace Fiefdom;
 /// to work on open town machines by day).
 /// </summary>
 public sealed record SetEnslavePolicy(int Town, bool On) : SettlerCommand;
+
+/// <summary>
+/// Turns a town's automatic prisoner recruitment policy on or off (when on, unsentenced eligible caged prisoners are marked for recruitment by
+/// jailors whenever beds and resident cap space are free).
+/// </summary>
+public sealed record SetRecruitPolicy(int Town, bool On) : SettlerCommand;
 
 /// <summary>
 /// Frees an enslaved town worker: breaks their shackles, clears their slave state, releases them from their cage if caged, and removes them from
@@ -141,6 +148,53 @@ public sealed partial class FiefdomSystem
         return total;
     }
 
+    /// <summary>
+    /// Per-prisoner recruitment persuasion cooldown and attempt count, by lasting id (saved in format 45).
+    /// </summary>
+    readonly SortedDictionary<ulong, (double NextTryHours, int Attempts)> _recruitTries = [];
+
+    /// <summary>
+    /// Game hours before a jailor tries to persuade the same prisoner again after a refusal.
+    /// </summary>
+    const double RecruitCooldownHours = 6.0;
+
+    void ClearRecruitState() => _recruitTries.Clear();
+
+    void WriteRecruitTries(BinaryWriter w)
+    {
+        w.Write(_recruitTries.Count);
+        foreach (var (id, info) in _recruitTries)
+        {
+            w.Write(id);
+            w.Write(info.NextTryHours);
+            w.Write(info.Attempts);
+        }
+    }
+
+    void ReadRecruitTries(BinaryReader r)
+    {
+        _recruitTries.Clear();
+        for (int n = r.ReadInt32(); n > 0; n--)
+        {
+            ulong id = r.ReadUInt64();
+            double next = r.ReadDouble();
+            int attempts = r.ReadInt32();
+            if (!double.IsNaN(next) && !double.IsInfinity(next) && attempts > 0)
+                _recruitTries[id] = (next, attempts);
+        }
+    }
+
+    void HashRecruitTries(ref StateHasher h)
+    {
+        h.Add(_recruitTries.Count + 4500);
+        foreach (var (id, info) in _recruitTries)
+        {
+            h.Add(id);
+            h.Add((long)(info.NextTryHours * 100));
+            h.Add(info.Attempts + 4510);
+        }
+    }
+
     enum JailorTask : byte
     {
         None,
@@ -148,6 +202,7 @@ public sealed partial class FiefdomSystem
         EnslavePrisoner,
         ReleaseSlaveToWork,
         FeedPrisoner,
+        RecruitPrisoner,
     }
 
     readonly Dictionary<ulong, JailorRound> _jailorRounds = [];
@@ -193,6 +248,21 @@ public sealed partial class FiefdomSystem
                     ? "town policy: slavery allowed; jailors enslave prisoners sentenced to it and put slaves to work by day"
                     : "town policy: no slavery; jailors enslave no one and send no slaves out to work");
                 Log($"{pt.Name}: enslave prisoners policy {(policy.On ? "ON" : "OFF")}");
+                _dirty = true;
+                return true;
+
+            case SetRecruitPolicy recPolicy:
+                if (world.Buildings.FindTown(recPolicy.Town) is not { } rtPol || !IsFiefdom(world, rtPol) || KeyOf(rtPol) is not { } rPolKey) return true;
+                var rst = TownOf(rPolKey);
+                if (rst.RecruitPrisoners != recPolicy.On)
+                {
+                    rst.RecruitPrisoners = recPolicy.On;
+                    ForgetStewardSentences(world, rtPol.Number);
+                }
+                rst.Tell(world.GameHours, recPolicy.On
+                    ? "town policy: jailors attempt to recruit eligible caged prisoners"
+                    : "town policy: automatic prisoner recruitment turned off");
+                Log($"{rtPol.Name}: recruit prisoners policy {(recPolicy.On ? "ON" : "OFF")}");
                 _dirty = true;
                 return true;
 
@@ -416,6 +486,8 @@ public sealed partial class FiefdomSystem
     void StepJailors(World world)
     {
         if (world.Tick % 30 != 0) return;
+        if (_recruitTries.Count > 0 && world.Tick % 600 == 0)
+            PruneRecruitTries(world);
         if (_jailors.Count == 0 && _customJobHolders.Count == 0) return;
 
         var table = world.Characters;
@@ -1128,9 +1200,198 @@ public sealed partial class FiefdomSystem
         };
     }
 
+    void PruneRecruitTries(World world)
+    {
+        var table = world.Characters;
+        HashSet<LastingId>? kept = null;
+        List<ulong>? drop = null;
+        foreach (ulong pid in _recruitTries.Keys)
+        {
+            var c = world.LastingIds.Find(new LastingId(pid));
+            if (c.IsNone || !table.TryResolveNext(c, out int slot))
+            {
+                kept ??= world.LastingIds.KeptIds();
+                if (!kept.Contains(new LastingId(pid))) (drop ??= []).Add(pid);
+                continue;
+            }
+            if (!table.Next[slot].Alive || table.Cold(slot) is not { Medical.Dead: false, IsImprisoned: true } cold
+                || SentenceOf(cold) != Sentence.Recruit)
+                (drop ??= []).Add(pid);
+        }
+        if (drop is null) return;
+        foreach (ulong pid in drop) _recruitTries.Remove(pid);
+        _dirty = true;
+    }
+
+    bool TownHasActiveJailor(string townKey)
+    {
+        foreach (var tk in _jailors.Values)
+            if (tk == townKey) return true;
+        foreach (var (cid, _) in _customJobHolders)
+            if (_residents.TryGetValue(cid, out var r) && r.Town == townKey && HasCustomDuty(cid, CustomDutyKind.Jailor))
+                return true;
+        return false;
+    }
+
+    CharacterCold? FirstActiveJailorCold(World world, string townKey)
+    {
+        var table = world.Characters;
+        foreach (var (cid, key) in _jailors)
+        {
+            if (key != townKey) continue;
+            var c = world.LastingIds.Find(new LastingId(cid));
+            if (!c.IsNone && table.TryResolveNext(c, out int slot) && table.Next[slot].Alive
+                && table.Cold(slot) is { Medical: { Dead: false, Incapacitated: false } } jc)
+                return jc;
+        }
+        foreach (var (cid, _) in _customJobHolders)
+        {
+            if (!_residents.TryGetValue(cid, out var r) || r.Town != townKey || !HasCustomDuty(cid, CustomDutyKind.Jailor)) continue;
+            var c = world.LastingIds.Find(new LastingId(cid));
+            if (!c.IsNone && table.TryResolveNext(c, out int slot) && table.Next[slot].Alive
+                && table.Cold(slot) is { Medical: { Dead: false, Incapacitated: false } } jc)
+                return jc;
+        }
+        return null;
+    }
+
+    bool CanJoinRecruitSquad(World world, CharacterCold prisoner, Squad? homeSquad)
+    {
+        if (_population is null || prisoner.IsPlayer || IsHumanFaction(world, prisoner.Faction)) return false;
+        if (prisoner.SlaveState == 1 && prisoner.SlaveOwner >= 0 && IsHumanFaction(world, prisoner.SlaveOwner)) return false;
+        if (homeSquad is not { Dead: false, PlatoonId: < 0 }) return false;
+        if (homeSquad.Members.Count >= MpBridge.MaxSquadSize(world, _data)) return false;
+        if (!homeSquad.Uncounted && MpBridge.CappedHeads(world, homeSquad.Faction) >= MpBridge.MaxFactionSize(world, homeSquad.Faction, _data))
+            return false;
+        return true;
+    }
+
+    bool CanTownAdmitRecruit(World world, PlayerTown town, TownState state, CharacterCold prisoner, bool byPlayer, out Home? targetHome, out string blockReason)
+    {
+        targetHome = null;
+        blockReason = "";
+        if (SquadRegistry.IsAnimal(prisoner)) { blockReason = "animals cannot be recruited"; return false; }
+        if (prisoner.Faction == town.Owner || prisoner.IsPlayer || IsHumanFaction(world, prisoner.Faction))
+        {
+            blockReason = "already in faction";
+            return false;
+        }
+        if (prisoner.SlaveState == 1 && prisoner.SlaveOwner == town.Owner)
+        {
+            blockReason = "already enslaved here";
+            return false;
+        }
+        if (!byPlayer && IsSettlerBlocked(state, prisoner)) { blockReason = "race blocked in Settlers"; return false; }
+        if (ResidentsOf(state.Key) >= state.Cap) { blockReason = "at resident cap"; return false; }
+
+        if (IsRobot(prisoner)) return true;
+
+        var homes = Homes(world, town);
+        if (homes.Count == 0) { blockReason = "no resident home"; return false; }
+        int maxSquad = MpBridge.MaxSquadSize(world, _data);
+        targetHome = homes.FirstOrDefault(h => h.Free > 0 && (HomeSquadOf(world, h.Site.Id)?.Members.Count ?? 0) < maxSquad);
+        if (targetHome is null)
+        {
+            blockReason = "no free bed";
+            return false;
+        }
+        return true;
+    }
+
+    static float AvgCombatLevel(CharacterCold? cold)
+    {
+        if (cold?.Stats is not { } s) return 5f;
+        return (s[StatsEnumerated.MeleeAttack] + s[StatsEnumerated.MeleeDefence] + s[StatsEnumerated.Toughness]) / 3f;
+    }
+
+    static float AvgJailorPresence(CharacterCold? cold)
+    {
+        if (cold?.Stats is not { } s) return 5f;
+        return (s[StatsEnumerated.MeleeAttack] + s[StatsEnumerated.Toughness] + s[StatsEnumerated.Strength]) / 3f;
+    }
+
+    int ComputeRecruitChancePercent(World world, PlayerTown town, TownState state, CharacterCold? jailor, int prisonerSlot, CharacterCold prisoner, int priorAttempts)
+    {
+        int chance = 35;
+        if (IsRobot(prisoner) || prisoner.Medical is { Hunger: >= 2.4f }) chance += 10;
+        var (pullScore, _) = Pull(world, town, state);
+        chance += Math.Clamp(pullScore / 10, 0, 10);
+        if (jailor is not null)
+        {
+            int skillDelta = (int)MathF.Round((AvgJailorPresence(jailor) - AvgCombatLevel(prisoner)) * 0.6f);
+            chance += Math.Clamp(skillDelta, -25, 20);
+        }
+        if (prisonerSlot >= 0 && CageableHostile(world.Characters.IdOf(prisonerSlot), prisoner, state, town.Owner))
+            chance -= 15;
+        int pers = prisonerSlot >= 0 ? PersonalityOf(world, prisonerSlot, prisoner) : Steward.Normal;
+        chance += pers switch
+        {
+            Steward.Fearful or Steward.Traitorous => 15,
+            Steward.Honourable or Steward.Cruel => -10,
+            _ => 0,
+        };
+        chance += Math.Min(20, priorAttempts * 5);
+        return Math.Clamp(chance, 10, 85);
+    }
+
+    static string RecruitRefusalBark(int personality) => personality switch
+    {
+        Steward.Cruel => "Save your breath. I would rather rot here.",
+        Steward.Honourable => "My loyalty is not for sale.",
+        Steward.Fearful => "I do not trust you... leave me be.",
+        Steward.Traitorous => "Not enough incentive yet. Ask again later.",
+        _ => "No deal. Not today.",
+    };
+
+    string BuildRecruitStatus(World world, PlayerTown town, TownState state, int prisonerSlot, CharacterCold cold, ulong plid, bool byPlayer)
+    {
+        if (!TownHasActiveJailor(state.Key)) return FiefdomText.T("needs a jailor assigned");
+        if (plid != 0 && IsCaptiveInTransit(plid)) return FiefdomText.T("in transit");
+        if (!CanTownAdmitRecruit(world, town, state, cold, byPlayer, out _, out string blockReason))
+            return FiefdomText.T($"waiting: {FiefdomText.T(blockReason)}");
+        if (cold.Medical is { Incapacitated: true }) return FiefdomText.T("waiting to wake up");
+        if (!IsRobot(cold) && cold.Medical is { Hunger: < 1.5f }) return FiefdomText.T("waiting: hungry");
+
+        int prior = plid != 0 ? _recruitTries.GetValueOrDefault(plid).Attempts : 0;
+        var jailorCold = FirstActiveJailorCold(world, state.Key);
+        int chance = ComputeRecruitChancePercent(world, town, state, jailorCold, prisonerSlot, cold, prior);
+        if (plid != 0 && _recruitTries.TryGetValue(plid, out var rt) && rt.NextTryHours > world.GameHours)
+        {
+            int hrs = Math.Max(1, (int)Math.Ceiling(rt.NextTryHours - world.GameHours));
+            return FiefdomText.T($"~{chance}% · retry in {hrs}h ({rt.Attempts} tries)");
+        }
+        return FiefdomText.T($"~{chance}% · awaiting jailor");
+    }
+
+    (CharacterId Prisoner, string CageId)? FindPrisonerToRecruit(World world, PlayerTown town, TownState state)
+    {
+        var table = world.Characters;
+        double now = world.GameHours;
+        for (int s = 0; s < table.HighWater; s++)
+        {
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsImprisoned: true, InWhat: { } cageId } cold) continue;
+            if (cold.Medical is not { Dead: false, Incapacitated: false } med || SquadRegistry.IsAnimal(cold)) continue;
+            if (cold.Faction == town.Owner || SentenceOf(cold) != Sentence.Recruit) continue;
+            if (!IsRobot(cold) && med.Hunger < 1.5f) continue;
+            if (CageBuildingOf(world, cageId) is not { Complete: true, Destroyed: false } site || site.Owner != town.Owner
+                || TownOf(world, site) != town.Number || !CageAllowed(world, cageId))
+                continue;
+            ulong lid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
+            if (lid != 0 && IsCaptiveInTransit(lid)) continue;
+            if (lid != 0 && _recruitTries.TryGetValue(lid, out var rt) && now < rt.NextTryHours) continue;
+            bool byPlayer = lid != 0 && _sentences.TryGetValue(lid, out var mark) && mark.ByPlayer;
+            if (!CanTownAdmitRecruit(world, town, state, cold, byPlayer, out _, out _)) continue;
+            var cid = table.IdOf(s);
+            if (IsClaimedByOtherJailor(cid)) continue;
+            return (cid, cageId);
+        }
+        return null;
+    }
+
     /// <summary>
     /// Plans the next jailor errand: (1) critical starvation feeding (&lt; 1.5), (2) cage downed hostiles / escaped slaves, (3) enslave caged
-    /// prisoners if policy is on, (4) release enslaved workers to open machines by day, (5) routine feeding (&lt; BringFoodBelow).
+    /// prisoners if policy is on, (4) release enslaved workers to open machines by day, (5) attempt recruitment on prisoners sentenced to Recruit,
+    /// (6) routine feeding (&lt; BringFoodBelow).
     /// </summary>
     JailorRound? PlanJailorRound(World world, PlayerTown town, TownState state, ulong jailorId = 0)
     {
@@ -1151,6 +1412,9 @@ public sealed partial class FiefdomSystem
 
         if (FindSlaveToRelease(world, town, state) is { } toRelease)
             return new JailorRound { Task = JailorTask.ReleaseSlaveToWork, Target = toRelease.Slave, CageId = toRelease.CageId };
+
+        if (FindPrisonerToRecruit(world, town, state) is { } toRecruit)
+            return new JailorRound { Task = JailorTask.RecruitPrisoner, Target = toRecruit.Prisoner, CageId = toRecruit.CageId };
 
         if (PlanJailorFeedRound(world, town, state, jailorId, BringFoodBelow) is { } routineFeed)
             return routineFeed;
@@ -1324,6 +1588,150 @@ public sealed partial class FiefdomSystem
                 }
                 if (world.Tick > round.WalkLimit) FinishJailorRound(world, id, slot);
                 break;
+
+            case JailorTask.RecruitPrisoner:
+            {
+                if (!targetCold.IsImprisoned || SentenceOf(targetCold) != Sentence.Recruit || targetCold.Medical is { Incapacitated: true }
+                    || round.CageId is null || !CageAllowed(world, round.CageId)
+                    || CageBuildingOf(world, round.CageId) is not { Complete: true, Destroyed: false } recCageSite
+                    || recCageSite.Owner != town.Owner || TownOf(world, recCageSite) != town.Number
+                    || (!IsRobot(targetCold) && targetCold.Medical is { Hunger: < 1.5f })
+                    || (targetCold.SlaveState == 1 && targetCold.SlaveOwner == town.Owner))
+                {
+                    FinishJailorRound(world, id, slot);
+                    return;
+                }
+                ulong plid = world.LastingIds.GetOrGive(round.Target).Value;
+                if (IsCaptiveInTransit(plid))
+                {
+                    FinishJailorRound(world, id, slot);
+                    return;
+                }
+                bool byPlayer = _sentences.TryGetValue(plid, out var sMark) && sMark.ByPlayer;
+                bool isRobotRecruit = IsRobot(targetCold);
+                if (!CanTownAdmitRecruit(world, town, state, targetCold, byPlayer, out var recHome, out _)
+                    || (!isRobotRecruit && recHome is null))
+                {
+                    FinishJailorRound(world, id, slot);
+                    return;
+                }
+
+                var recCagePos = CagePositionOf(world, round.CageId, recCageSite);
+                var jPosNow = table.Next[slot].Position;
+                float recDist = Vector2.Distance(new Vector2(jPosNow.X, jPosNow.Z), new Vector2(recCagePos.X, recCagePos.Z));
+                if (recDist <= 28f)
+                {
+                    var homeSquad = isRobotRecruit ? RobotHomeSquad(world, town, state.Key) : HomeSquad(world, town, recHome!);
+                    if (!CanJoinRecruitSquad(world, targetCold, homeSquad))
+                    {
+                        FinishJailorRound(world, id, slot);
+                        return;
+                    }
+
+                    int attempts = _recruitTries.GetValueOrDefault(plid).Attempts + 1;
+                    int chance = ComputeRecruitChancePercent(world, town, state, cold, ts, targetCold, attempts - 1);
+                    bool success = (int)(Rng.Hash(world.Seed, plid, RollPurpose, 0x7EC2u ^ (ulong)attempts) % 100) < chance;
+                    world.Bark(c, FiefdomText.T("Join the town and earn your keep, and we open this cage."));
+                    if (!success)
+                    {
+                        _recruitTries[plid] = (world.GameHours + RecruitCooldownHours, attempts);
+                        world.Bark(round.Target, FiefdomText.T(RecruitRefusalBark(PersonalityOf(world, ts, targetCold))));
+                        if (attempts == 1)
+                            state.Tell(world.GameHours, $"{targetCold.Name} refused {cold.Name}'s recruitment offer");
+                        Log($"{town.Name}: jailor {cold.Name} failed to recruit {targetCold.Name} (attempt {attempts}, chance {chance}%)");
+                        _dirty = true;
+                        FinishJailorRound(world, id, slot);
+                        return;
+                    }
+
+                    var cageFix = world.Fixtures.Find(round.CageId);
+                    int oldFaction = targetCold.Faction;
+                    int oldSquadId = targetCold.SquadId;
+                    string beforeName = targetCold.Name;
+                    var usedNames = CollectUsedCharacterNames(world, [round.Target]);
+                    if (!world.Fixtures.Release(world, round.Target, town.Owner, jailer: true))
+                    {
+                        FinishJailorRound(world, id, slot);
+                        return;
+                    }
+
+                    StopWalk(world, ts);
+                    if (!MpBridge.JoinPlayerSquad(world, _population!, _data, round.Target, homeSquad!))
+                    {
+                        if (cageFix is { Kind: FixtureKind.Cage } && !world.Fixtures.Imprison(world, round.Target, cageFix, prisonTime: 100f))
+                            Log($"{town.Name}: failed to re-imprison {targetCold.Name} in cage {round.CageId} after squad join failure");
+                        _recruitTries[plid] = (world.GameHours + RecruitCooldownHours, attempts);
+                        Log($"{town.Name}: could not move recruited prisoner {targetCold.Name} into {homeSquad!.Name}");
+                        _dirty = true;
+                        FinishJailorRound(world, id, slot);
+                        return;
+                    }
+
+                    ClearSlaveJobs(world, ts, targetCold);
+                    if (targetCold.SlaveState != 0)
+                        FixtureRegistry.FreeSlave(world, ts, targetCold);
+
+                    // Detach the emptied solo prisoner's old campaign platoon cleanly so no ghost raid references survive recruitment.
+                    if (world.Squads.Find(oldSquadId) is { Members.Count: 0, PlatoonId: >= 0 } oldSq
+                        && world.Platoons.Find(oldSq.PlatoonId) is { } oldPlatoon)
+                    {
+                        if (oldPlatoon.Campaign is { } campaign)
+                        {
+                            campaign.Platoons.Remove(oldPlatoon.Id);
+                            if (campaign.Leader == oldPlatoon.Id)
+                                campaign.Leader = campaign.Platoons.Count > 0 ? campaign.Platoons[0] : -1;
+                            oldPlatoon.Campaign = null;
+                        }
+                        oldPlatoon.CampaignGoal = null;
+                        oldPlatoon.SeparatedFrom = -1;
+                        oldPlatoon.SeparatedFromSquad = -1;
+                    }
+
+                    if (LockSystem.WornShackles(targetCold) is { } shackles && targetCold.Inventory is { } pInv)
+                    {
+                        pInv.Remove(shackles);
+                        RefreshCharacterEquipment(targetCold);
+                    }
+                    targetCold.SlaveState = 0;
+                    targetCold.SlaveOwner = -1;
+                    targetCold.SlaveMaster = -1;
+                    targetCold.PaceCap = null;
+                    targetCold.Ai = null;
+                    targetCold.OrderQueue.Clear();
+                    StopWalk(world, ts);
+
+                    GiveOwnName(world, round.Target, targetCold, oldFaction, usedNames);
+                    ApplyGenerousWageSkills(world, state, round.Target, targetCold);
+                    _residents[plid] = new Resident(state.Key, isRobotRecruit ? "" : recHome!.Site.Id, world.GameHours, targetCold.Name);
+                    _slaves.Remove(plid);
+                    _slaveUnwatchedSince.Remove(plid);
+                    _sentences.Remove(plid);
+                    _policySentences.Remove(plid);
+                    _recruitTries.Remove(plid);
+                    _prisonerTransfers.Remove(plid);
+                    RebuildBedFilter();
+                    RebuildTitles(world);
+                    world.Bark(round.Target, FiefdomText.T("Deal. Let me out and point me to work."));
+                    string whoText = !string.Equals(beforeName, targetCold.Name, StringComparison.Ordinal)
+                        ? $"{targetCold.Name} ({beforeName})"
+                        : targetCold.Name;
+                    state.Tell(world.GameHours, $"{cold.Name} recruited prisoner {whoText} as a town resident");
+                    EmitTownEvent(world, FiefdomTownEventKind.SettlerAdmitted, state.Key, town.Name, actorLastingId: plid, detail: targetCold.Name);
+                    Log($"{town.Name}: jailor {cold.Name} recruited prisoner {whoText} (attempt {attempts}, chance {chance}%)");
+                    _dirty = true;
+                    FinishJailorRound(world, id, slot);
+                    return;
+                }
+
+                if (!round.Walking || table.Next[slot].Task != (byte)CharacterTask.GoTo)
+                {
+                    WalkForJob(world, slot, cold, (TaskType)JailorRow, recCagePos);
+                    round.Walking = true;
+                    if (round.WalkStarted == 0) { round.WalkStarted = world.Tick; round.WalkLimit = world.Tick + 1800; }
+                }
+                if (world.Tick > round.WalkLimit) FinishJailorRound(world, id, slot);
+                break;
+            }
 
             case JailorTask.FeedPrisoner:
                 if (targetCold.Inventory is null)
@@ -1760,7 +2168,7 @@ public sealed partial class FiefdomSystem
         if ((!_jailors.ContainsKey(id) && !HasCustomDuty(id, CustomDutyKind.Jailor)) || !_jailorRounds.TryGetValue(id, out var round)) return;
 
         Vector3? point = null;
-        if (round.Task is JailorTask.EnslavePrisoner or JailorTask.ReleaseSlaveToWork && round.CageId is not null
+        if (round.Task is JailorTask.EnslavePrisoner or JailorTask.ReleaseSlaveToWork or JailorTask.RecruitPrisoner && round.CageId is not null
             && CageBuildingOf(world, round.CageId) is { Complete: true, Destroyed: false } cageSite)
             point = CagePositionOf(world, round.CageId, cageSite);
         else if (round.Task == JailorTask.FeedPrisoner)

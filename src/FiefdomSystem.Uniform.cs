@@ -162,7 +162,7 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Sets or clears a uniform for any town job key (<see cref="GuardUniformKey"/>, <see cref="SlaveUniformKey"/>, or a work line's title key).
     /// </summary>
-    void ApplySetJobUniform(World world, PlayerTown town, TownState state, string jobKey, CharacterId from, bool clear, double now)
+    void ApplySetJobUniform(World world, PlayerTown town, TownState state, string jobKey, CharacterId from, bool clear, double now, SimCommand? command = null)
     {
         if (string.IsNullOrEmpty(jobKey)) return;
         if (IsCityProperty(town) && jobKey is GuardUniformKey or GateGuardUniformKey or SlaveUniformKey
@@ -172,16 +172,16 @@ public sealed partial class FiefdomSystem
         {
             if (clear)
             {
-                ApplySetUniform(world, town, state, CharacterId.None, now);
+                ApplySetUniform(world, town, state, CharacterId.None, now, command: command);
                 return;
             }
-            var src = !from.IsNone ? from : MpBridge.FirstSelectedForSeat(world, null);
+            var src = !from.IsNone ? from : MpBridge.FirstSelectedForSeat(world, command);
             if (src.IsNone)
             {
-                PostFactionMessage(world, town.Owner, "Select one of your characters wearing the outfit you want to use as a uniform.");
+                PostFactionMessage(world, town.Owner, "Click or select a character wearing the outfit you want to use as a uniform.");
                 return;
             }
-            ApplySetUniform(world, town, state, src, now, requireInTown: false);
+            ApplySetUniform(world, town, state, src, now, requireInTown: false, command: command);
             return;
         }
 
@@ -196,7 +196,7 @@ public sealed partial class FiefdomSystem
                     if (gInfo.Town != state.Key) continue;
                     var gc = world.LastingIds.Find(new LastingId(gid));
                     if (!gc.IsNone && gTable.TryResolveNext(gc, out int gSlot) && gTable.Cold(gSlot) is { } gCold && _residents.TryGetValue(gid, out var gRes))
-                        HandInUniform(world, town, state, gCold, world.Buildings.Find(gRes.Home), clearedEntries);
+                        HandInUniform(world, town, state, gCold, FindSiteOrShell(world, gRes.Home), clearedEntries);
                 }
             }
             state.Tell(now, $"cleared the {UniformLabel(jobKey)} uniform");
@@ -205,14 +205,24 @@ public sealed partial class FiefdomSystem
             return;
         }
 
-        var source = !from.IsNone ? from : MpBridge.FirstSelectedForSeat(world, null);
+        var source = !from.IsNone ? from : MpBridge.FirstSelectedForSeat(world, command);
         if (source.IsNone)
         {
-            PostFactionMessage(world, town.Owner, "Select one of your characters wearing the outfit you want to use as a uniform.");
+            PostFactionMessage(world, town.Owner, "Click or select a character wearing the outfit you want to use as a uniform.");
             return;
         }
         var table = world.Characters;
-        if (!table.TryResolveNext(source, out int slot) || table.Cold(slot) is not { Inventory: { } inv } cold || cold.Faction != town.Owner) return;
+        if (!table.TryResolveNext(source, out int slot) || table.Cold(slot) is not { Inventory: { } inv } cold) return;
+        if (SquadRegistry.IsAnimal(cold))
+        {
+            PostFactionMessage(world, town.Owner, "Animals cannot be used as a uniform template.");
+            return;
+        }
+        if (cold.Medical is { Dead: true })
+        {
+            PostFactionMessage(world, town.Owner, "Select a living character wearing the outfit you want to copy.");
+            return;
+        }
 
         bool isSlave = jobKey == SlaveUniformKey;
         var entries = new List<string>();
@@ -295,7 +305,7 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Sets or clears a town's uniform from what a player-faction character wears.
     /// </summary>
-    void ApplySetUniform(World world, PlayerTown town, TownState state, CharacterId from, double now, bool requireInTown = true)
+    void ApplySetUniform(World world, PlayerTown town, TownState state, CharacterId from, double now, bool requireInTown = true, SimCommand? command = null)
     {
         if (from.IsNone)
         {
@@ -307,7 +317,17 @@ public sealed partial class FiefdomSystem
             return;
         }
         var table = world.Characters;
-        if (!table.TryResolveNext(from, out int slot) || table.Cold(slot) is not { Inventory: { } inv } cold || cold.Faction != town.Owner) return;
+        if (!table.TryResolveNext(from, out int slot) || table.Cold(slot) is not { Inventory: { } inv } cold) return;
+        if (SquadRegistry.IsAnimal(cold))
+        {
+            PostFactionMessage(world, town.Owner, "Animals cannot be used as a uniform template.");
+            return;
+        }
+        if (cold.Medical is { Dead: true })
+        {
+            PostFactionMessage(world, town.Owner, "Select a living character wearing the outfit you want to copy.");
+            return;
+        }
         if (requireInTown && !InTown(table.Next[slot].Position, town)) return;
 
         var entries = new List<string>();
@@ -369,16 +389,28 @@ public sealed partial class FiefdomSystem
             var lacking = new SortedDictionary<string, int>(StringComparer.Ordinal);
             bool touched = false;
             var townArmories = Guardhouses(world, town).SelectMany(h => ArmoriesOf(world, h.Site)).ToList();
-            var fallbackBoxes = townArmories.Count > 0 ? townArmories
-                : TownStock(world, town.Number).Select(b => (b.Site.Id, b.Stock)).ToList();
+            var townArmoryIds = new HashSet<string>(townArmories.Select(a => a.Id), StringComparer.Ordinal);
+            var generalStock = TownStock(world, town.Number)
+                .Where(b => !townArmoryIds.Contains(b.Site.Id))
+                .Select(b => (b.Site.Id, b.Stock))
+                .ToList();
             foreach (var squad in AllGuardSquads(world, town))
             {
                 string homeId = squad.ModTags.TryGetValue(ModId, out string? tag) && tag.StartsWith(GuardTag, StringComparison.Ordinal)
                     ? tag[GuardTag.Length..] : "";
-                var homeSite = world.Buildings.Find(homeId);
+                var homeSite = FindSiteOrShell(world, homeId);
                 bool isBarracks = homeSite is not null && (_rules.GetValueOrDefault(homeId) & BuildingRule.Guards) != 0;
-                var armories = isBarracks ? ArmoriesOf(world, homeSite!) : fallbackBoxes;
-                var housePos = homeSite is not null ? new Vector2(homeSite.Position.X, homeSite.Position.Z) : Centre(town);
+                var guardSources = new List<(string Id, Inventory Stock)>();
+                var seenSrc = new HashSet<string>(StringComparer.Ordinal);
+                if (isBarracks)
+                {
+                    foreach (var a in ArmoriesOf(world, homeSite!))
+                        if (seenSrc.Add(a.Id)) guardSources.Add(a);
+                }
+                foreach (var a in townArmories)
+                    if (seenSrc.Add(a.Id)) guardSources.Add(a);
+                foreach (var b in generalStock)
+                    if (seenSrc.Add(b.Id)) guardSources.Add(b);
                 string whereName = homeSite?.Name ?? town.Name;
                 foreach (var member in squad.Members)
                 {
@@ -396,20 +428,18 @@ public sealed partial class FiefdomSystem
                         if (!CanWear(cold, id, slotName, record)) continue;
 
                         var pos = table.Next[slot].Position;
-                        bool near = isBarracks
-                            ? Vector2.Distance(new(pos.X, pos.Z), housePos) <= ArmoryReach
-                            : InTown(pos, town);
+                        bool near = InTown(pos, town);
                         // Awake and free: never changed while fighting, down, asleep, in a bed, held, or captured/unassigned from guards.
                         bool free = !cold.InCombat && cold.Medical is { Incapacitated: false } && cold.InSomething == HeldState.None
                             && table.Next[slot].Task != (byte)CharacterTask.Sleep
                             && (IsGuard(id) || IsGuardClassCustomHolder(id))
                             && !IsResidentAwayCaptured(world, id, state.Key);
-                        if (near && free && TryIssue(world, town, state, cold, inv, slotName, record, armories, whereName, id))
+                        if (near && free && TryIssue(world, town, state, cold, inv, slotName, record, guardSources, townArmoryIds, whereName, id))
                         {
                             touched = true;
                             continue;
                         }
-                        if (!armories.Any(a => a.Stock.Items.Any(i => i.Record == record)))
+                        if (!guardSources.Any(a => a.Stock.Items.Any(i => i.Record == record)))
                             lacking[record] = lacking.GetValueOrDefault(record) + 1;
                     }
                 }
@@ -432,22 +462,120 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
-    /// Puts one uniform piece on a guard: from the armory, else bought at a town shop. The piece the guard wore in that slot goes to their pack or
-    /// town stock first; with room for it in neither, nothing changes. True when the guard now wears the piece.
+    /// Stashes any conflicting worn gear (including both back and hip ready weapons when equipping <see cref="WeaponSlot"/>) into non-armory town
+    /// stock first, or the character's pack when permitted, before calling <see cref="InventoryCommands.TryEquip"/>. Rolls every moved piece back
+    /// to its exact original slot and grid coordinates if equipping fails.
+    /// </summary>
+    bool TryEquipReplacingSlot(World world, PlayerTown town, CharacterCold cold, Inventory inv, string slotName, ItemInstance piece,
+        Inventory source, HashSet<string> armoryIds, bool keepOldInPack, out string movedSummary)
+    {
+        movedSummary = "";
+        var conflicts = slotName == WeaponSlot
+            ? inv.Items.Where(i => i.Section is "back" or "hip" && i.ItemFunction == 5).ToList()
+            : inv.Items.Where(i => i.Section == slotName).ToList();
+        if (conflicts.Any(i => i.LockedOn)) return false;
+
+        var moved = new List<(ItemInstance Item, Inventory? Box, string Section, int X, int Y, string Where)>(conflicts.Count);
+        foreach (var old in conflicts)
+        {
+            string oldSection = old.Section ?? "";
+            int oldX = old.X, oldY = old.Y;
+            Inventory? destBox = null;
+            string? where = null;
+            if (FindTidyBox(world, town.Number, old) is { } boxId && !armoryIds.Contains(boxId)
+                && world.Machines.Find(boxId)?.Storage is { } box
+                && box.FindCell(Carried, old.Width, old.Height, out int bx, out int by))
+            {
+                inv.Remove(old);
+                old.Section = Carried;
+                old.X = bx;
+                old.Y = by;
+                box.Items.Add(old);
+                destBox = box;
+                where = $"town stock {boxId}";
+            }
+            else if (keepOldInPack && inv.FindCell(Carried, old.Width, old.Height, out int px, out int py))
+            {
+                inv.Remove(old);
+                old.Section = Carried;
+                old.X = px;
+                old.Y = py;
+                inv.Items.Add(old);
+                where = "their pack";
+            }
+            if (where is null)
+            {
+                // Restore everything previously stashed before aborting.
+                for (int r = moved.Count - 1; r >= 0; r--)
+                {
+                    var m = moved[r];
+                    if (m.Box is not null) m.Box.Remove(m.Item);
+                    else inv.Remove(m.Item);
+                    m.Item.Section = m.Section;
+                    m.Item.X = m.X;
+                    m.Item.Y = m.Y;
+                    inv.Items.Add(m.Item);
+                }
+                return false;
+            }
+            moved.Add((old, destBox, oldSection, oldX, oldY, where));
+        }
+
+        string srcSection = piece.Section ?? Carried;
+        int srcX = piece.X, srcY = piece.Y;
+        var one = piece.Quantity == 1 ? piece : piece.WithQuantity(1);
+        if (one == piece) source.Remove(piece);
+        else piece.Quantity -= 1;
+        if (!InventoryCommands.TryEquip(inv, one, cold))
+        {
+            if (one == piece)
+            {
+                piece.Section = srcSection;
+                piece.X = srcX;
+                piece.Y = srcY;
+                source.Items.Add(piece);
+            }
+            else
+            {
+                piece.Quantity += 1;
+            }
+            for (int r = moved.Count - 1; r >= 0; r--)
+            {
+                var m = moved[r];
+                if (m.Box is not null) m.Box.Remove(m.Item);
+                else inv.Remove(m.Item);
+                m.Item.Section = m.Section;
+                m.Item.X = m.X;
+                m.Item.Y = m.Y;
+                inv.Items.Add(m.Item);
+            }
+            return false;
+        }
+        if (moved.Count > 0)
+        {
+            if (moved.Any(m => m.Box is not null)) world.Machines.Touch();
+            movedSummary = "; " + string.Join(", ", moved.Select(m => $"own {m.Item.Name} to {m.Where}"));
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Puts one uniform piece on a guard: from an armory or town stock fallback, else bought at a town shop. Conflicting pieces go to non-armory
+    /// town stock first (or pack), never into the armory. True when the guard now wears the piece.
     /// </summary>
     bool TryIssue(World world, PlayerTown town, TownState state, CharacterCold cold, Inventory inv, string slotName, string record,
-        List<(string Id, Inventory Stock)> armories, string houseName, ulong id)
+        List<(string Id, Inventory Stock)> sources, HashSet<string> armoryIds, string houseName, ulong id)
     {
         ItemInstance? piece = null;
         Inventory? source = null;
         string from = "";
-        foreach (var (armoryId, stock) in armories)
+        foreach (var (srcId, stock) in sources)
         {
             if (stock.Items.FirstOrDefault(i => i.Record == record) is { } found)
             {
                 piece = found;
                 source = stock;
-                from = $"the {houseName} armory";
+                from = armoryIds.Contains(srcId) ? $"the {houseName} armory" : $"town stock {srcId}";
                 break;
             }
         }
@@ -474,51 +602,10 @@ public sealed partial class FiefdomSystem
             return false;
         }
 
-        var one = piece.Quantity == 1 ? piece : piece.WithQuantity(1);
-        var old = InSlot(inv, slotName);
-        string? putOld = null;
-        Inventory? oldBox = null;
-        // Where the guard wore their own piece, so a failed equip puts it back exactly there (adding it to a pack or box moves it).
-        string oldSection = old?.Section ?? "";
-        int oldX = old?.X ?? 0, oldY = old?.Y ?? 0;
-        if (old is not null)
-        {
-            // Store replaced clothes/gear in non-armory town stock first so guards do not clog their inventory; fall back to their pack only if no box has room.
-            inv.Remove(old);
-            if (FindTidyBox(world, town.Number, old) is { } boxId && !armories.Any(a => a.Id == boxId)
-                && world.Machines.Find(boxId)?.Storage is { } box && box.AddTo(Carried, old))
-            {
-                putOld = $"town stock {boxId}";
-                oldBox = box;
-            }
-            else if (inv.HasRoomIn(Carried, old) && inv.AddTo(Carried, old))
-            {
-                putOld = "their pack";
-            }
-            if (putOld is null)
-            {
-                inv.Items.Add(old);
-                return false;
-            }
-        }
-        if (one == piece) source.Remove(piece);
-        else piece.Quantity -= 1;
-        if (!InventoryCommands.TryEquip(inv, one, cold))
-        {
-            // Roll back: the piece returns where it came from and the old one goes back on.
-            if (one == piece) source.AddTo(Carried, one);
-            else piece.Quantity += 1;
-            if (old is not null)
-            {
-                if (oldBox is not null) oldBox.Remove(old);
-                else inv.Remove(old);
-                old.Section = oldSection;
-                old.X = oldX;
-                old.Y = oldY;
-                inv.Items.Add(old);
-            }
+        string pieceName = piece.Name;
+        if (!TryEquipReplacingSlot(world, town, cold, inv, slotName, piece, source, armoryIds, keepOldInPack: true, out string movedSummary))
             return false;
-        }
+
         if (sale is { } bought && world.Squads.Find(cold.SquadId) is { } payer)
         {
             payer.Money -= bought.Price;
@@ -526,11 +613,11 @@ public sealed partial class FiefdomSystem
             long cut = bought.Price * cutPercent / 100;
             AddTownMoney(world, town, cut);
             bought.Merchant.Money += bought.Price - cut;
-            ReportSale(world, state.Key, town.Name, bought.Counter, cold, one.Name, bought.Price);
+            ReportSale(world, state.Key, town.Name, bought.Counter, cold, pieceName, bought.Price);
             RecordPlayerCut(state.Key, cut);
         }
         RefreshCharacterEquipment(cold);
-        Log($"{cold.Name}: put on the uniform's {one.Name} from {from}{(old is not null ? $"; own {old.Name} to {putOld}" : "")}");
+        Log($"{cold.Name}: put on the uniform's {pieceName} from {from}{movedSummary}");
         return true;
     }
 
@@ -547,7 +634,7 @@ public sealed partial class FiefdomSystem
         foreach (var (town, s) in LiveTowns(world))
             if (s.Key == townKey)
             {
-                HandInUniform(world, town, state, cold, world.Buildings.Find(houseId), entries);
+                HandInUniform(world, town, state, cold, FindSiteOrShell(world, houseId), entries);
                 return;
             }
     }
@@ -750,9 +837,6 @@ public sealed partial class FiefdomSystem
     bool TryIssueJobPiece(World world, PlayerTown town, TownState state, CharacterCold cold, Inventory inv, string slotName, string record,
         List<(string Id, Inventory Stock)> townBoxes, HashSet<string> allArmories, bool allowBuy, bool keepOldInPack, ulong id, bool refresh = true)
     {
-        var old = InSlot(inv, slotName);
-        if (old is { LockedOn: true }) return false;
-
         ItemInstance? piece = null;
         Inventory? source = null;
         string from = "";
@@ -788,49 +872,9 @@ public sealed partial class FiefdomSystem
             return false;
         }
 
-        var one = piece.Quantity == 1 ? piece : piece.WithQuantity(1);
-        string? putOld = null;
-        Inventory? oldBox = null;
-        string oldSection = old?.Section ?? "";
-        int oldX = old?.X ?? 0, oldY = old?.Y ?? 0;
-        if (old is not null)
-        {
-            // Store replaced clothes/gear in non-armory town stock first so workers keep free inventory space for water, crops, and crafted gear.
-            inv.Remove(old);
-            if (FindTidyBox(world, town.Number, old) is { } boxId && !allArmories.Contains(boxId)
-                && world.Machines.Find(boxId)?.Storage is { } box && box.AddTo(Carried, old))
-            {
-                putOld = $"town stock {boxId}";
-                oldBox = box;
-            }
-            else if (keepOldInPack && inv.HasRoomIn(Carried, old) && inv.AddTo(Carried, old))
-            {
-                putOld = "their pack";
-            }
-            if (putOld is null)
-            {
-                inv.Items.Add(old);
-                return false;
-            }
-        }
-
-        if (one == piece) source.Remove(piece);
-        else piece.Quantity -= 1;
-        if (!InventoryCommands.TryEquip(inv, one, cold))
-        {
-            if (one == piece) source.AddTo(Carried, one);
-            else piece.Quantity += 1;
-            if (old is not null)
-            {
-                if (oldBox is not null) oldBox.Remove(old);
-                else inv.Remove(old);
-                old.Section = oldSection;
-                old.X = oldX;
-                old.Y = oldY;
-                inv.Items.Add(old);
-            }
+        string pieceName = piece.Name;
+        if (!TryEquipReplacingSlot(world, town, cold, inv, slotName, piece, source, allArmories, keepOldInPack, out string movedSummary))
             return false;
-        }
 
         if (sale is { } bought && world.Squads.Find(cold.SquadId) is { } payer)
         {
@@ -839,11 +883,11 @@ public sealed partial class FiefdomSystem
             long cut = bought.Price * cutPercent / 100;
             AddTownMoney(world, town, cut);
             bought.Merchant.Money += bought.Price - cut;
-            ReportSale(world, state.Key, town.Name, bought.Counter, cold, one.Name, bought.Price);
+            ReportSale(world, state.Key, town.Name, bought.Counter, cold, pieceName, bought.Price);
             RecordPlayerCut(state.Key, cut);
         }
         if (refresh) RefreshCharacterEquipment(cold);
-        Log($"{cold.Name}: put on the job uniform's {one.Name} from {from}{(old is not null ? $"; own {old.Name} to {putOld}" : "")}");
+        Log($"{cold.Name}: put on the job uniform's {pieceName} from {from}{movedSummary}");
         return true;
     }
 

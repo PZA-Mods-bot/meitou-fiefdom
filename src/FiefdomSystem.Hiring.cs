@@ -246,7 +246,8 @@ public sealed partial class FiefdomSystem
             long fee = HireFeeOf(cold);
             string role = RoleLabelOf(world, lastingId);
             string line = HireLineOf(world, slot, cold, role, fee);
-            map[seatId] = new HireTalkView(c, resident.Name, role, line, HireStatsSummary(cold), fee, money);
+            string shownName = PreviewJobTitleAt(lastingId, resident.Name, Meitou.Localisation.ShownPlace.Dialogue);
+            map[seatId] = new HireTalkView(c, shownName, role, line, HireStatsSummary(cold), fee, money);
         }
         if (drop is not null)
             foreach (int seatId in drop) _hireTalkBySeat.Remove(seatId);

@@ -872,6 +872,11 @@ public static class MpBridge
         {
             var found = s_firstSelectedForSeat(world, command);
             if (!found.IsNone) return found;
+            if (CommandSeat(command) > 0) return CharacterId.None;
+        }
+        else if (command is not null && CommandSeat(command) > 0)
+        {
+            return CharacterId.None;
         }
         return world.Player.Selection.Count > 0 ? world.Player.Selection[0] : CharacterId.None;
     }

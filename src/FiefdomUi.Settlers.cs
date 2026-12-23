@@ -117,6 +117,7 @@ sealed partial class FiefdomUi
 
         string stewardSample = town.Steward is "none" or "away" ? "Bob"
             : town.Steward.IndexOf(" (", StringComparison.Ordinal) is int paren and > 0 ? town.Steward[..paren] : town.Steward;
+        AddCompactUniformRow(lscroll, keys, "set-steward-uniform", "Steward uniform", town.StewardUniform, FiefdomSystem.StewardTitleKey, leftInnerW);
         AddCompactTitleEditor(lscroll, keys, "set-steward-title", FiefdomSystem.StewardTitleKey, stewardSample, "Steward title", leftInnerW);
 
         left.Children.Add(lscroll);

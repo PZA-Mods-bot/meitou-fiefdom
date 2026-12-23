@@ -527,7 +527,8 @@ public sealed partial class FiefdomSystem
             JobTitle.CleanReplace(command.Replace),
             JobTitle.CleanDialogue(command.Dialogue),
             JobTitle.CleanPlaces(command.Places));
-        if (title.IsEmpty && !HasCustomDefault(key)) _titles.Remove(key);
+        bool isDefault = title.IsEmpty && title.Dialogue == JobTitleDialogueMode.Full && title.Places == JobTitlePlaces.All;
+        if (isDefault && !HasCustomDefault(key)) _titles.Remove(key);
         else _titles[key] = title;
         _dirty = true;
         RebuildTitles(world);
@@ -563,7 +564,8 @@ public sealed partial class FiefdomSystem
         foreach (var (rawKey, title) in _titles)
         {
             string key = NormalizeTitleKey(rawKey);
-            if (title.IsEmpty) map.Remove(key);
+            bool isDefault = title.IsEmpty && title.Dialogue == JobTitleDialogueMode.Full && title.Places == JobTitlePlaces.All;
+            if (isDefault) map.Remove(key);
             else map[key] = title;
         }
         return map;

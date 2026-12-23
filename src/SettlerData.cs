@@ -68,6 +68,11 @@ public static class SettlerData
     public static IReadOnlySet<string> AnimalRaces { get; private set; } = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>
+    /// Every ANIMAL_CHARACTER record id in the merged game data, so UI snapshots can exclude animals cleanly even when Body is non-null.
+    /// </summary>
+    public static IReadOnlySet<string> AnimalCharacterRecords { get; private set; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>
     /// Every race marked <c>single gender</c> in the merged game data (Hivers, Skeletons, Fishmen, and any modded single-sex race).
     /// </summary>
     public static IReadOnlySet<string> SingleGenderRaces { get; private set; } = new HashSet<string>(StringComparer.Ordinal);
@@ -157,10 +162,15 @@ public static class SettlerData
         Races = races;
         SingleGenderRaces = singleGender;
         var animalRaces = new HashSet<string>(StringComparer.Ordinal);
+        var animalRecords = new HashSet<string>(StringComparer.Ordinal);
         foreach (var a in db.OfType(FcsRecordType.AnimalCharacter))
+        {
+            animalRecords.Add(a.StringId);
             foreach (var r in a.GetReferences("race"))
                 if (races.ContainsKey(r.TargetStringId)) animalRaces.Add(r.TargetStringId);
+        }
         AnimalRaces = animalRaces;
+        AnimalCharacterRecords = animalRecords;
         var groups = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var g in db.OfType(FcsRecordType.RaceGroup).OrderBy(g => g.StringId, StringComparer.Ordinal))
             foreach (var r in g.GetReferences("races"))

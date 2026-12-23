@@ -437,7 +437,7 @@ public sealed partial class FiefdomSystem
                 ulong lid = world.LastingIds.GetOrGive(cid).Value;
                 if (_prisonerTransfers.ContainsKey(lid) || IsCaptiveInTransit(lid)) continue;
                 bool isSlave = _slaves.TryGetValue(lid, out var srec) && srec.Town == state.Key;
-                if (!isSlave && _sentences.TryGetValue(lid, out var sent) && sent.Sentence is Sentence.Free or Sentence.Execute) continue;
+                if (!isSlave && _sentences.TryGetValue(lid, out var sent) && sent.Sentence is Sentence.Free or Sentence.Execute or Sentence.Recruit) continue;
 
                 _prisonerTransfers[lid] = new QueuedCaptiveTransfer
                 {

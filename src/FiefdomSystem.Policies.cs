@@ -91,8 +91,20 @@ public sealed partial class FiefdomSystem
     readonly SortedDictionary<ulong, double> _enslavedAt = [];
 
     /// <summary>
+    /// Priority order for downed fates (higher beats lower; independent of enum byte value so <see cref="DownedFate.Recruit"/> stays below
+    /// <see cref="DownedFate.Enslave"/> and <see cref="DownedFate.Execute"/>).
+    /// </summary>
+    internal static int FateSeverity(DownedFate fate) => fate switch
+    {
+        DownedFate.Execute => 3,
+        DownedFate.Enslave => 2,
+        DownedFate.Recruit => 1,
+        _ => 0,
+    };
+
+    /// <summary>
     /// What happens to <paramref name="cold"/> once down: the stricter of the fates of their race and their faction, counting only marks the town
-    /// attacks on sight (Execute over Enslave over Cage).
+    /// attacks on sight (Execute over Enslave over Recruit over Cage).
     /// </summary>
     DownedFate FateOf(TownState state, CharacterCold cold)
     {
@@ -101,7 +113,7 @@ public sealed partial class FiefdomSystem
             && SettlerData.MatchesRaceMask(race, CharacterIsFemale(cold), state.AttackMaskOf(race))
             && state.RaceFates.TryGetValue(race, out var rf)) fate = rf;
         if (state.FactionFates.Count > 0 && FactionKey(cold.Faction) is { } faction && state.AttackFactions.Contains(faction)
-            && state.FactionFates.TryGetValue(faction, out var ff) && ff > fate) fate = ff;
+            && state.FactionFates.TryGetValue(faction, out var ff) && FateSeverity(ff) > FateSeverity(fate)) fate = ff;
         return fate;
     }
 
@@ -147,7 +159,7 @@ public sealed partial class FiefdomSystem
         {
             case PolicyKind.RaceFate or PolicyKind.FactionFate:
                 {
-                    if (string.IsNullOrEmpty(set.Key) || set.Value > (byte)DownedFate.Execute) return true;
+                    if (string.IsNullOrEmpty(set.Key) || !Enum.IsDefined((DownedFate)set.Value)) return true;
                     bool race = set.Kind == PolicyKind.RaceFate;
                     if (!race && FactionName(set.Key) is null) return true;
                     var fates = race ? state.RaceFates : state.FactionFates;
@@ -161,7 +173,7 @@ public sealed partial class FiefdomSystem
             case PolicyKind.NoStewardSentence:
                 {
                     var sentence = (Sentence)set.Value;
-                    if (sentence is not (Sentence.Keep or Sentence.Free or Sentence.Enslave or Sentence.Execute) || state.NoStewardSentence == sentence)
+                    if (sentence is not (Sentence.Keep or Sentence.Free or Sentence.Enslave or Sentence.Execute or Sentence.Recruit) || state.NoStewardSentence == sentence)
                         return true;
                     state.NoStewardSentence = sentence;
                     state.Tell(world.GameHours, $"{actor}with no steward, prisoners are {NoStewardWords(sentence)}");
@@ -232,6 +244,7 @@ public sealed partial class FiefdomSystem
     /// <summary>The words for a fate in the news and the window.</summary>
     internal static string FateWords(DownedFate fate) => fate switch
     {
+        DownedFate.Recruit => "caged for recruitment",
         DownedFate.Enslave => "caged for slavery",
         DownedFate.Execute => "executed",
         _ => "caged",
@@ -241,6 +254,7 @@ public sealed partial class FiefdomSystem
     internal static string NoStewardWords(Sentence sentence) => sentence switch
     {
         Sentence.Free => "let go",
+        Sentence.Recruit => "marked for recruitment",
         Sentence.Enslave => "sentenced to slavery",
         Sentence.Execute => "sentenced to death",
         _ => "held indefinitely",
@@ -335,10 +349,14 @@ public sealed partial class FiefdomSystem
         if (runaway) return state.Runaways == RunawayRule.Execute ? Sentence.Execute : Sentence.None;
         switch (FateOf(state, cold))
         {
+            case DownedFate.Recruit: return Sentence.Recruit;
             case DownedFate.Enslave: return Sentence.Enslave;
             case DownedFate.Execute: return Sentence.Execute;
         }
+        if (state.RecruitPrisoners && !stewardSentenced && !IsSettlerBlocked(state, cold)) return Sentence.Recruit;
         if (stewardSentenced || HasSteward(state)) return Sentence.None;
+        if (state.NoStewardSentence == Sentence.Recruit)
+            return !IsSettlerBlocked(state, cold) ? Sentence.Recruit : Sentence.None;
         return state.NoStewardSentence is Sentence.Free or Sentence.Enslave or Sentence.Execute ? state.NoStewardSentence : Sentence.None;
     }
 
@@ -416,7 +434,12 @@ public sealed partial class FiefdomSystem
 
             _sentences[lid] = new SentenceMark(want, ByPlayer: false);
             _policySentences.Add(lid);
-            state.Tell(world.GameHours, want == Sentence.Execute, $"{cold.Name} is sentenced to death", $"{cold.Name} is sentenced to slavery");
+            state.Tell(world.GameHours, want switch
+            {
+                Sentence.Execute => $"{cold.Name} is sentenced to death",
+                Sentence.Recruit => $"{cold.Name} is marked for recruitment",
+                _ => $"{cold.Name} is sentenced to slavery",
+            });
             EmitTownEvent(world, FiefdomTownEventKind.PrisonerSentenced, state.Key, town.Name, targetLastingId: lid, detail: SentenceWord(want));
             Log($"{town.Name}: policy sentenced {cold.Name}: {want}{(runaway ? " (runaway)" : "")}");
             _dirty = true;
@@ -482,9 +505,19 @@ public sealed partial class FiefdomSystem
         if (IsSettlerBlocked(state, cold)) return false;
         if (ResidentsOf(state.Key) >= state.Cap) return false;
         bool robot = IsRobot(cold);
-        var homes = Homes(world, town);
-        var home = robot ? homes.OrderBy(h => h.Members).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0);
-        if (home is null || HomeSquad(world, town, home) is not { } homeSquad) return false;
+        Home? home = null;
+        Squad? homeSquad;
+        if (robot)
+        {
+            homeSquad = RobotHomeSquad(world, town, state.Key);
+        }
+        else
+        {
+            var homes = Homes(world, town);
+            home = homes.FirstOrDefault(h => h.Free > 0);
+            homeSquad = home is null ? null : HomeSquad(world, town, home);
+        }
+        if (homeSquad is null) return false;
         var usedNames = CollectUsedCharacterNames(world, [id]);
         StopWalk(world, slot);
         if (!MpBridge.JoinPlayerSquad(world, _population, _data, id, homeSquad)) return false;
@@ -492,7 +525,7 @@ public sealed partial class FiefdomSystem
         CapSettlerCombatStats(world, id, cold, state);
         ApplyGenerousWageSkills(world, state, id, cold);
         ulong lid = world.LastingIds.GetOrGive(id).Value;
-        _residents[lid] = new Resident(state.Key, home.Site.Id, world.GameHours, cold.Name);
+        _residents[lid] = new Resident(state.Key, robot ? "" : home!.Site.Id, world.GameHours, cold.Name);
         RebuildBedFilter();
         _dirty = true;
         EmitTownEvent(world, FiefdomTownEventKind.SettlerAdmitted, state.Key, town.Name, actorLastingId: lid, detail: cold.Name);

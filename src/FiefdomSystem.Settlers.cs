@@ -374,10 +374,10 @@ public sealed partial class FiefdomSystem
                 AppointGuardCaptain(world, town, state, appoint.Character, now);
                 break;
             case SetUniform uniform:
-                ApplySetUniform(world, town, state, uniform.From, now);
+                ApplySetUniform(world, town, state, uniform.From, now, command: uniform);
                 break;
             case SetJobUniform jobUniform:
-                ApplySetJobUniform(world, town, state, jobUniform.JobKey, jobUniform.From, jobUniform.Clear, now);
+                ApplySetJobUniform(world, town, state, jobUniform.JobKey, jobUniform.From, jobUniform.Clear, now, command: jobUniform);
                 break;
             case StockTownUniform stockUniform:
                 ApplyStockUniform(world, town, state, stockUniform.Where);
@@ -702,12 +702,32 @@ public sealed partial class FiefdomSystem
         }
 
         bool robot = IsRobot(cold);
-        var homes = Homes(world, town);
-        var home = robot ? homes.OrderBy(h => h.Members).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0);
-        if (home is null || HomeSquad(world, town, home) is not { } homeSquad)
+        Squad? homeSquad;
+        string homeId;
+        string homeName;
+        if (robot)
         {
-            PostFactionMessage(world, town.Owner, robot, $"No home in {town.Name}: mark a building for residents first.", $"No free bed in {town.Name}: build a bed in a residents' home first.");
-            return;
+            homeSquad = RobotHomeSquad(world, town, state.Key);
+            homeId = "";
+            homeName = town.Name;
+            if (homeSquad is null)
+            {
+                PostFactionMessage(world, town.Owner, $"{cold.Name} could not settle in {town.Name}.");
+                return;
+            }
+        }
+        else
+        {
+            var homes = Homes(world, town);
+            var home = homes.FirstOrDefault(h => h.Free > 0);
+            if (home is null || HomeSquad(world, town, home) is not { } hs)
+            {
+                PostFactionMessage(world, town.Owner, $"No free bed in {town.Name}: build a bed in a residents' home first.");
+                return;
+            }
+            homeSquad = hs;
+            homeId = home.Site.Id;
+            homeName = home.Site.Name;
         }
 
         if (_production is not null)
@@ -726,17 +746,17 @@ public sealed partial class FiefdomSystem
 
         if (!MoveTo(world, character, homeSquad, preferredSeat: source is not null ? MpBridge.CommandSeat(source) : -1))
         {
-            PostFactionMessage(world, town.Owner, $"{cold.Name} could not move into the {home.Site.Name}.");
+            PostFactionMessage(world, town.Owner, $"{cold.Name} could not move into the {homeName}.");
             return;
         }
 
-        _residents[id] = new Resident(state.Key, home.Site.Id, world.GameHours, cold.Name, FromPlayer: true);
+        _residents[id] = new Resident(state.Key, homeId, world.GameHours, cold.Name, FromPlayer: true);
         RebuildBedFilter();
         _dirty = true;
         string actor = source is not null ? ActorPrefix(world, source) : "";
         state.Tell(world.GameHours, $"{actor}{cold.Name} settled in {town.Name}");
         EmitTownEvent(world, FiefdomTownEventKind.SettlerAdmitted, state.Key, town.Name, actorLastingId: id, detail: cold.Name);
-        Log($"{town.Name}: {cold.Name} settled from player squad into the {home.Site.Name} ({home.Site.Id})");
+        Log($"{town.Name}: {cold.Name} settled from player squad into {(homeId.Length > 0 ? $"the {homeName} ({homeId})" : "robot residents")}");
     }
 
     /// <summary>
@@ -1331,7 +1351,7 @@ public sealed partial class FiefdomSystem
 
         long purse = squad.Money;
         return new Applicants(members.Count, free, room, [.. blocked], [.. harmed], purse / members.Count, armed, BringsTrade(world, state, members),
-            purse, bedsNeeded, homes.Count > 0);
+            purse, bedsNeeded, homes.Count > 0 || bedsNeeded == 0);
     }
 
     /// <summary>
@@ -1384,8 +1404,18 @@ public sealed partial class FiefdomSystem
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
             bool robot = IsRobot(cold);
-            var home = robot ? homes.OrderBy(h => h.Members).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0);
-            if (home is null || HomeSquad(world, town, home) is not { } homeSquad) break;
+            Home? home = null;
+            Squad? homeSquad;
+            if (robot)
+            {
+                homeSquad = RobotHomeSquad(world, town, state.Key);
+            }
+            else
+            {
+                home = homes.FirstOrDefault(h => h.Free > 0);
+                homeSquad = home is null ? null : HomeSquad(world, town, home);
+            }
+            if (homeSquad is null) break;
             int originFaction = cold.Faction >= 0 ? cold.Faction : p.Faction;
             StopWalk(world, slot);
             if (!MpBridge.JoinPlayerSquad(world, _population!, _data, id, homeSquad)) continue;
@@ -1394,14 +1424,17 @@ public sealed partial class FiefdomSystem
             CapSettlerCombatStats(world, id, cold, state);
             ApplyGenerousWageSkills(world, state, id, cold);
 
-            home.Members++;
-            if (!robot) home.BedUsers++;
+            if (home is not null)
+            {
+                home.Members++;
+                home.BedUsers++;
+            }
             homeSquad.Money += share;
             purse -= share;
             names.Add(cold.Name);
             if (cold.Race is { } race) races.Add(SettlerData.RaceName(race.StringId));
             ulong admittedLid = world.LastingIds.GetOrGive(id).Value;
-            _residents[admittedLid] = new Resident(state.Key, home.Site.Id, now, cold.Name);
+            _residents[admittedLid] = new Resident(state.Key, robot ? "" : home!.Site.Id, now, cold.Name);
             EmitTownEvent(world, FiefdomTownEventKind.SettlerAdmitted, state.Key, town.Name, actorLastingId: admittedLid, detail: cold.Name);
         }
         squad.Money = purse;
@@ -1816,10 +1849,10 @@ public sealed partial class FiefdomSystem
         if (!state.Open || _groups.Values.Any(g => g.Town == state.Key && !g.Visiting)) return;
 
         var homes = Homes(world, town);
-        int free = homes.Sum(h => h.Free);
+        int free = homes.Count > 0 ? homes.Sum(h => h.Free) : 0;
         int residents = ResidentsOf(state.Key);
         int room = state.Cap - residents;
-        if (homes.Count == 0 || room <= 0) return;
+        if (room <= 0) return;
         if (Candidates(world, town, state, free, room).Count == 0)
         {
             state.NextArrival = double.NaN;
@@ -2341,15 +2374,17 @@ public sealed partial class FiefdomSystem
             home.Squad = squad;
             GiveTownSquadOptions(world, squad, "resident");
         }
-        // Count living residents assigned to each home (including merchants temporarily living in their own shop squad) so organic beds stay reserved.
+        // Count living organic residents assigned to each home (including merchants temporarily living in their own shop squad) so organic beds stay reserved.
+        // Robots never mark a building as their home or count against its beds.
         foreach (var (id, r) in _residents)
         {
-            if (homes.Find(h => h.Site.Id == r.Home) is not { } home) continue;
+            if (r.Home.Length == 0 || homes.Find(h => h.Site.Id == r.Home) is not { } home) continue;
             var c = world.LastingIds.Find(new LastingId(id));
-            if (!c.IsNone && table.TryResolveNext(c, out int slot) && table.Next[slot].Alive)
+            if (!c.IsNone && table.TryResolveNext(c, out int slot) && table.Next[slot].Alive
+                && table.Cold(slot) is { } cold && !IsRobot(cold))
             {
                 home.Members++;
-                if (table.Cold(slot) is { } cold && !IsRobot(cold)) home.BedUsers++;
+                home.BedUsers++;
             }
         }
         return homes;
@@ -2395,8 +2430,12 @@ public sealed partial class FiefdomSystem
         {
             if (squad.Dead || !IsHumanFaction(world, squad.Faction)) continue;
             if (!squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
-            string? want = tag.StartsWith(HomeTag, StringComparison.Ordinal) || tag.StartsWith(ShopTag, StringComparison.Ordinal) ? ResidentPackage
-                : tag.StartsWith(GuardTag, StringComparison.Ordinal) ? PatrolPackage
+            bool isRobotHome = ParseRobotSquadTown(tag, out bool robotIsGuard) is not null && !robotIsGuard;
+            bool isRobotGuard = ParseRobotSquadTown(tag, out bool robotGuardFlag) is not null && robotGuardFlag;
+            bool isRelocate = ParseRelocateSquadTown(tag) is not null;
+            string? want = tag.StartsWith(HomeTag, StringComparison.Ordinal) || tag.StartsWith(ShopTag, StringComparison.Ordinal)
+                || isRobotHome || isRelocate ? ResidentPackage
+                : tag.StartsWith(GuardTag, StringComparison.Ordinal) || isRobotGuard ? PatrolPackage
                 : null;
             var commands = new List<SimCommand>();
             // Guard squads made by earlier versions (or multiplayer clan squads made before 0.9.8) were led by the player;
@@ -2410,12 +2449,12 @@ public sealed partial class FiefdomSystem
                     commands.Add(new SetSquadHome(squad.Id, tag[GuardTag.Length..]) { Tick = world.Tick });
                 Log($"{squad.Name}: no longer led by the player");
             }
-            if (tag.StartsWith(GuardTag, StringComparison.Ordinal))
+            if (tag.StartsWith(GuardTag, StringComparison.Ordinal) || isRobotGuard)
             {
                 KeepGuardsJobsOn(world, squad);
                 GiveTownSquadOptions(world, squad, "guard");
             }
-            else if (tag.StartsWith(HomeTag, StringComparison.Ordinal)) GiveTownSquadOptions(world, squad, "resident");
+            else if (tag.StartsWith(HomeTag, StringComparison.Ordinal) || isRobotHome || isRelocate) GiveTownSquadOptions(world, squad, "resident");
             else if (tag.StartsWith(ShopTag, StringComparison.Ordinal)) GiveTownSquadOptions(world, squad, "merchant");
             if (want is not null && _data.Db.Find(want) is not null && (squad.Ai?.Current is not { } current || current.Id != want))
             {

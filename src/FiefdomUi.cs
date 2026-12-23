@@ -103,12 +103,70 @@ sealed partial class FiefdomUi : IUiExtension
             bool opening = value is not null && s_openWindow is null;
             s_openWindow = value;
             if (opening) FiefdomSystem.RequestViewRefresh();
-            if (value is null) CloseDropdown();
+            if (value is null)
+            {
+                CloseDropdown();
+                s_targetedCharId = CharacterId.None;
+                s_targetedCharName = "";
+            }
         }
     }
     internal static bool IsWindowOpen => s_openWindow is not null;
     static string s_tabId = FiefdomWindow.OverviewTab;
     static Confirm? s_confirm;
+    static CharacterId s_targetedCharId = CharacterId.None;
+    static string s_targetedCharName = "";
+
+    /// <summary>
+    /// Tracks the currently targeted humanoid character on screen (preferring an inspected uncontrolled character, else the first selected
+    /// character) so uniform buttons can copy outfits from any NPC, resident, guard, slave, or player character.
+    /// </summary>
+    internal static void SyncTargetedCharacter(WorldSnapshot snapshot)
+    {
+        if (s_openWindow is null)
+        {
+            s_targetedCharId = CharacterId.None;
+            s_targetedCharName = "";
+            return;
+        }
+        CharacterId picked = CharacterId.None;
+        string pickedName = "";
+        CharacterId firstSel = CharacterId.None;
+        string firstSelName = "";
+        CharacterId anySel = CharacterId.None;
+        string anySelName = "";
+
+        var chars = snapshot.Characters;
+        for (int i = 0; i < chars.Count; i++)
+        {
+            var c = chars[i];
+            if (c.Body is not { Dead: false }) continue;
+            if (SettlerData.AnimalCharacterRecords.Contains(c.RecordId)) continue;
+            if (c.Inspected)
+            {
+                picked = c.Id;
+                pickedName = c.Name;
+                break;
+            }
+            if (c.FirstSelected && firstSel.IsNone)
+            {
+                firstSel = c.Id;
+                firstSelName = c.Name;
+            }
+            else if (c.Selected && anySel.IsNone)
+            {
+                anySel = c.Id;
+                anySelName = c.Name;
+            }
+        }
+        if (picked.IsNone)
+        {
+            if (!firstSel.IsNone) { picked = firstSel; pickedName = firstSelName; }
+            else { picked = anySel; pickedName = anySelName; }
+        }
+        s_targetedCharId = picked;
+        s_targetedCharName = pickedName;
+    }
 
     /// <summary>
     /// The seven top-level tabs' names, and their ids in the same order.
@@ -530,7 +588,11 @@ sealed partial class FiefdomUi : IUiExtension
             var sid = target.Id;
             var srows = new List<UiMenuVerb> { new("Manage inventory", () => Send(new Meitou.Simulation.Carrying.OpenLootOrder([], sid) { Tick = 0 })) };
             if (CanManageTownNumber(slaveTown))
+            {
+                if (!target.Animal)
+                    srows.Add(new UiMenuVerb("Set as slave uniform", () => Send(new SetJobUniform(slaveTown, FiefdomSystem.SlaveUniformKey, sid, Clear: false) { Tick = 0 })));
                 srows.Add(new UiMenuVerb("Free slave", () => Send(new FreeTownSlave(slaveTown, sid) { Tick = 0 })));
+            }
             return srows;
         }
         if (!target.IsPlayer
@@ -566,6 +628,34 @@ sealed partial class FiefdomUi : IUiExtension
                 var who = new Confirm(target.Id, target.Name, homeTown.Name);
                 rows.Add(new UiMenuVerb("Evict from town", () => s_confirm = who));
             }
+            if (canManageHome && homeTown.RelocateTowns.Count > 0)
+            {
+                int pIdx = -1;
+                for (int pi = 0; pi < homeTown.People.Count; pi++)
+                {
+                    if (homeTown.People[pi].Id == target.Id && homeTown.People[pi].Status == ResidentStatus.Normal)
+                    {
+                        pIdx = pi;
+                        break;
+                    }
+                }
+                if (pIdx >= 0)
+                {
+                    int openHome = home;
+                    int openIdx = pIdx;
+                    rows.Add(new UiMenuVerb("Relocate to another settlement...", () =>
+                    {
+                        s_window = new Window(openHome);
+                        s_tabId = FiefdomWindow.ResidentsTab;
+                        s_resSubTab = 0;
+                        s_resFilter = 0;
+                        s_resSearch = "";
+                        ClearTitleUiState();
+                        if (FiefdomSystem.View.Details.TryGetValue(openHome, out var tvNow))
+                            OpenFiefdomDropdown(tvNow, $"relocate-resident:{openIdx}");
+                    }));
+                }
+            }
             if (view.Reclaimable.Contains(target.Id))
             {
                 if (canManageHome)
@@ -580,39 +670,52 @@ sealed partial class FiefdomUi : IUiExtension
                 rows.Add(new UiMenuVerb("Talk / Hire into squad", () => Send(new StartHireTalk(CharacterId.None, hid) { Tick = 0 })));
             }
         }
+        if (!target.Animal && view.CharJobUniforms.TryGetValue(target.Id, out var jobUni) && CanManageTownNumber(jobUni.Town))
+        {
+            var uid = target.Id;
+            int uTown = jobUni.Town;
+            string uKey = jobUni.UniformKey;
+            rows.Add(new UiMenuVerb(FiefdomText.T($"Set as {jobUni.JobLabel} uniform"), () => Send(new SetJobUniform(uTown, uKey, uid, Clear: false) { Tick = 0 })));
+        }
 
         var at = new Vector2(target.Position.X, target.Position.Z);
+        TownArea? bestArea = null;
         foreach (var area in view.Areas)
         {
             if (Vector2.Distance(at, area.Centre) > area.Radius) continue;
             if (!CanManageTownNumber(area.Town)) continue;
-
-            int town = area.Town;
+            if (bestArea is null
+                || (area.Town > 0 && bestArea.Town < 0)
+                || (area.Town > 0 == bestArea.Town > 0 && area.Radius < bestArea.Radius))
+            {
+                bestArea = area;
+            }
+        }
+        if (bestArea is { } pickedArea)
+        {
+            int town = pickedArea.Town;
             var id = target.Id;
             var detail = view.Details.GetValueOrDefault(town);
             if (detail is { IsCityProperty: true })
             {
                 if (!target.Animal && view.Settleable.Contains(id))
                     rows.Add(new UiMenuVerb("Settle in town", () => Send(new SettleMember(town, id) { Tick = 0 })));
-                break;
             }
-            if (view.Settleable.Contains(id))
-                rows.Add(new UiMenuVerb("Settle in town", () => Send(new SettleMember(town, id) { Tick = 0 })));
-            bool steward = detail is not null && detail.StewardId == id;
-            if (steward)
-                rows.Add(new UiMenuVerb("Stop being steward", () => Send(new AppointSteward(town, CharacterId.None) { Tick = 0 })));
-            else if (!target.Animal && view.Residents.TryGetValue(id, out int livesIn) && livesIn == town)
-                rows.Add(new UiMenuVerb("Make town steward", () => Send(new AppointSteward(town, id) { Tick = 0 })));
-            bool captain = detail is not null && detail.CaptainId == id;
-            if (captain)
-                rows.Add(new UiMenuVerb("Stop being guard captain", () => Send(new AppointCaptain(town, CharacterId.None) { Tick = 0 })));
-            else if (!target.Animal)
-                rows.Add(new UiMenuVerb("Make guard captain", () => Send(new AppointCaptain(town, id) { Tick = 0 })));
-            if (!target.Animal)
-                rows.Add(new UiMenuVerb("Set as guard uniform", () => Send(new SetUniform(town, id) { Tick = 0 })));
-            if (detail is { Uniform.Length: > 0 })
-                rows.Add(new UiMenuVerb("Clear guard uniform", () => Send(new SetUniform(town, CharacterId.None) { Tick = 0 })));
-            break;
+            else
+            {
+                if (view.Settleable.Contains(id))
+                    rows.Add(new UiMenuVerb("Settle in town", () => Send(new SettleMember(town, id) { Tick = 0 })));
+                bool steward = detail is not null && detail.StewardId == id;
+                if (steward)
+                    rows.Add(new UiMenuVerb("Stop being steward", () => Send(new AppointSteward(town, CharacterId.None) { Tick = 0 })));
+                else if (!target.Animal && view.Residents.TryGetValue(id, out int livesIn) && livesIn == town)
+                    rows.Add(new UiMenuVerb("Make town steward", () => Send(new AppointSteward(town, id) { Tick = 0 })));
+                bool captain = detail is not null && detail.CaptainId == id;
+                if (captain)
+                    rows.Add(new UiMenuVerb("Stop being guard captain", () => Send(new AppointCaptain(town, CharacterId.None) { Tick = 0 })));
+                else if (!target.Animal)
+                    rows.Add(new UiMenuVerb("Make guard captain", () => Send(new AppointCaptain(town, id) { Tick = 0 })));
+            }
         }
         return rows;
     }
@@ -1095,8 +1198,7 @@ sealed partial class FiefdomUi : IUiExtension
                     var cur = CurrentTitle(key);
                     var next = cur with { Dialogue = mode };
                     s_titleDrafts[key] = next;
-                    if (!next.IsEmpty || FiefdomSystem.View.Titles.ContainsKey(key))
-                        Send(new SetJobTitle(key, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
+                    Send(new SetJobTitle(key, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
                 }
                 break;
             }
@@ -1113,8 +1215,7 @@ sealed partial class FiefdomUi : IUiExtension
                     var cur = CurrentTitle(key);
                     var next = cur with { Places = JobTitle.CleanPlaces(cur.Places ^ flag) };
                     s_titleDrafts[key] = next;
-                    if (!next.IsEmpty || FiefdomSystem.View.Titles.ContainsKey(key))
-                        Send(new SetJobTitle(key, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
+                    Send(new SetJobTitle(key, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
                 }
                 break;
             }
@@ -1123,8 +1224,7 @@ sealed partial class FiefdomUi : IUiExtension
                 var cur = CurrentTitle(value);
                 var next = cur with { Places = JobTitlePlaces.All };
                 s_titleDrafts[value] = next;
-                if (!next.IsEmpty || FiefdomSystem.View.Titles.ContainsKey(value))
-                    Send(new SetJobTitle(value, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
+                Send(new SetJobTitle(value, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
                 break;
             }
             case "title-places-none" when value.Length > 0:
@@ -1132,8 +1232,7 @@ sealed partial class FiefdomUi : IUiExtension
                 var cur = CurrentTitle(value);
                 var next = cur with { Places = JobTitlePlaces.None };
                 s_titleDrafts[value] = next;
-                if (!next.IsEmpty || FiefdomSystem.View.Titles.ContainsKey(value))
-                    Send(new SetJobTitle(value, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
+                Send(new SetJobTitle(value, next.Before, next.After, next.Replace, next.Dialogue, next.Places) { Tick = 0 });
                 break;
             }
             case "toggle-captain-title":
@@ -1200,6 +1299,9 @@ sealed partial class FiefdomUi : IUiExtension
             case "enslave" when town is not null:
                 Send(new SetEnslavePolicy(town.Number, !town.EnslavePrisoners) { Tick = 0 });
                 break;
+            case "recruit-prisoners" when town is not null:
+                Send(new SetRecruitPolicy(town.Number, !town.RecruitPrisoners) { Tick = 0 });
+                break;
             case "law" when town is not null:
                 Send(new SetLawPolicy(town.Number, (LawPolicy)Math.Clamp(Number(value), 0, 4)) { Tick = 0 });
                 break;
@@ -1211,7 +1313,7 @@ sealed partial class FiefdomUi : IUiExtension
                 break;
             }
             case "set-uniform" when town is not null && value.Length > 0:
-                Send(new SetJobUniform(town.Number, value, CharacterId.None, Clear: false) { Tick = 0 });
+                Send(new SetJobUniform(town.Number, value, s_targetedCharId, Clear: false) { Tick = 0 });
                 break;
             case "clear-uniform" when town is not null && value.Length > 0:
                 Send(new SetJobUniform(town.Number, value, CharacterId.None, Clear: true) { Tick = 0 });
@@ -1271,7 +1373,8 @@ sealed partial class FiefdomUi : IUiExtension
                 Send(new SetTownPolicy(town.Number, PolicyKind.NoStewardSentence, "", (byte)(town.NoStewardSentence switch
                 {
                     Sentence.Keep => Sentence.Free,
-                    Sentence.Free => Sentence.Enslave,
+                    Sentence.Free => Sentence.Recruit,
+                    Sentence.Recruit => Sentence.Enslave,
                     Sentence.Enslave => Sentence.Execute,
                     _ => Sentence.Keep,
                 })) { Tick = 0 });
@@ -1589,28 +1692,41 @@ sealed partial class FiefdomUi : IUiExtension
     static T? Pick<T>(IReadOnlyList<T> list, int index) where T : class => index >= 0 && index < list.Count ? list[index] : null;
 
     /// <summary>
-    /// The next fate a race or faction row's button gives: cage, enslave, execute, then round again.
+    /// The next fate a race or faction row's button gives: cage, recruit, enslave, execute, then round again.
     /// </summary>
-    static DownedFate NextFate(DownedFate fate) => fate switch
+    internal static DownedFate NextFate(DownedFate fate) => fate switch
     {
-        DownedFate.Cage => DownedFate.Enslave,
+        DownedFate.Cage => DownedFate.Recruit,
+        DownedFate.Recruit => DownedFate.Enslave,
         DownedFate.Enslave => DownedFate.Execute,
         _ => DownedFate.Cage,
     };
 
     /// <summary>
-    /// The player's next sentence for a prisoner: the town decides (steward or policy), then hold, enslave, execute, then round again.
+    /// The player's next sentence for a prisoner: the town decides (steward or policy), then hold, recruit, enslave, execute, then round again.
     /// </summary>
-    static Sentence NextSentence(PrisonerLine prisoner) =>
+    internal static Sentence NextSentence(PrisonerLine prisoner) =>
         !prisoner.ByPlayer ? Sentence.Keep
-        : prisoner.Sentence switch { Sentence.Keep => Sentence.Enslave, Sentence.Enslave => Sentence.Execute, _ => Sentence.None };
+        : prisoner.Sentence switch
+        {
+            Sentence.Keep => Sentence.Recruit,
+            Sentence.Recruit => Sentence.Enslave,
+            Sentence.Enslave => Sentence.Execute,
+            _ => Sentence.None,
+        };
 
     /// <summary>
     /// The Prisoners list's sentence button.
     /// </summary>
-    static string SentenceButton(PrisonerLine prisoner) =>
+    internal static string SentenceButton(PrisonerLine prisoner) =>
         !prisoner.ByPlayer ? "Town decides"
-        : prisoner.Sentence switch { Sentence.Enslave => "Enslave", Sentence.Execute => "Execute", _ => "Hold" };
+        : prisoner.Sentence switch
+        {
+            Sentence.Recruit => "Recruit",
+            Sentence.Enslave => "Enslave",
+            Sentence.Execute => "Execute",
+            _ => "Hold",
+        };
 
     /// <summary>
     /// A prisoner's sentence as the Prisoners list shows it.
@@ -1621,6 +1737,9 @@ sealed partial class FiefdomUi : IUiExtension
         return prisoner.Sentence switch
         {
             Sentence.Keep => FiefdomText.T($"held indefinitely ({by})"),
+            Sentence.Recruit => prisoner.RecruitStatus.Length > 0
+                ? FiefdomText.T($"attempting recruitment ({by}; {prisoner.RecruitStatus})")
+                : FiefdomText.T($"attempting recruitment ({by})"),
             Sentence.Execute => FiefdomText.T($"to be executed ({by})"),
             Sentence.Enslave when !town.EnslavePrisoners => FiefdomText.T($"to be enslaved ({by}); slavery is off in Policies"),
             Sentence.Enslave => FiefdomText.T($"to be enslaved ({by})"),
@@ -2223,7 +2342,7 @@ sealed partial class FiefdomUi : IUiExtension
                 foreach (var pt in line.Patrols)
                 {
                     if (pt.Road.Length == 0 || pt.RoadPos == Vector2.Zero) continue;
-                    string region = pt.RoadRegion.Length > 0 ? $" ({pt.RoadRegion})" : "";
+                    string region = pt.RoadRegion.Length > 0 ? $" ({FiefdomText.T(pt.RoadRegion)})" : "";
                     yield return new UiMapMarker(
                         pt.RoadPos,
                         "Movement",

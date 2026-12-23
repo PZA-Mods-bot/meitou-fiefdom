@@ -4973,3 +4973,291 @@ msgstr "已还原以下建筑内的箱子："
 
 msgid "reverted town storage boxes to private"
 msgstr "已将城镇储物箱还原为私有"
+
+msgid "Jailor (cage, feed & recruit)"
+msgstr "狱卒 (关押、喂食与招募)"
+
+msgid "town policy: jailors attempt to recruit eligible caged prisoners"
+msgstr "城镇政策：狱卒尝试招募符合条件的在押囚犯"
+
+msgid "town policy: automatic prisoner recruitment turned off"
+msgstr "城镇政策：已关闭自动招募囚犯"
+
+msgid "animals cannot be recruited"
+msgstr "无法招募动物"
+
+msgid "already in faction"
+msgstr "已在派系中"
+
+msgid "race blocked in Settlers"
+msgstr "移民设置中已禁止该种族"
+
+msgid "at resident cap"
+msgstr "已达居民上限"
+
+msgid "no resident home"
+msgstr "没有居民住所"
+
+msgid "home squads full"
+msgstr "住所小队已满"
+
+msgid "~{1}% · retry in {2}h ({3} tries)"
+msgstr "~{1}% · {2}小时后重试 (已尝试{3}次)"
+
+msgid "~{1}% · awaiting jailor"
+msgstr "~{1}% · 等待狱卒"
+
+msgid "Join the town and earn your keep, and we open this cage."
+msgstr "加入城镇自食其力，我们就打开这口笼子。"
+
+msgid "{1} refused {2}'s recruitment offer"
+msgstr "{1}拒绝了{2}的招募提议"
+
+msgid "Deal. Let me out and point me to work."
+msgstr "成交。放我出去，给我安排活吧。"
+
+msgid "{1} recruited prisoner {2} as a town resident"
+msgstr "{1}招募了囚犯{2}成为城镇居民"
+
+msgid "{1} is marked for recruitment"
+msgstr "{1}已被标记为待招募"
+
+msgid "Click or select a character wearing the outfit you want to use as a uniform."
+msgstr "点击或选中身穿所需制服服装的角色。"
+
+msgid "Set as slave uniform"
+msgstr "设为奴隶制服"
+
+msgid "Set as {1} uniform"
+msgstr "设为{1}制服"
+
+msgid "Recruit"
+msgstr "招募"
+
+msgid "attempting recruitment ({1}; {2})"
+msgstr "正在尝试招募 ({1}；{2})"
+
+msgid "attempting recruitment ({1})"
+msgstr "正在尝试招募 ({1})"
+
+msgid "Attempt recruitment"
+msgstr "尝试招募"
+
+msgid "Jailors persuade prisoners to join town"
+msgstr "狱卒劝说囚犯加入城镇"
+
+msgid "Jailors persuade prisoner to join town"
+msgstr "狱卒劝说囚犯加入城镇"
+
+msgid "Recruit prisoners"
+msgstr "招募囚犯"
+
+msgid "Jailors periodically try to persuade unsentenced caged prisoners to join town as residents when a bed and cap space are free."
+msgstr "当有空床位和人口上限余量时，狱卒会定期尝试劝说未判决的在押囚犯加入城镇成为居民。"
+
+msgid "Copy clothing worn by {1}"
+msgstr "复制{1}所穿衣物"
+
+msgid "Click or select any character wearing the clothing you want to copy"
+msgstr "点击或选中任意身穿所需衣物的角色"
+
+msgid "Update from targeted"
+msgstr "从目标更新"
+
+msgid "Use targeted outfit"
+msgstr "使用目标服装"
+
+msgid "Recruited"
+msgstr "招募"
+
+msgid "Steward uniform"
+msgstr "管家制服"
+
+msgid "Cages hostiles, feeds prisoners, and attempts recruitment on prisoners marked to recruit ({1}c/day)."
+msgstr "关押敌对者、喂食囚犯，并尝试招募已标记的囚犯 ({1}猫/天)。"
+
+msgid "Copy outfit worn by {1}"
+msgstr "复制{1}所穿装备"
+
+msgid "Click or select any character wearing the outfit you want to copy"
+msgstr "点击或选中任意身穿所需装备的角色"
+
+msgid "Use targeted"
+msgstr "使用目标"
+
+msgid "Dialogue: {1} (prefix only)"
+msgstr "对话：{1} (仅前缀)"
+
+msgid "Returning to {1}"
+msgstr "正在返回{1}"
+
+msgid "Relocating to {1}"
+msgstr "正在迁往{1}"
+
+msgid "{1} left the guards"
+msgstr "{1}离开了守卫队"
+
+msgid "already enslaved here"
+msgstr "已在此处为奴"
+
+msgid "needs a jailor assigned"
+msgstr "需要指派狱卒"
+
+msgid "in transit"
+msgstr "转运中"
+
+msgid "waiting: {1}"
+msgstr "等待中：{1}"
+
+msgid "waiting to wake up"
+msgstr "等待苏醒"
+
+msgid "waiting: hungry"
+msgstr "等待中：饥饿"
+
+msgid "{1}cancelled relocation of {2}"
+msgstr "{1}取消了{2}的迁居"
+
+msgid "{1}{2} is returning to {3}"
+msgstr "{1}{2}正在返回{3}"
+
+msgid "Destination settlement is no longer available."
+msgstr "目标定居点已不可用。"
+
+msgid "{1}{2} redirected to relocate to {3}"
+msgstr "{1}{2}已改道迁往{3}"
+
+msgid "{1} is relocating here from {2}"
+msgstr "{1}正从{2}迁居至此"
+
+msgid "{1} is on loan from another mod and cannot be relocated."
+msgstr "{1}为其他模组借调人员，无法迁居。"
+
+msgid "{1} is currently away and cannot relocate right now."
+msgstr "{1}当前不在定居点，暂无法迁居。"
+
+msgid "{1} must be awake, uncaged, and standing free to relocate."
+msgstr "{1}必须清醒、未关在笼中且处于自由状态才能迁居。"
+
+msgid "Could not start relocation for {1}."
+msgstr "无法为{1}启动迁居。"
+
+msgid "{1}{2} set out to relocate to {3}"
+msgstr "{1}{2}已出发迁往{3}"
+
+msgid "{1} returned to {2}"
+msgstr "{1}已返回{2}"
+
+msgid "{1} arrived and settled in {2}"
+msgstr "{1}已抵达并定居于{2}"
+
+msgid "{1} is returning: destination settlement is gone"
+msgstr "{1}正在返回：目标定居点已消失"
+
+msgid "{1} could not move into {2} ({3}) and is returning to {4}"
+msgstr "{1}无法入住{2}（{3}），正在返回{4}"
+
+msgid "{1} could not reach {2} in time and is returning"
+msgstr "{1}未能及时抵达{2}，正在返回"
+
+msgid "{1} could not find a road to {2} and is returning"
+msgstr "{1}找不到前往{2}的道路，正在返回"
+
+msgid "{1} could not settle in {2}."
+msgstr "{1}无法在{2}定居。"
+
+msgid "Animals cannot be used as a uniform template."
+msgstr "动物不能用作制服模板。"
+
+msgid "Select a living character wearing the outfit you want to copy."
+msgstr "请选中一名身穿所需装备的存活角色。"
+
+msgid "Relocate to another settlement..."
+msgstr "迁往其他定居点..."
+
+msgid "{1} blocker"
+msgstr "{1} 个阻碍"
+
+msgid "{1} blockers"
+msgstr "{1} 个阻碍"
+
+msgid "Relocate Resident"
+msgstr "迁居居民"
+
+msgid "Cancel relocation"
+msgstr "取消迁居"
+
+msgid "Currently moving to {1}"
+msgstr "当前正在前往{1}"
+
+msgid "Outpost"
+msgstr "前哨站"
+
+msgid "{1} · {2}/{3} cap · {4}m"
+msgstr "{1} · {2}/{3}上限 · {4}米"
+
+msgid "{1} · {2} free bed(s) · {3}/{4} cap · {5}m"
+msgstr "{1} · {2}个空床 · {3}/{4}上限 · {5}米"
+
+msgid "Moving v"
+msgstr "迁居中 v"
+
+msgid "Relocate v"
+msgstr "迁居 v"
+
+msgid "Currently moving to {1}. Click to redirect or cancel."
+msgstr "当前正前往{1}。点击可改道或取消。"
+
+msgid "Relocate this resident to another outpost or City Property"
+msgstr "将此居民迁往其他前哨站或城中房产"
+
+msgid "Save your breath. I would rather rot here."
+msgstr "省省力气吧，我宁愿烂在这儿。"
+
+msgid "My loyalty is not for sale."
+msgstr "我的忠诚不是拿来买卖的。"
+
+msgid "I do not trust you... leave me be."
+msgstr "我不信任你……别管我。"
+
+msgid "Not enough incentive yet. Ask again later."
+msgstr "好处还不够，晚点再来问吧。"
+
+msgid "No deal. Not today."
+msgstr "没门，今天免谈。"
+
+msgid "caged for recruitment"
+msgstr "关押待招募"
+
+msgid "marked for recruitment"
+msgstr "标记为招募"
+
+msgid "recruit"
+msgstr "招募"
+
+msgid "steward {1} marked {2} for recruitment"
+msgstr "管家{1}已将{2}标记为招募"
+
+msgid "Your settlements"
+msgstr "你的聚落"
+
+msgid "{1} is heading back to {2}: origin settlement is gone"
+msgstr "{1}正在返回{2}：原聚落已消失"
+
+msgid "{1} could not settle back into {2} and is heading to {3}"
+msgstr "{1}无法重新安顿在{2}，正前往{3}"
+
+msgid "{1} returned to {2} but has no home squad with room: build a resident bed"
+msgstr "{1}已回到{2}，但没有空位的居住小队：请建造居民床位"
+
+msgid "{1} came back with {2} but could not join a town robot squad"
+msgstr "{1}随{2}返回，但无法加入城镇机器人小队"
+
+msgid "{1} arrived from a vanished settlement, but {2} cannot take them ({3})"
+msgstr "{1}来自已消失的聚落，但{2}无法接收（{3}）"
+
+msgid "{1} could not reach {2} and their origin settlement is gone"
+msgstr "{1}无法抵达{2}，且原聚落已消失"
+
+msgid "{1} could not find a road to {2} and their origin settlement is gone"
+msgstr "{1}找不到前往{2}的道路，且原聚落已消失"

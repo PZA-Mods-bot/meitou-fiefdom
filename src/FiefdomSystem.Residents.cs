@@ -52,6 +52,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     bool IsOnAwayTownGroup(World world, ulong id, string townKey)
     {
+        if (_relocations.ContainsKey(id)) return true;
         if (_traderTrips.ContainsKey(id)) return true;
         if (FindTown(world, townKey) is not { } town) return false;
         if (CaravanOfGuard(id) is { } cv && CaravanAway(world, cv, town)) return true;
@@ -181,15 +182,23 @@ public sealed partial class FiefdomSystem
                     && world.LastingIds.Find(new LastingId(id)) is var rc && !rc.IsNone
                     && table.TryResolveNext(rc, out int rslot) && table.Cold(rslot) is { } rcold
                     && world.Squads.Find(rcold.SquadId) is { } rsq
-                    && rsq.ModTags.TryGetValue(ModId, out string? rtag) && rtag.StartsWith(GuardTag, StringComparison.Ordinal)
+                    && rsq.ModTags.TryGetValue(ModId, out string? rtag)
+                    && (rtag.StartsWith(GuardTag, StringComparison.Ordinal) || rtag.StartsWith(RobotGuardTag, StringComparison.Ordinal))
                     && FindTown(world, r.Town) is { } rtown)
                 {
                     bool robot = IsRobot(rcold);
-                    var homes = Homes(world, rtown);
-                    var home = homes.Find(h => h.Site.Id == r.Home)
-                        ?? (robot ? homes.OrderBy(h => h.Members).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0));
-                    if (home is not null && HomeSquad(world, rtown, home) is { } hsq && MoveTo(world, rc, hsq))
-                        _residents[id] = r with { Home = home.Site.Id };
+                    if (robot)
+                    {
+                        if (RobotHomeSquad(world, rtown, r.Town) is { } rhs && MoveTo(world, rc, rhs))
+                            _residents[id] = r with { Home = "" };
+                    }
+                    else
+                    {
+                        var homes = Homes(world, rtown);
+                        var home = homes.Find(h => h.Site.Id == r.Home) ?? homes.FirstOrDefault(h => h.Free > 0);
+                        if (home is not null && HomeSquad(world, rtown, home) is { } hsq && MoveTo(world, rc, hsq))
+                            _residents[id] = r with { Home = home.Site.Id };
+                    }
                 }
             }
         }
@@ -223,7 +232,8 @@ public sealed partial class FiefdomSystem
         foreach (var squad in world.Squads.All)
         {
             if (squad.Dead || !IsHumanFaction(world, squad.Faction) || !squad.OwnPurse) continue;
-            if (!squad.ModTags.TryGetValue(ModId, out string? tag) || !tag.StartsWith(HomeTag, StringComparison.Ordinal)) continue;
+            if (!squad.ModTags.TryGetValue(ModId, out string? tag)
+                || !(tag.StartsWith(HomeTag, StringComparison.Ordinal) || (ParseRobotSquadTown(tag, out bool rg) is not null && !rg))) continue;
             if (_lent.TryGetValue(squad.Id, out var lent) && !lent.FiefdomPaysWages) continue;
 
             int living = 0;
@@ -252,7 +262,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         foreach (var (id, r) in _residents.ToList())
         {
-            if (IsResidentAwayCaptured(world, id, r.Town))
+            if (IsResidentAwayCaptured(world, id, r.Town) || _relocations.ContainsKey(id))
             {
                 _starvingSince.Remove(id);
                 continue;

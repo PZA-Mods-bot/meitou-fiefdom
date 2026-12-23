@@ -380,6 +380,16 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
                 towns[squad.Id] = FindTown(world, townKey) is { } animalTown ? animalTown.Number : TownStores.NoTown;
                 continue;
             }
+            if (ParseRobotSquadTown(tag, out _) is { } robotTown)
+            {
+                towns[squad.Id] = FindTown(world, robotTown) is { } rTown ? rTown.Number : TownStores.NoTown;
+                continue;
+            }
+            if (ParseRelocateSquadTown(tag) is { } relocateTown)
+            {
+                towns[squad.Id] = FindTown(world, relocateTown) is { } mTown ? mTown.Number : TownStores.NoTown;
+                continue;
+            }
             if (TownOfRoadTag(tag) is { } roadTown)
             {
                 towns[squad.Id] = FindTown(world, roadTown) is { } caravanTown ? caravanTown.Number : TownStores.NoTown;

@@ -49,6 +49,9 @@ public sealed record FiefdomView(
     static readonly IReadOnlyDictionary<ulong, JobTitle> s_emptyCharTitles = new Dictionary<ulong, JobTitle>();
     static readonly IReadOnlySet<CharacterId> s_emptyMapHidden = new HashSet<CharacterId>();
 
+    static readonly IReadOnlyDictionary<CharacterId, (int Town, string UniformKey, string JobLabel)> s_emptyCharJobUniforms =
+        new Dictionary<CharacterId, (int, string, string)>();
+
     /// <summary>Owning faction index for each Fiefdom town number (for multiplayer faction filtering).</summary>
     public IReadOnlyDictionary<int, int> TownOwners { get; init; } = s_emptyOwners;
 
@@ -60,6 +63,9 @@ public sealed record FiefdomView(
 
     /// <summary>Unselected Fiefdom town residents, animals, and slaves to hide on the world map when the setting is on.</summary>
     public IReadOnlySet<CharacterId> MapHidden { get; init; } = s_emptyMapHidden;
+
+    /// <summary>Per-character job uniform targets for right-click menus (only characters holding a job; omitted when unassigned).</summary>
+    public IReadOnlyDictionary<CharacterId, (int Town, string UniformKey, string JobLabel)> CharJobUniforms { get; init; } = s_emptyCharJobUniforms;
 
     /// <summary>
     /// Formats a whole number with ASCII comma thousands separators using <see cref="CultureInfo.InvariantCulture"/>, avoiding locale-specific
@@ -234,6 +240,9 @@ public sealed record TownView(
     /// <summary>Optional overflow prisoner camp town key (empty: disabled).</summary>
     public string OverflowPrisonerTown { get; init; } = "";
 
+    /// <summary>All other live player-owned settlements (outposts and City Properties) eligible for resident relocation.</summary>
+    public IReadOnlyList<RelocateTownOption> RelocateTowns { get; init; } = [];
+
     /// <summary>Display name of <see cref="OverflowPrisonerTown"/>, or empty when none.</summary>
     public string OverflowPrisonerTownName { get; init; } = "";
 
@@ -251,6 +260,12 @@ public sealed record TownView(
 
     /// <summary>Level <c>TownSite.Index</c> when <see cref="IsCityProperty"/> is true, or <c>-1</c> for player outposts.</summary>
     public int CitySiteIndex { get; init; } = -1;
+
+    /// <summary>Formatted uniform piece names for the town's steward, or empty string when unset.</summary>
+    public string StewardUniform { get; init; } = "";
+
+    /// <summary>Whether jailors automatically try to recruit unsentenced eligible caged prisoners.</summary>
+    public bool RecruitPrisoners { get; init; }
 }
 
 /// <summary>
@@ -263,7 +278,7 @@ public sealed record CrimeLine(int Serial, string CulpritName, string Offense, s
 /// and who gave it.
 /// </summary>
 public sealed record PrisonerLine(CharacterId Id, string Name, string Faction, bool Enemy, Sentence Sentence, bool ByPlayer, bool ByPolicy = false,
-    string TransferTo = "", ulong LastingId = 0);
+    string TransferTo = "", ulong LastingId = 0, string RecruitStatus = "");
 
 /// <summary>
 /// One settled town animal for the Residents tab and animal role pickers.
@@ -471,10 +486,16 @@ public sealed record PostLine(string Site, string Name, PostKind Kind, int Place
     Goods Sells);
 
 /// <summary>
+/// One player-owned settlement destination (outpost or City Property) for relocating a resident.
+/// </summary>
+public sealed record RelocateTownOption(string Key, string Name, bool IsCityProperty, int Distance, int FreeBeds, int Residents, int Cap);
+
+/// <summary>
 /// A resident with their post (or none), whether they came from the player's own squad, their captivity/presence status, and what they are doing right now.
 /// </summary>
 public sealed record PersonLine(CharacterId Id, string Name, string Post = "", bool FromPlayer = false, string Tag = "", bool TwoSexes = false, bool Female = false,
-    ulong LastingId = 0, ResidentStatus Status = ResidentStatus.Normal, ResidentActivityKind ActivityKind = ResidentActivityKind.Idle, string Activity = "");
+    ulong LastingId = 0, ResidentStatus Status = ResidentStatus.Normal, ResidentActivityKind ActivityKind = ResidentActivityKind.Idle, string Activity = "",
+    bool IsRobot = false, string RelocateTo = "");
 
 public sealed partial class FiefdomSystem
 {
@@ -541,11 +562,23 @@ public sealed partial class FiefdomSystem
             }
         }
 
+        if (_cityProperties.Count > 0)
+        {
+            foreach (var shell in EnsureCityPropertyRuntime(world).ShellsByKey.Values)
+            {
+                if (!RuleRecords.Contains(shell.Record)) continue;
+                int number = TownOf(world, shell);
+                if (!townOwners.TryGetValue(number, out int townOwner) || shell.Owner != townOwner) continue;
+                siteTown.TryAdd(shell.Id, number);
+            }
+        }
+
         var inStorehouse = new HashSet<string>(StringComparer.Ordinal);
         var marks = EffectiveMarks(world, siteTown, inStorehouse);
         RebuildTitles(world);
         var hireTalks = BuildHireTalkViews(world);
         var mapHidden = BuildMapHiddenSet(world);
+        var charJobUniforms = BuildCharJobUniforms(world);
         if (IsUiSystem) MapHiddenCharacters = mapHidden;
         return new FiefdomView(towns, siteTown, new Dictionary<string, BuildingRule>(_rules), marks, inStorehouse, Count(siteTown, marks), details,
             ResidentIds(world), ReclaimableIds(world), areas, shops, SnapshotTitles(),
@@ -556,7 +589,50 @@ public sealed partial class FiefdomSystem
             HireTalks = hireTalks,
             CharTitles = _charTitles,
             MapHidden = mapHidden,
+            CharJobUniforms = charJobUniforms,
         };
+    }
+
+    Dictionary<CharacterId, (int Town, string UniformKey, string JobLabel)> BuildCharJobUniforms(World world)
+    {
+        var map = new Dictionary<CharacterId, (int Town, string UniformKey, string JobLabel)>();
+        var byKey = new Dictionary<string, PlayerTown>(StringComparer.Ordinal);
+        foreach (var (t, st) in LiveTowns(world)) byKey[st.Key] = t;
+
+        foreach (var (id, res) in _residents)
+        {
+            if (!byKey.TryGetValue(res.Town, out var town)) continue;
+            string? uniKey;
+            string label;
+            if (_customJobHolders.TryGetValue(id, out var cjId))
+            {
+                uniKey = CustomJobLine + cjId;
+                label = _customJobs.TryGetValue(cjId, out var cjDef) ? cjDef.Name : "custom job";
+            }
+            else if (_gateGuards.ContainsKey(id))
+            {
+                uniKey = GateGuardUniformKey;
+                label = "gate guard";
+            }
+            else if (_patrolGuards.ContainsKey(id))
+            {
+                uniKey = GuardUniformKey;
+                label = "town guard";
+            }
+            else
+            {
+                uniKey = JobUniformKeyOf(world, id);
+                if (string.IsNullOrEmpty(uniKey)) continue;
+                label = UniformLabel(uniKey);
+            }
+            if (IsCityProperty(town) && uniKey is GuardUniformKey or GateGuardUniformKey or SlaveUniformKey
+                or JailorTitleKey or HandlerTitleKey or PatrolLeaderTitleKey or RoadGuardTitleKey or StewardTitleKey)
+                continue;
+            var cid = world.LastingIds.Find(new LastingId(id));
+            if (cid.IsNone) continue;
+            map[cid] = (town.Number, uniKey, label);
+        }
+        return map;
     }
 
     /// <summary>
@@ -655,7 +731,7 @@ public sealed partial class FiefdomSystem
         var (pull, reasons) = Pull(world, town, state);
 
         int room = Math.Max(0, state.Cap - residents);
-        bool anyCandidate = homes.Count > 0 && room > 0
+        bool anyCandidate = room > 0
             && Candidates(world, town, state, free, room).Count > 0;
         bool wouldFitWithBeds = anyCandidate
             || (homes.Count > 0 && room > 0 && Candidates(world, town, state, room, room).Count > 0);
@@ -713,6 +789,7 @@ public sealed partial class FiefdomSystem
 
         bool isCity = IsCityProperty(town);
         var sisterTowns = new List<SisterTownOption>();
+        var relocateTowns = new List<RelocateTownOption>();
         var originCentre = Centre(town);
         var tradeTowns = new List<TradeTownOption>(16);
         var supplyTowns = new List<TradeTownOption>();
@@ -721,10 +798,20 @@ public sealed partial class FiefdomSystem
             if (otherState.Key == state.Key || otherTown.Owner != town.Owner) continue;
             int dist = (int)MathF.Round(Vector2.Distance(originCentre, Centre(otherTown)));
             bool otherCity = IsCityProperty(otherTown);
+            CountInboundRelocations(otherState.Key, 0, out int inboundTotal, out int inboundOrganic);
+            var otherHomes = Homes(world, otherTown);
+            int netFreeBeds = Math.Max(0, otherHomes.Sum(h => h.Free) - inboundOrganic);
+            relocateTowns.Add(new RelocateTownOption(otherState.Key, otherTown.Name, otherCity, dist, netFreeBeds,
+                ResidentsOf(otherState.Key) + inboundTotal, otherState.Cap));
             supplyTowns.Add(new TradeTownOption(FormatPlayerTownDest(otherState.Key), otherTown.Name, dist, otherCity ? "City property" : "Your town"));
             if (!isCity && !otherCity)
                 sisterTowns.Add(new SisterTownOption(otherState.Key, otherTown.Name, dist, CountFreeTransferCages(world, otherTown, otherState.Key)));
         }
+        relocateTowns.Sort(static (a, b) =>
+        {
+            int cmp = a.Distance.CompareTo(b.Distance);
+            return cmp != 0 ? cmp : StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
+        });
         sisterTowns.Sort(static (a, b) =>
         {
             int cmp = a.Distance.CompareTo(b.Distance);
@@ -760,7 +847,7 @@ public sealed partial class FiefdomSystem
         return new TownView(town.Number, town.Name, region?.Name ?? "unknown", state.Open, state.Cap, state.Pace, state.AllowHarmed,
             region is { Harms.Count: > 0 } ? string.Join(", ", region.Harms.Select(SettlerData.NameOf)) : "",
             races, steward, note, pull, reasons, NextGroupText(world, state, groups.Count > 0, homes.Count > 0, free, residents, pull, anyCandidate, wouldFitWithBeds), residents,
-            homes.Sum(h => h.Beds), free, [.. homes.Select(h => new HomeLine(EngineHooks.SiteDisplayName(h.Site), h.Members, h.Beds))], groups, [.. state.News], stewardId,
+            homes.Sum(h => h.Beds), free, [.. homes.Select(h => new HomeLine(EngineHooks.SiteDisplayName(h.Site), h.BedUsers, h.Beds))], groups, [.. state.News], stewardId,
             PostLines(world, town, state, out var unposted), unposted, WorkLines(world, town, state), people,
             _lastBill.GetValueOrDefault(state.Key).Paid, _lastBill.GetValueOrDefault(state.Key).Unpaid, isCity ? [] : PolicyLines(world, town, state), captain, captainId,
             state.Uniform.Count == 0 ? "" : UniformNames(state), ComputeBudget(world, state), !isCity && state.EnslavePrisoners,
@@ -778,6 +865,7 @@ public sealed partial class FiefdomSystem
             StockReserves = BuildStockReserveSummary(world, town, state, foodUnits, firstAidKits, robotKits, stockBoxes),
             BuildingBoxes = BuildBuildingBoxSummaries(world, town),
             SisterTowns = sisterTowns,
+            RelocateTowns = relocateTowns,
             OverflowPrisonerTown = isCity ? "" : state.OverflowPrisonerTown,
             OverflowPrisonerTownName = overflowName,
             ActivePrisonerConvoys = activeConvoys,
@@ -785,6 +873,8 @@ public sealed partial class FiefdomSystem
             SettlementTier = SettlementTierOf(world, town, state.Key),
             IsCityProperty = isCity,
             CitySiteIndex = isCity ? CitySiteIndexOf(world, town.Number) : -1,
+            StewardUniform = isCity ? "" : UniformNames(state.JobUniforms.GetValueOrDefault(StewardTitleKey)),
+            RecruitPrisoners = !isCity && state.RecruitPrisoners,
         };
     }
 
@@ -1243,10 +1333,17 @@ public sealed partial class FiefdomSystem
             foreach (var pt in _patrols)
                 if (pt.Town == state.Key)
                 {
-                    var end = RoadEnd(pt);
+                    var end = RoadEnd(world, pt);
                     string roadName = end?.Name ?? "";
                     var roadPos = end is { Pos: var rp } ? new Vector2(rp.X, rp.Z) : Vector2.Zero;
-                    string roadRegion = end is { Pos: var rp2 } ? RegionNameAt(rp2) : "";
+                    string roadRegion = "";
+                    if (end is { Pos: var rp2 })
+                    {
+                        if (IsPlayerTownDestination(pt.Road, out string pDestKey) && FindTown(world, pDestKey) is { } pDestTown)
+                            roadRegion = IsCityProperty(pDestTown) ? "City property" : "Your town";
+                        else
+                            roadRegion = RegionNameAt(rp2);
+                    }
                     patrolLines.Add(new PatrolLine(pt.Number, pt.Leader != 0 && _residents.TryGetValue(pt.Leader, out var pr) ? pr.Name : "",
                         pt.Members.Count, pt.Road, roadName, PatrolStageText(pt, roadName))
                     {
@@ -1615,10 +1712,10 @@ public sealed partial class FiefdomSystem
                 TownRole.Trader => _traderTrips.TryGetValue(id, out var tr) ? FiefdomText.T($"caravan trader ({tr.Stage.ToString().ToLowerInvariant()} {tr.DestinationName})") : "caravan trader",
                 TownRole.CaravanGuard => "caravan guard",
                 TownRole.BeastHandler => "beast handler, day and night",
-                TownRole.PatrolLeader => PatrolLedBy(id) is { } led ? FiefdomText.T($"road patrol leader, Road patrol {led.Number} ({PatrolStageText(led, RoadEnd(led)?.Name ?? "")})") : "road patrol leader",
+                TownRole.PatrolLeader => PatrolLedBy(id) is { } led ? FiefdomText.T($"road patrol leader, Road patrol {led.Number} ({PatrolStageText(led, RoadEnd(world, led)?.Name ?? "")})") : "road patrol leader",
                 TownRole.RoadGuard => PatrolOfGuard(id) is { } walks ? FiefdomText.T($"road patrol guard, Road patrol {walks.Number}") : "road patrol guard, in no patrol",
                 TownRole.Steward => StewardDutyText(id),
-                TownRole.Guard => FiefdomText.T($"town guard ({NameOfSite(world, r.Home)})"),
+                TownRole.Guard => string.IsNullOrEmpty(r.Home) ? "town guard" : FiefdomText.T($"town guard ({NameOfSite(world, r.Home)})"),
                 TownRole.GateGuard => FiefdomText.T($"gate guard, {NameOfSite(world, _gateGuards[id].Gate)}"),
                 TownRole.CustomJob => CustomJobOf(id)?.Name ?? "custom job",
                 TownRole.None => "",
@@ -1626,7 +1723,11 @@ public sealed partial class FiefdomSystem
             var (tag, two, female) = ResidentTagOf(world, c);
             var status = ResidentStatusOf(world, id, state.Key);
             var (actKind, actText) = DescribeResidentActivity(world, town, state, id, c, status, stockRecords, stockBoxes);
-            people.Add(new PersonLine(c, r.Name, post, r.FromPlayer, tag, two, female, id, status, actKind, actText));
+            bool isRobot = !c.IsNone && world.Characters.TryResolveNext(c, out int rSlot) && world.Characters.Cold(rSlot) is { } rCold && IsRobot(rCold);
+            string relocateTo = _relocations.TryGetValue(id, out var rel)
+                ? (rel.Returning ? (FindTown(world, rel.OriginTown)?.Name ?? rel.OriginTown) : (FindTown(world, rel.DestTown)?.Name ?? rel.DestTown))
+                : "";
+            people.Add(new PersonLine(c, r.Name, post, r.FromPlayer, tag, two, female, id, status, actKind, actText, isRobot, relocateTo));
         }
         return people;
     }
@@ -1655,7 +1756,7 @@ public sealed partial class FiefdomSystem
         unposted = [];
         foreach (var (id, r) in _residents)
         {
-            if (r.Town != state.Key || HasRole(id)) continue;
+            if (r.Town != state.Key || HasRole(id) || _relocations.ContainsKey(id)) continue;
             if (IsResidentAwayCaptured(world, id, state.Key)) continue;
             var c = world.LastingIds.Find(new LastingId(id));
             if (!c.IsNone)
@@ -1729,8 +1830,8 @@ public sealed partial class FiefdomSystem
     {
         if (!state.Open) return "Closed: no settlers come.";
         if (coming) return "A group is coming: no other comes until it has settled or gone.";
-        if (!hasHome) return "No home yet: let residents live in a building (its own panel).";
         if (residents >= state.Cap) return "The town is at its cap.";
+        if (!hasHome && !anyCandidate) return "No home yet: let residents live in a building (its own panel).";
         if (!anyCandidate)
         {
             if (!wouldFitWithBeds) return "No matching group anywhere: check the Races tab, weather setting, or faction relations.";

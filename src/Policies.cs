@@ -41,6 +41,9 @@ public enum DownedFate : byte
 
     /// <summary>Never caged: once the fight is over a guard executes them where they lie, and a caged one is executed in the cage.</summary>
     Execute = 2,
+
+    /// <summary>Caged with the recruitment sentence already given so jailors attempt to recruit them.</summary>
+    Recruit = 3,
 }
 
 /// <summary>

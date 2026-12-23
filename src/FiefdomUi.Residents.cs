@@ -215,10 +215,11 @@ sealed partial class FiefdomUi
                     Tooltip = fitName != nameFull ? nameFull : "",
                 });
                 bool hasTitleHook = FiefdomSystem.HasCustomTitleEditor && !p.Id.IsNone;
+                bool showRelocate = !away && town.RelocateTowns.Count > 0;
                 bool showReclaim = p.FromPlayer && !away;
                 bool showUnassign = away && working;
                 bool showEvict = away;
-                float btnArea = (showEvict ? 54f : 0f) + (showUnassign ? 70f : 0f) + (showReclaim ? 84f : 0f) + (!away && hasTitleHook ? 52f : 0f);
+                float btnArea = (showEvict ? 54f : 0f) + (showUnassign ? 70f : 0f) + (showRelocate ? 80f : 0f) + (showReclaim ? 84f : 0f) + (!away && hasTitleHook ? 52f : 0f);
                 float rightOffset = 8f + btnArea;
                 float statusW = away ? 84f : 168f;
                 float postW = Math.Max(60f, rowW * 0.70f - rightOffset - statusW - 12f);
@@ -279,6 +280,20 @@ sealed partial class FiefdomUi
                         Action = keys.Do, Argument = $"res-unassign:{i}",
                     });
                     btnRight += 70f;
+                }
+                if (showRelocate)
+                {
+                    bool moving = p.RelocateTo.Length > 0;
+                    row.Children.Add(new UiNode(keys.Node($"res-relocate-{i}"), UiNodeKind.Button)
+                    {
+                        Placement = P(76f, 20f, Right: btnRight, Top: 3f), Style = moving ? keys.SmallChosen : keys.Small,
+                        Text = moving ? "Moving v" : "Relocate v",
+                        Tooltip = moving
+                            ? FiefdomText.T($"Currently moving to {p.RelocateTo}. Click to redirect or cancel.")
+                            : "Relocate this resident to another outpost or City Property",
+                        Action = keys.Do, Argument = $"dd:relocate-resident:{i}",
+                    });
+                    btnRight += 80f;
                 }
                 if (showReclaim)
                 {

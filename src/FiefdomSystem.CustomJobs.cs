@@ -621,8 +621,16 @@ public sealed partial class FiefdomSystem
         if (c.IsNone || !world.Characters.TryResolveNext(c, out int slot) || world.Characters.Cold(slot) is not { } cold) return;
 
         bool robot = IsRobot(cold);
+        if (robot)
+        {
+            if (RobotGuardSquad(world, town, res.Town) is { } rgs && rgs.Id != cold.SquadId)
+                MoveResidentToSquad(world, id, c, rgs, res, "");
+            else if (res.Home.Length > 0)
+                _residents[id] = res with { Home = "" };
+            return;
+        }
         var guardhouses = Guardhouses(world, town);
-        var barracks = robot ? guardhouses.OrderBy(g => g.Members).ThenBy(g => g.Site.Id, StringComparer.Ordinal).FirstOrDefault() : guardhouses.FirstOrDefault(g => g.Free > 0);
+        var barracks = guardhouses.FirstOrDefault(g => g.Free > 0);
         BuildSite? targetSite = barracks?.Site ?? world.Buildings.Find(res.Home);
         if (targetSite is null) return;
 
@@ -637,9 +645,16 @@ public sealed partial class FiefdomSystem
         if (c.IsNone || !world.Characters.TryResolveNext(c, out int slot) || world.Characters.Cold(slot) is not { } cold) return;
 
         bool robot = IsRobot(cold);
+        if (robot)
+        {
+            if (RobotHomeSquad(world, town, res.Town) is { } rhs && rhs.Id != cold.SquadId)
+                MoveResidentToSquad(world, id, c, rhs, res, "");
+            else if (res.Home.Length > 0)
+                _residents[id] = res with { Home = "" };
+            return;
+        }
         var homes = Homes(world, town);
-        var home = homes.Find(h => h.Site.Id == res.Home)
-            ?? (robot ? homes.OrderBy(h => h.Members).ThenBy(h => h.Site.Id, StringComparer.Ordinal).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0));
+        var home = homes.Find(h => h.Site.Id == res.Home) ?? homes.FirstOrDefault(h => h.Free > 0);
         if (home is null) return;
         if (HomeSquad(world, town, home) is { } hsq && hsq.Id != cold.SquadId)
             MoveResidentToSquad(world, id, c, hsq, res, home.Site.Id);
@@ -2149,6 +2164,31 @@ public sealed partial class FiefdomSystem
         if (_townStrollByTown.TryGetValue(town.Number, out var cached)) return cached;
 
         var sites = new List<BuildSite>();
+        if (IsCityProperty(town))
+        {
+            var rt = EnsureCityPropertyRuntime(world);
+            string? firstHostKey = null;
+            Vector3? firstOwnedPos = null;
+            for (int i = 0; i < rt.OwnedHosts.Count; i++)
+            {
+                var h = rt.OwnedHosts[i];
+                if (h.TownNumber != town.Number) continue;
+                if (firstHostKey is null || StringComparer.Ordinal.Compare(h.HostKey, firstHostKey) < 0)
+                {
+                    firstHostKey = h.HostKey;
+                    firstOwnedPos = h.Pos;
+                }
+                if (FindSiteOrShell(world, h.HostKey) is not { Ruined: false, Destroyed: false } hostSite) continue;
+                if (world.Fixtures.AllDoorsLocked(hostSite.Id)) continue;
+                sites.Add(hostSite);
+            }
+            sites.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
+            var cityList = new List<Vector3>(sites.Count > 0 ? sites.Count : (firstOwnedPos.HasValue ? 1 : 0));
+            foreach (var s in sites) cityList.Add(s.Position);
+            if (cityList.Count == 0 && firstOwnedPos is { } fallbackPos) cityList.Add(fallbackPos);
+            _townStrollByTown[town.Number] = cityList;
+            return cityList;
+        }
         foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
         {
             if (site.Ruined || site.Parent is not null || world.Fixtures.AllDoorsLocked(site.Id)) continue;

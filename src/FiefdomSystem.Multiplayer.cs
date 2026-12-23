@@ -309,9 +309,9 @@ public sealed partial class FiefdomSystem
             case AppointCaptain acap:
                 return TownManageableBySeat(world, acap.Town, seat) && (acap.Character.IsNone || SeatMayControlCharacter(world, command, acap.Character));
             case SetUniform su:
-                return TownManageableBySeat(world, su.Town, seat) && (su.From.IsNone || SeatMayControlCharacter(world, command, su.From));
+                return TownManageableBySeat(world, su.Town, seat);
             case SetJobUniform sju:
-                return TownManageableBySeat(world, sju.Town, seat) && (sju.Clear || sju.From.IsNone || SeatMayControlCharacter(world, command, sju.From));
+                return TownManageableBySeat(world, sju.Town, seat);
 
             // Hiring: talking is open to any faction member (to inspect); actually spending faction money to hire requires management permission.
             case StartHireTalk ht:
@@ -373,6 +373,7 @@ public sealed partial class FiefdomSystem
             case SetAttackOnSight c: return TownManageableBySeat(world, c.Town, seat);
             case SetFactionAttack c: return TownManageableBySeat(world, c.Town, seat);
             case SetEnslavePolicy c: return TownManageableBySeat(world, c.Town, seat);
+            case SetRecruitPolicy c: return TownManageableBySeat(world, c.Town, seat);
             case SetAutoCageHostiles c: return TownManageableBySeat(world, c.Town, seat);
             case SetCiviliansJoinFights c: return TownManageableBySeat(world, c.Town, seat);
             case SetLocalResidentLife c: return TownManageableBySeat(world, c.Town, seat);
@@ -392,6 +393,10 @@ public sealed partial class FiefdomSystem
             case SetCaravanRoute c: return TownManageableBySeat(world, c.Town, seat);
             case SetCaptiveTransfer c: return TownManageableBySeat(world, c.Town, seat);
             case SetOverflowPrisonerTown c: return TownManageableBySeat(world, c.Town, seat);
+            case RelocateResident rr:
+                if (!TownManageableBySeat(world, rr.Town, seat)) return false;
+                if (string.IsNullOrWhiteSpace(rr.DestTownKey)) return true;
+                return FindTown(world, rr.DestTownKey.Trim()) is { } dt && TownManageableBySeat(world, dt.Number, seat);
             case SetAnimalCaravan c: return TownManageableBySeat(world, c.Town, seat);
             case SetPatrolRoad c: return TownManageableBySeat(world, c.Town, seat);
             case SetRoadGuardPatrol c: return TownManageableBySeat(world, c.Town, seat);

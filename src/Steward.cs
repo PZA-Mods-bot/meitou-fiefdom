@@ -64,6 +64,9 @@ public enum Sentence : byte
 
     /// <summary>Executed in the cage by a guard or the jailor.</summary>
     Execute = 4,
+
+    /// <summary>Jailors periodically attempt to recruit the prisoner into town as a resident.</summary>
+    Recruit = 5,
 }
 
 /// <summary>

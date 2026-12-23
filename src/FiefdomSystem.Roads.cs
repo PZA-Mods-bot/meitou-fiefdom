@@ -235,11 +235,14 @@ public sealed partial class FiefdomSystem
                 continue;
             }
             if (!_residents.TryGetValue(id, out var r)) continue;
-            var home = OwnSquadOfHome(world, r.Home);
-            if (home is null)
+            bool isRobot = IsRobot(cold);
+            Squad? home = isRobot
+                ? (IsGuardOrCustomGuard(id) ? RobotGuardSquad(world, town, key) : RobotHomeSquad(world, town, key))
+                : OwnSquadOfHome(world, r.Home);
+            if (home is null && !isRobot)
             {
                 var homes = Homes(world, town);
-                var free = IsRobot(cold) ? homes.OrderBy(h => h.Members).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0);
+                var free = homes.FirstOrDefault(h => h.Free > 0);
                 if (free is not null && HomeSquad(world, town, free) is { } made)
                 {
                     home = made;
@@ -251,13 +254,15 @@ public sealed partial class FiefdomSystem
             {
                 if (_roadHomeless.Add(id))
                 {
-                    TownOf(r.Town).Tell(world.GameHours, $"{r.Name} came back with {label} but has no home to go to: build a bed in a building residents live in");
+                    if (isRobot) TownOf(r.Town).Tell(world.GameHours, $"{r.Name} came back with {label} but could not join a town robot squad");
+                    else TownOf(r.Town).Tell(world.GameHours, $"{r.Name} came back with {label} but has no home to go to: build a bed in a building residents live in");
                     _dirty = true;
                 }
                 continue;
             }
             long share = people > 0 ? road.Money / people : 0;
             if (!MoveTo(world, m, home)) continue;
+            if (isRobot && r.Home.Length > 0) _residents[id] = r with { Home = "" };
             people--;
             road.Money -= share;
             home.Money += share;

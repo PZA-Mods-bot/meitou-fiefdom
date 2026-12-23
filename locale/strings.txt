@@ -1815,3 +1815,101 @@ reverted town storage boxes to private ¦ вернул(а) все ящики г�
 #ignore ¦ warden
 #ignore ¦ work
 #ignore ¦ worker
+
+Jailor (cage, feed & recruit) ¦ Тюремщик (клетки, кормёжка и вербовка) ¦ Geôlier (cages, repas et recrutement) ¦ Carcelero (jaulas, comida y reclutamiento) ¦ 狱卒 (关押、喂食与招募)
+town policy: jailors attempt to recruit eligible caged prisoners ¦ политика города: тюремщики пытаются вербовать подходящих пленников в клетках ¦ politique de la ville : les geôliers tentent de recruter les prisonniers éligibles en cage ¦ política del pueblo: los carceleros intentan reclutar a los prisioneros elegibles en jaulas ¦ 城镇政策：狱卒尝试招募符合条件的在押囚犯
+town policy: automatic prisoner recruitment turned off ¦ политика города: автоматическая вербовка пленников выключена ¦ politique de la ville : recrutement automatique des prisonniers désactivé ¦ política del pueblo: reclutamiento automático de prisioneros desactivado ¦ 城镇政策：已关闭自动招募囚犯
+animals cannot be recruited ¦ животных нельзя вербовать ¦ les animaux ne peuvent pas être recrutés ¦ no se puede reclutar animales ¦ 无法招募动物
+already in faction ¦ уже во фракции ¦ déjà dans la faction ¦ ya está en la facción ¦ 已在派系中
+race blocked in Settlers ¦ раса запрещена в Поселенцах ¦ race bloquée dans Colons ¦ raza bloqueada en Colonos ¦ 移民设置中已禁止该种族
+at resident cap ¦ достигнут предел жителей ¦ limite d'habitants atteinte ¦ límite de residentes alcanzado ¦ 已达居民上限
+no resident home ¦ нет дома для жителей ¦ aucun logement pour les habitants ¦ no hay vivienda para residentes ¦ 没有居民住所
+home squads full ¦ отряды домов заполнены ¦ escouades des logements pleines ¦ escuadrones de vivienda llenos ¦ 住所小队已满
+~{1}% · retry in {2}h ({3} tries) ¦ ~{1}% · повтор через {2} ч ({3} попыток) ¦ ~{1}% · nouvelle tentative dans {2} h ({3} essais) ¦ ~{1}% · reintento en {2} h ({3} intentos) ¦ ~{1}% · {2}小时后重试 (已尝试{3}次)
+~{1}% · awaiting jailor ¦ ~{1}% · ждёт тюремщика ¦ ~{1}% · en attente du geôlier ¦ ~{1}% · esperando al carcelero ¦ ~{1}% · 等待狱卒
+Join the town and earn your keep, and we open this cage. ¦ Вступай в город и зарабатывай на жизнь, и мы откроем клетку. ¦ Rejoins la ville et gagne ta vie, et nous ouvrirons cette cage. ¦ Únete al pueblo y gánate la vida, y abriremos esta jaula. ¦ 加入城镇自食其力，我们就打开这口笼子。
+{1} refused {2}'s recruitment offer ¦ {1} отказался от предложения вербовки от {2} ¦ {1} a refusé l'offre de recrutement de {2} ¦ {1} rechazó la oferta de reclutamiento de {2} ¦ {1}拒绝了{2}的招募提议
+Deal. Let me out and point me to work. ¦ Договорились. Выпускай и покажи работу. ¦ Marché conclu. Laissez-moi sortir et montrez-moi le travail. ¦ Trato hecho. Déjame salir y dime en qué trabajar. ¦ 成交。放我出去，给我安排活吧。
+{1} recruited prisoner {2} as a town resident ¦ {1} завербовал пленника {2} в жители города ¦ {1} a recruté le prisonnier {2} comme habitant de la ville ¦ {1} reclutó al prisionero {2} como residente del pueblo ¦ {1}招募了囚犯{2}成为城镇居民
+{1} is marked for recruitment ¦ {1} отмечен для вербовки ¦ {1} est désigné pour le recrutement ¦ {1} está marcado para reclutamiento ¦ {1}已被标记为待招募
+Click or select a character wearing the outfit you want to use as a uniform. ¦ Нажмите или выберите персонажа в одежде, которую хотите сделать формой. ¦ Cliquez ou sélectionnez un personnage portant la tenue à utiliser comme uniforme. ¦ Haz clic o selecciona un personaje que lleve el atuendo que quieras usar como uniforme. ¦ 点击或选中身穿所需制服服装的角色。
+Set as slave uniform ¦ Назначить формой рабов ¦ Définir comme uniforme d'esclave ¦ Establecer como uniforme de esclavo ¦ 设为奴隶制服
+Set as {1} uniform ¦ Назначить формой: {1} ¦ Définir comme uniforme : {1} ¦ Establecer como uniforme de {1} ¦ 设为{1}制服
+Recruit ¦ Вербовать ¦ Recruter ¦ Reclutar ¦ 招募
+attempting recruitment ({1}; {2}) ¦ попытка вербовки ({1}; {2}) ¦ tentative de recrutement ({1} ; {2}) ¦ intentando reclutar ({1}; {2}) ¦ 正在尝试招募 ({1}；{2})
+attempting recruitment ({1}) ¦ попытка вербовки ({1}) ¦ tentative de recrutement ({1}) ¦ intentando reclutar ({1}) ¦ 正在尝试招募 ({1})
+Attempt recruitment ¦ Попытаться завербовать ¦ Tenter le recrutement ¦ Intentar reclutamiento ¦ 尝试招募
+Jailors persuade prisoners to join town ¦ Тюремщики убеждают пленников вступить в город ¦ Les geôliers persuadent les prisonniers de rejoindre la ville ¦ Los carceleros persuaden a los prisioneros de unirse al pueblo ¦ 狱卒劝说囚犯加入城镇
+Jailors persuade prisoner to join town ¦ Тюремщики убеждают пленника вступить в город ¦ Les geôliers persuadent le prisonnier de rejoindre la ville ¦ Los carceleros persuaden al prisionero de unirse al pueblo ¦ 狱卒劝说囚犯加入城镇
+Recruit prisoners ¦ Вербовка пленников ¦ Recruter les prisonniers ¦ Reclutar prisioneros ¦ 招募囚犯
+Jailors periodically try to persuade unsentenced caged prisoners to join town as residents when a bed and cap space are free. ¦ Тюремщики периодически пытаются убедить неосуждённых пленников в клетках вступить в город, если есть свободные кровати и место. ¦ Les geôliers tentent périodiquement de persuader les prisonniers en cage sans jugement de rejoindre la ville s'il y a un lit et de la place. ¦ Los carceleros intentan periódicamente persuadir a los prisioneros enjaulados sin sentencia de unirse al pueblo si hay cama y cupo libres. ¦ 当有空床位和人口上限余量时，狱卒会定期尝试劝说未判决的在押囚犯加入城镇成为居民。
+Copy clothing worn by {1} ¦ Скопировать одежду с {1} ¦ Copier les vêtements portés par {1} ¦ Copiar la ropa que lleva {1} ¦ 复制{1}所穿衣物
+Click or select any character wearing the clothing you want to copy ¦ Нажмите или выберите любого персонажа в одежде для копирования ¦ Cliquez ou sélectionnez un personnage portant les vêtements à copier ¦ Haz clic o selecciona cualquier personaje que lleve la ropa que quieras copiar ¦ 点击或选中任意身穿所需衣物的角色
+Update from targeted ¦ Обновить по цели ¦ Mettre à jour depuis la cible ¦ Actualizar desde objetivo ¦ 从目标更新
+Use targeted outfit ¦ Взять наряд цели ¦ Utiliser la tenue ciblée ¦ Usar atuendo del objetivo ¦ 使用目标服装
+Recruited ¦ Вербовка ¦ Recrutés ¦ Reclutados ¦ 招募
+Steward uniform ¦ Форма управляющего ¦ Uniforme d'intendant ¦ Uniforme de mayordomo ¦ 管家制服
+Cages hostiles, feeds prisoners, and attempts recruitment on prisoners marked to recruit ({1}c/day). ¦ Сажает врагов в клетки, кормит пленников и пытается вербовать отмеченных ({1} к/день). ¦ Met les hostiles en cage, nourrit les prisonniers et tente de recruter ceux marqués ({1} c/jour). ¦ Enjaula hostiles, alimenta prisioneros e intenta reclutar a los marcados ({1} c/día). ¦ 关押敌对者、喂食囚犯，并尝试招募已标记的囚犯 ({1}猫/天)。
+Copy outfit worn by {1} ¦ Скопировать снаряжение с {1} ¦ Copier la tenue portée par {1} ¦ Copiar el atuendo que lleva {1} ¦ 复制{1}所穿装备
+Click or select any character wearing the outfit you want to copy ¦ Нажмите или выберите любого персонажа в снаряжении для копирования ¦ Cliquez ou sélectionnez un personnage portant la tenue à copier ¦ Haz clic o selecciona cualquier personaje que lleve el atuendo que quieras copiar ¦ 点击或选中任意身穿所需装备的角色
+Use targeted ¦ Взять с цели ¦ Utiliser la cible ¦ Usar objetivo ¦ 使用目标
+Dialogue: {1} (prefix only) ¦ Диалог: {1} (только префикс) ¦ Dialogue : {1} (préfixe seul) ¦ Diálogo: {1} (solo prefijo) ¦ 对话：{1} (仅前缀)
+#ignore ¦ relocate-resident:{1}
+Returning to {1} ¦ Возвращается в {1} ¦ Retour vers {1} ¦ Volviendo a {1} ¦ 正在返回{1}
+Relocating to {1} ¦ Переезжает в {1} ¦ Déménagement vers {1} ¦ Trasladándose a {1} ¦ 正在迁往{1}
+{1} left the guards ¦ {1} покинул стражу ¦ {1} a quitté la garde ¦ {1} dejó la guardia ¦ {1}离开了守卫队
+already enslaved here ¦ уже в рабстве здесь ¦ déjà réduit en esclavage ici ¦ ya está esclavizado aquí ¦ 已在此处为奴
+needs a jailor assigned ¦ нужен назначенный тюремщик ¦ nécessite un geôlier assigné ¦ necesita un carcelero asignado ¦ 需要指派狱卒
+in transit ¦ в пути ¦ en transit ¦ en tránsito ¦ 转运中
+waiting: {1} ¦ ожидание: {1} ¦ en attente : {1} ¦ esperando: {1} ¦ 等待中：{1}
+waiting to wake up ¦ ждёт пробуждения ¦ attend son réveil ¦ esperando a despertar ¦ 等待苏醒
+waiting: hungry ¦ ожидание: голоден ¦ en attente : affamé ¦ esperando: hambriento ¦ 等待中：饥饿
+{1}cancelled relocation of {2} ¦ {1}отменил переезд: {2} ¦ {1}a annulé le transfert de {2} ¦ {1}canceló el traslado de {2} ¦ {1}取消了{2}的迁居
+{1}{2} is returning to {3} ¦ {1}{2} возвращается в {3} ¦ {1}{2} retourne à {3} ¦ {1}{2} regresa a {3} ¦ {1}{2}正在返回{3}
+Destination settlement is no longer available. ¦ Целевое поселение больше недоступно. ¦ La colonie de destination n’est plus disponible. ¦ El asentamiento de destino ya no está disponible. ¦ 目标定居点已不可用。
+{1}{2} redirected to relocate to {3} ¦ {1}{2} перенаправлен на переезд в {3} ¦ {1}{2} redirigé vers {3} ¦ {1}{2} redirigido para trasladarse a {3} ¦ {1}{2}已改道迁往{3}
+{1} is relocating here from {2} ¦ {1} переезжает сюда из {2} ¦ {1} déménage ici depuis {2} ¦ {1} se traslada aquí desde {2} ¦ {1}正从{2}迁居至此
+{1} is on loan from another mod and cannot be relocated. ¦ {1} одолжен другим модом и не может быть переведён. ¦ {1} est prêté par un autre mod et ne peut pas être déplacé. ¦ {1} está prestado por otro mod y no puede trasladarse. ¦ {1}为其他模组借调人员，无法迁居。
+{1} is currently away and cannot relocate right now. ¦ {1} сейчас отсутствует и не может переехать. ¦ {1} est absent pour le moment et ne peut pas déménager. ¦ {1} está ausente y no puede trasladarse ahora. ¦ {1}当前不在定居点，暂无法迁居。
+{1} must be awake, uncaged, and standing free to relocate. ¦ {1} должен быть в сознании, вне клетки и свободен для переезда. ¦ {1} doit être conscient, hors de cage et libre pour déménager. ¦ {1} debe estar despierto, fuera de la jaula y libre para trasladarse. ¦ {1}必须清醒、未关在笼中且处于自由状态才能迁居。
+Could not start relocation for {1}. ¦ Не удалось начать переезд для {1}. ¦ Impossible de lancer le transfert de {1}. ¦ No se pudo iniciar el traslado de {1}. ¦ 无法为{1}启动迁居。
+{1}{2} set out to relocate to {3} ¦ {1}{2} отправился на переезд в {3} ¦ {1}{2} est parti s’installer à {3} ¦ {1}{2} partió para trasladarse a {3} ¦ {1}{2}已出发迁往{3}
+{1} returned to {2} ¦ {1} вернулся в {2} ¦ {1} est revenu à {2} ¦ {1} regresó a {2} ¦ {1}已返回{2}
+{1} arrived and settled in {2} ¦ {1} прибыл и поселился в {2} ¦ {1} est arrivé et s’est installé à {2} ¦ {1} llegó y se instaló en {2} ¦ {1}已抵达并定居于{2}
+{1} is returning: destination settlement is gone ¦ {1} возвращается: целевое поселение исчезло ¦ {1} revient : la colonie de destination a disparu ¦ {1} regresa: el asentamiento de destino desapareció ¦ {1}正在返回：目标定居点已消失
+{1} could not move into {2} ({3}) and is returning to {4} ¦ {1} не смог заселиться в {2} ({3}) и возвращается в {4} ¦ {1} n’a pas pu emménager à {2} ({3}) et retourne à {4} ¦ {1} no pudo instalarse en {2} ({3}) y regresa a {4} ¦ {1}无法入住{2}（{3}），正在返回{4}
+{1} could not reach {2} in time and is returning ¦ {1} не успел добраться до {2} и возвращается ¦ {1} n’a pas pu atteindre {2} à temps et revient ¦ {1} no pudo llegar a {2} a tiempo y regresa ¦ {1}未能及时抵达{2}，正在返回
+{1} could not find a road to {2} and is returning ¦ {1} не нашёл дорогу в {2} и возвращается ¦ {1} n’a pas trouvé de route vers {2} et revient ¦ {1} no encontró un camino a {2} y regresa ¦ {1}找不到前往{2}的道路，正在返回
+{1} could not settle in {2}. ¦ {1} не смог поселиться в {2}. ¦ {1} n’a pas pu s’installer à {2}. ¦ {1} no pudo establecerse en {2}. ¦ {1}无法在{2}定居。
+Animals cannot be used as a uniform template. ¦ Животных нельзя использовать как шаблон формы. ¦ Les animaux ne peuvent pas servir de modèle d’uniforme. ¦ Los animales no pueden usarse como plantilla de uniforme. ¦ 动物不能用作制服模板。
+Select a living character wearing the outfit you want to copy. ¦ Выберите живого персонажа в снаряжении для копирования. ¦ Sélectionnez un personnage vivant portant la tenue à copier. ¦ Selecciona un personaje vivo que lleve el atuendo a copiar. ¦ 请选中一名身穿所需装备的存活角色。
+Relocate to another settlement... ¦ Переселить в другое поселение... ¦ Transférer vers une autre colonie... ¦ Trasladar a otro asentamiento... ¦ 迁往其他定居点...
+{1} blocker ¦ {1} проблема ¦ {1} blocage ¦ {1} bloqueo ¦ {1} 个阻碍
+{1} blockers ¦ {1} проблем(ы) ¦ {1} blocages ¦ {1} bloqueos ¦ {1} 个阻碍
+Relocate Resident ¦ Переселить жителя ¦ Transférer un habitant ¦ Trasladar residente ¦ 迁居居民
+Cancel relocation ¦ Отменить переезд ¦ Annuler le transfert ¦ Cancelar traslado ¦ 取消迁居
+Currently moving to {1} ¦ Сейчас направляется в {1} ¦ En route vers {1} ¦ Moviéndose actualmente a {1} ¦ 当前正在前往{1}
+Outpost ¦ Аванпост ¦ Avant-poste ¦ Puesto avanzado ¦ 前哨站
+{1} · {2}/{3} cap · {4}m ¦ {1} · {2}/{3} лимит · {4}м ¦ {1} · {2}/{3} cap · {4}m ¦ {1} · {2}/{3} cap · {4}m ¦ {1} · {2}/{3}上限 · {4}米
+{1} · {2} free bed(s) · {3}/{4} cap · {5}m ¦ {1} · {2} своб. коек · {3}/{4} лимит · {5}м ¦ {1} · {2} lit(s) libre(s) · {3}/{4} cap · {5}m ¦ {1} · {2} cama(s) libre(s) · {3}/{4} cap · {5}m ¦ {1} · {2}个空床 · {3}/{4}上限 · {5}米
+Moving v ¦ В пути v ¦ En route v ¦ En ruta v ¦ 迁居中 v
+Relocate v ¦ Переезд v ¦ Transférer v ¦ Trasladar v ¦ 迁居 v
+Currently moving to {1}. Click to redirect or cancel. ¦ Сейчас направляется в {1}. Нажмите, чтобы перенаправить или отменить. ¦ En route vers {1}. Cliquez pour rediriger ou annuler. ¦ Moviéndose actualmente a {1}. Haz clic para rediriger o cancelar. ¦ 当前正前往{1}。点击可改道或取消。
+Relocate this resident to another outpost or City Property ¦ Переселить этого жителя в другой аванпост или городское здание ¦ Transférer cet habitant vers un autre avant-poste ou propriété en ville ¦ Trasladar este residente a otro puesto avanzado o propiedad en ciudad ¦ 将此居民迁往其他前哨站或城中房产
+Save your breath. I would rather rot here. ¦ Не трать слова. Лучше я сгнию здесь. ¦ Garde ta salive. Je préfère pourrir ici. ¦ Ahorra saliva. Prefiero pudrirme aquí. ¦ 省省力气吧，我宁愿烂在这儿。
+My loyalty is not for sale. ¦ Моя верность не продаётся. ¦ Ma loyauté n’est pas à vendre. ¦ Mi lealtad no está en venta. ¦ 我的忠诚不是拿来买卖的。
+I do not trust you... leave me be. ¦ Я тебе не доверяю... оставь меня. ¦ Je ne te fais pas confiance... laisse-moi. ¦ No confío en ti... déjame en paz. ¦ 我不信任你……别管我。
+Not enough incentive yet. Ask again later. ¦ Пока маловато выгоды. Спроси позже. ¦ Pas encore assez d’intérêt. Reviens plus tard. ¦ Aún no hay suficiente incentivo. Pregunta luego. ¦ 好处还不够，晚点再来问吧。
+No deal. Not today. ¦ Сделки не будет. Не сегодня. ¦ Pas d’accord. Pas aujourd’hui. ¦ Sin trato. Hoy no. ¦ 没门，今天免谈。
+caged for recruitment ¦ в клетке для вербовки ¦ en cage pour recrutement ¦ enjaulado para reclutar ¦ 关押待招募
+marked for recruitment ¦ отмечен для вербовки ¦ marqué pour recrutement ¦ marcado para reclutar ¦ 标记为招募
+recruit ¦ вербовка ¦ recruter ¦ reclutar ¦ 招募
+steward {1} marked {2} for recruitment ¦ управляющий {1} отметил {2} для вербовки ¦ l’intendant {1} a marqué {2} pour recrutement ¦ el mayordomo {1} marcó a {2} para reclutar ¦ 管家{1}已将{2}标记为招募
+Your settlements ¦ Ваши поселения ¦ Vos établissements ¦ Tus asentamientos ¦ 你的聚落
+{1} is heading back to {2}: origin settlement is gone ¦ {1} возвращается в {2}: исходное поселение исчезло ¦ {1} repart vers {2} : la colonie d’origine a disparu ¦ {1} regresa a {2}: el asentamiento de origen desapareció ¦ {1}正在返回{2}：原聚落已消失
+{1} could not settle back into {2} and is heading to {3} ¦ {1} не смог вернуться в {2} и направляется в {3} ¦ {1} n’a pas pu se réinstaller à {2} et repart vers {3} ¦ {1} no pudo volver a instalarse en {2} y se dirige a {3} ¦ {1}无法重新安顿在{2}，正前往{3}
+{1} returned to {2} but has no home squad with room: build a resident bed ¦ {1} вернулся в {2}, но в домашних отрядах нет места: постройте кровать для жителя ¦ {1} est revenu à {2}, mais aucune escouade de logement n’a de place : construisez un lit pour résident ¦ {1} regresó a {2}, pero no hay espacio en ningún escuadrón residencial: construye una cama de residente ¦ {1}已回到{2}，但没有空位的居住小队：请建造居民床位
+{1} came back with {2} but could not join a town robot squad ¦ {1} вернулся с {2}, но не смог вступить в городской отряд роботов ¦ {1} est revenu avec {2}, mais n’a pas pu rejoindre une escouade de robots en ville ¦ {1} volvió con {2}, pero no pudo unirse a un escuadrón robótico de la ciudad ¦ {1}随{2}返回，但无法加入城镇机器人小队
+{1} arrived from a vanished settlement, but {2} cannot take them ({3}) ¦ {1} прибыл из исчезнувшего поселения, но {2} не может его принять ({3}) ¦ {1} est arrivé d’une colonie disparue, mais {2} ne peut pas l’accueillir ({3}) ¦ {1} llegó de un asentamiento desaparecido, pero {2} no puede recibirlo ({3}) ¦ {1}来自已消失的聚落，但{2}无法接收（{3}）
+{1} could not reach {2} and their origin settlement is gone ¦ {1} не смог добраться до {2}, а его исходное поселение исчезло ¦ {1} n’a pas pu atteindre {2} et sa colonie d’origine a disparu ¦ {1} no pudo llegar a {2} y su asentamiento de origen desapareció ¦ {1}无法抵达{2}，且原聚落已消失
+{1} could not find a road to {2} and their origin settlement is gone ¦ {1} не смог найти дорогу в {2}, а его исходное поселение исчезло ¦ {1} n’a pas trouvé la route vers {2} et sa colonie d’origine a disparu ¦ {1} no pudo encontrar el camino a {2} y su asentamiento de origen desapareció ¦ {1}找不到前往{2}的道路，且原聚落已消失

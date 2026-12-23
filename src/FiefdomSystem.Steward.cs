@@ -109,6 +109,7 @@ public sealed partial class FiefdomSystem
         Sentence.Enslave => "enslave",
         Sentence.Free => "free",
         Sentence.Execute => "execute",
+        Sentence.Recruit => "recruit",
         _ => "none",
     };
 
@@ -551,6 +552,7 @@ public sealed partial class FiefdomSystem
                 {
                     Sentence.Enslave => $"steward {cold.Name} sentenced {pc.Name} to slavery",
                     Sentence.Execute => $"steward {cold.Name} sentenced {pc.Name} to death",
+                    Sentence.Recruit => $"steward {cold.Name} marked {pc.Name} for recruitment",
                     _ => $"steward {cold.Name} keeps {pc.Name} caged",
                 });
                 break;
@@ -614,6 +616,7 @@ public sealed partial class FiefdomSystem
                 {
                     Sentence.Enslave => $"{cold.Name} is sentenced to slavery",
                     Sentence.Execute => $"{cold.Name} is sentenced to death",
+                    Sentence.Recruit => $"{cold.Name} is marked for recruitment",
                     _ => $"{cold.Name} is to be held indefinitely",
                 });
                 break;
@@ -706,8 +709,11 @@ public sealed partial class FiefdomSystem
             var cid = table.IdOf(s);
             ulong plid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
             string transferTo = plid != 0 ? CaptiveTransferDestLabel(world, plid) : "";
+            string recruitStatus = mark.Sentence == Sentence.Recruit
+                ? BuildRecruitStatus(world, town, state, s, cold, plid, mark.ByPlayer)
+                : "";
             list.Add(new PrisonerLine(cid, cold.Name, faction, CageableHostile(cid, cold, state, town.Owner), mark.Sentence,
-                mark.ByPlayer, !cold.LastingId.IsNone && _policySentences.Contains(cold.LastingId.Value), transferTo, plid));
+                mark.ByPlayer, !cold.LastingId.IsNone && _policySentences.Contains(cold.LastingId.Value), transferTo, plid, recruitStatus));
         }
         return list;
     }
@@ -749,7 +755,7 @@ public sealed partial class FiefdomSystem
             ulong id = r.ReadUInt64();
             var sentence = (Sentence)r.ReadByte();
             bool byPlayer = r.ReadBoolean();
-            if (sentence is Sentence.Keep or Sentence.Enslave or Sentence.Execute) _sentences[id] = new SentenceMark(sentence, byPlayer);
+            if (sentence is Sentence.Keep or Sentence.Enslave or Sentence.Execute or Sentence.Recruit) _sentences[id] = new SentenceMark(sentence, byPlayer);
         }
     }
 

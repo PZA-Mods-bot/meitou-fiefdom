@@ -291,10 +291,61 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// The name and centre of the town at the far end of a patrol's road, or null when none is picked or it is gone.
     /// </summary>
-    (string Name, Vector3 Pos)? RoadEnd(Patrol p)
+    (string Name, Vector3 Pos)? RoadEnd(World world, Patrol p)
     {
-        if (p.Road.Length == 0 || FindDestinationSite(p.Road) is not { } site) return null;
+        if (p.Road.Length == 0) return null;
+        if (IsPlayerTownDestination(p.Road, out string destKey))
+        {
+            if (destKey == p.Town || FindTown(world, p.Town) is not { } originTown) return null;
+            if (FindTown(world, destKey) is not { } destTown || destTown.Owner != originTown.Owner) return null;
+            return (destTown.Name, TownAnchorPos(world, destTown));
+        }
+        if (FindDestinationSite(p.Road) is not { } site) return null;
         return (site.Town.Name, site.Position);
+    }
+
+    (string BuildingId, Vector3 Pos)? FindPatrolRestSpot(World world, Patrol p, Vector3 destPos, Vector3 leaderPos, WalkEnd leaderWalkEnd)
+    {
+        if (IsPlayerTownDestination(p.Road, out string restDestKey) && FindTown(world, restDestKey) is { } restTown)
+        {
+            (string BuildingId, Vector3 Pos)? best = null;
+            float bestD2 = float.MaxValue;
+            void ConsiderSite(BuildSite site)
+            {
+                if (site.Ruined || site.Destroyed) return;
+                var rules = _rules.GetValueOrDefault(site.Id);
+                if ((rules & (BuildingRule.Guards | BuildingRule.Guests)) == 0) return;
+                if (world.Fixtures.IsShut(site.Id) || world.Fixtures.AllDoorsLocked(site.Id)) return;
+                float d2 = Vector3.DistanceSquared(leaderPos, site.Position);
+                if (best is null || d2 < bestD2 || (MathF.Abs(d2 - bestD2) < 1f && string.CompareOrdinal(site.Id, best.Value.BuildingId) < 0))
+                {
+                    best = (site.Id, site.Position);
+                    bestD2 = d2;
+                }
+            }
+
+            if (IsCityProperty(restTown))
+            {
+                var rt = EnsureCityPropertyRuntime(world);
+                for (int i = 0; i < rt.OwnedHosts.Count; i++)
+                {
+                    var h = rt.OwnedHosts[i];
+                    if (h.TownNumber != restTown.Number) continue;
+                    if (FindSiteOrShell(world, h.HostKey) is { } hostSite) ConsiderSite(hostSite);
+                }
+            }
+            else
+            {
+                foreach (var site in GetWorldIndex(world).ForTown(restTown.Number).CompleteSites)
+                    ConsiderSite(site);
+            }
+
+            if (best is not null) return best;
+            if (leaderWalkEnd == WalkEnd.Finished && Vector2.Distance(new Vector2(leaderPos.X, leaderPos.Z), new Vector2(destPos.X, destPos.Z)) > 95f)
+                return ("", leaderPos);
+            return ("", destPos);
+        }
+        return FindOpenTownBar(world, p.Road, destPos, leaderPos);
     }
 
     /// <summary>
@@ -456,15 +507,25 @@ public sealed partial class FiefdomSystem
             {
                 if (world.Buildings.FindTown(set.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 if (FindPatrol(key, set.Number) is not { } p) return true;
-                string road = set.Road ?? "";
-                if (road.Length > 0 && !FriendlyTradeTowns(world, town).Any(t => t.Id == road)) return true;
+                string road = (set.Road ?? "").Trim();
+                if (road.Length > 0)
+                {
+                    if (IsPlayerTownDestination(road, out string destKey))
+                    {
+                        if (destKey == key || FindTown(world, destKey) is not { } destTown || destTown.Owner != town.Owner) return true;
+                    }
+                    else if (!FriendlyTradeTowns(world, town).Any(t => t.Id == road))
+                    {
+                        return true;
+                    }
+                }
                 if (road == p.Road) return true;
                 p.Road = road;
                 p.LastLeg = 0;
                 p.LegShift = long.MinValue;
                 // A patrol out on the old road walks home; it goes out on the new one from there.
                 if (p.Stage is PatrolStage.Outbound or PatrolStage.Resting) BeginPatrolLeg(world, p, PatrolStage.Returning, measured: false);
-                string name = RoadEnd(p)?.Name ?? "";
+                string name = RoadEnd(world, p)?.Name ?? "";
                 TownOf(key).Tell(world.GameHours, road.Length == 0, $"Road patrol {p.Number} has no road now and stays home", $"Road patrol {p.Number} now patrols the road to {name}");
                 Log($"{town.Name}: road patrol {p.Number} road set to {(road.Length == 0 ? "none" : name)}");
                 _dirty = true;
@@ -729,7 +790,7 @@ public sealed partial class FiefdomSystem
         var pay = PayOf(p.Leader);
         bool hungry = TooHungry(cold, pay, cold.Name);
         var shift = PatrolShiftAt(PatrolHours(p.Town), world.GameHours);
-        var end = RoadEnd(p);
+        var end = RoadEnd(world, p);
         bool hostile = p.Road.Length > 0 && IsTradeDestinationHostile(world, p.Road, town.Owner);
         bool threat = PatrolsDefend(p.Town) && Threatened(world, p.Town);
 
@@ -875,7 +936,22 @@ public sealed partial class FiefdomSystem
                 }
                 var dest = end!.Value.Pos;
                 float d = Vector2.Distance(new Vector2(pos.X, pos.Z), new Vector2(dest.X, dest.Z));
-                if (d <= PatrolArriveRadius || (cold.WalkEnd == WalkEnd.Finished && d <= PatrolArriveRadius + 300f))
+                float arriveRadius = PatrolArriveRadius;
+                float finishedArriveRadius = PatrolArriveRadius + 300f;
+                if (IsPlayerTownDestination(p.Road, out string outDestKey) && FindTown(world, outDestKey) is { } outDestTown)
+                {
+                    if (IsCityProperty(outDestTown))
+                    {
+                        arriveRadius = 280f;
+                        finishedArriveRadius = 580f;
+                    }
+                    else
+                    {
+                        arriveRadius = Math.Clamp(outDestTown.Radius * 0.6f, 280f, PatrolArriveRadius);
+                        finishedArriveRadius = MathF.Max(PatrolArriveRadius + 300f, outDestTown.Radius + 250f);
+                    }
+                }
+                if (d <= arriveRadius || (cold.WalkEnd == WalkEnd.Finished && d <= finishedArriveRadius))
                 {
                     MeasureLeg(world, p);
                     if (MayWalk(p, shift))
@@ -911,9 +987,14 @@ public sealed partial class FiefdomSystem
                 }
                 if (p.RestAt is null)
                 {
-                    var bar = FindOpenTownBar(world, p.Road, end!.Value.Pos, pos);
-                    p.RestAt = bar?.BuildingId ?? "";
-                    p.RestPos = bar?.Pos ?? end.Value.Pos;
+                    var spot = FindPatrolRestSpot(world, p, end!.Value.Pos, pos, cold.WalkEnd);
+                    p.RestAt = spot?.BuildingId ?? "";
+                    p.RestPos = spot?.Pos ?? end.Value.Pos;
+                }
+                if (p.PathRetries >= 4)
+                {
+                    p.RestPos = pos;
+                    p.PathRetries = 0;
                 }
                 float d = Vector2.Distance(new Vector2(pos.X, pos.Z), new Vector2(p.RestPos.X, p.RestPos.Z));
                 if (d > 95f) WalkPatrol(world, town, p, slot, cold, pos, p.RestPos, run: false);
@@ -1246,7 +1327,7 @@ public sealed partial class FiefdomSystem
             if (!mc.IsNone && table.TryResolveNext(mc, out int ms) && table.Next[ms].Alive && table.Cold(ms) is { } mcold)
                 WakeForDuty(world, mc, ms, mcold, m, clearPatrolWalk: true);
         }
-        Vector3 to = stage == PatrolStage.Outbound ? RoadEnd(p)?.Pos ?? from
+        Vector3 to = stage == PatrolStage.Outbound ? RoadEnd(world, p)?.Pos ?? from
             : town is not null ? new Vector3(Centre(town).X, 0, Centre(town).Y) : from;
         p.Deadline = world.GameHours + LegHours(from, to);
         _dirty = true;
@@ -1324,7 +1405,7 @@ public sealed partial class FiefdomSystem
             p.PathRetries++;
             if (p.PathRetries >= 8 && p.Stage == PatrolStage.Outbound)
             {
-                PatrolNews(world, p, $"Road patrol {p.Number} could not find the road to {RoadEnd(p)?.Name ?? "its town"} and turns home", pos);
+                PatrolNews(world, p, $"Road patrol {p.Number} could not find the road to {RoadEnd(world, p)?.Name ?? "its town"} and turns home", pos);
                 BeginPatrolLeg(world, p, PatrolStage.Returning, measured: false);
                 return;
             }

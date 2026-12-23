@@ -158,6 +158,11 @@ public sealed partial class FiefdomSystem
         foreach (var squad in world.Squads.All)
         {
             if (squad.Dead || squad.Faction != town.Owner || !squad.ModTags.TryGetValue(ModId, out string? tag)) continue;
+            if (ParseRobotSquadTown(tag, out bool rg) is { } rtk)
+            {
+                if (rg && rtk == KeyOf(town)) list.Add(squad);
+                continue;
+            }
             if (!tag.StartsWith(GuardTag, StringComparison.Ordinal)) continue;
             string siteId = tag[GuardTag.Length..];
             if (world.Buildings.Find(siteId) is not { } site || TownOf(world, site) != town.Number) continue;
@@ -818,13 +823,23 @@ public sealed partial class FiefdomSystem
         var c = world.LastingIds.Find(new LastingId(id));
         if (c.IsNone) return;
         bool robot = world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold && IsRobot(cold);
-        var homeSite = PickGuardHome(world, town, r.Home, robot);
-        if (homeSite is null)
+        BuildSite? homeSite = null;
+        Squad? squad;
+        if (robot)
         {
-            PostFactionMessage(world, town.Owner, $"No home or guardhouse bed available for {r.Name}.");
-            return;
+            squad = RobotGuardSquad(world, town, key);
         }
-        if (GuardSquad(world, town, homeSite) is not { } squad) return;
+        else
+        {
+            homeSite = PickGuardHome(world, town, r.Home, robot: false);
+            if (homeSite is null)
+            {
+                PostFactionMessage(world, town.Owner, $"No home or guardhouse bed available for {r.Name}.");
+                return;
+            }
+            squad = GuardSquad(world, town, homeSite);
+        }
+        if (squad is null) return;
 
         ClearOtherRoles(world, id);
         if (world.Characters.TryResolveNext(c, out int curSlot) && world.Characters.Cold(curSlot)?.SquadId != squad.Id && !MoveTo(world, c, squad))
@@ -844,13 +859,13 @@ public sealed partial class FiefdomSystem
         _gateGuards.Remove(id);
         if (gateId is not null) _gateGuards[id] = (key, gateId);
         else _patrolGuards[id] = key;
-        _residents[id] = r with { Home = homeSite.Id };
+        _residents[id] = r with { Home = robot ? "" : homeSite!.Id };
 
         string roleLabel = gateId is not null
             ? $"the gate guards at {NameOfSite(world, gateId)}"
             : "the town guards";
         TownOf(key).Tell(world.GameHours, $"{r.Name} joined {roleLabel}");
-        Log($"{town.Name}: {r.Name} joined {roleLabel} (housed at {homeSite.Name} {homeSite.Id}, squad {squad.Id})");
+        Log($"{town.Name}: {r.Name} joined {roleLabel} ({(robot ? "robot guards" : $"housed at {homeSite!.Name} {homeSite.Id}")}, squad {squad.Id})");
         _dirty = true;
     }
 
@@ -929,16 +944,31 @@ public sealed partial class FiefdomSystem
             return true;
         }
         bool robot = world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold && IsRobot(cold);
-        var homes = Homes(world, town);
-        var home = homes.Find(h => h.Site.Id == r.Home)
-            ?? (robot ? homes.OrderBy(h => h.Members).FirstOrDefault() : homes.FirstOrDefault(h => h.Free > 0));
-        if (home is null || HomeSquad(world, town, home) is not { } homeSquad)
+        Squad? homeSquad;
+        string newHomeId;
+        string newHomeName;
+        if (robot)
         {
-            if (tell)
-                PostFactionMessage(world, town.Owner, robot, $"{r.Name} has no home to go back to: mark a building for residents first.", $"{r.Name} has no free bed in a home to go back to: build a bed in a building residents live in.");
-            return false;
+            homeSquad = RobotHomeSquad(world, town, r.Town);
+            newHomeId = "";
+            newHomeName = "";
+            if (homeSquad is null) return false;
         }
-        string guardHome = r.Home;
+        else
+        {
+            var homes = Homes(world, town);
+            var home = homes.Find(h => h.Site.Id == r.Home) ?? homes.FirstOrDefault(h => h.Free > 0);
+            if (home is null || HomeSquad(world, town, home) is not { } hs)
+            {
+                if (tell)
+                    PostFactionMessage(world, town.Owner, $"{r.Name} has no free bed in a home to go back to: build a bed in a building residents live in.");
+                return false;
+            }
+            homeSquad = hs;
+            newHomeId = home.Site.Id;
+            newHomeName = home.Site.Name;
+        }
+        string guardHome = robot ? "" : r.Home;
         if (!MoveTo(world, c, homeSquad)) return false;
         if (world.Characters.TryResolveNext(c, out int moved) && world.Characters.Cold(moved) is { } mover)
             HandInGuardUniform(world, mover, guardHome, r.Town);
@@ -949,10 +979,11 @@ public sealed partial class FiefdomSystem
         ReleaseFromMuster(world, c);
         if (world.Characters.TryResolveNext(c, out int rslot) && world.Characters.Cold(rslot) is { } rcold)
             DropGateGuardJob(world, rslot, rcold);
-        _residents[id] = r with { Home = home.Site.Id };
+        _residents[id] = r with { Home = newHomeId };
         _pay.Remove(id);
-        if (tell) TownOf(r.Town).Tell(world.GameHours, $"{r.Name} left the guards and lives in the {home.Site.Name}");
-        Log($"{town.Name}: {r.Name} left the guards for the {home.Site.Name} ({home.Site.Id})");
+        if (tell)
+            TownOf(r.Town).Tell(world.GameHours, robot ? $"{r.Name} left the guards" : $"{r.Name} left the guards and lives in the {newHomeName}");
+        Log($"{town.Name}: {r.Name} left the guards{(robot ? "" : $" for the {newHomeName} ({newHomeId})")}");
         _dirty = true;
         return true;
     }
@@ -1667,14 +1698,32 @@ public sealed partial class FiefdomSystem
                 || table.Cold(slot) is not { } cold || !IsHumanMember(world, cold)) continue;
             if (FindTown(world, r.Town) is not { } town) continue;
 
+            bool robot = IsRobot(cold);
+            if (robot)
+            {
+                if (!IsLentSquad(cold.SquadId))
+                {
+                    var curSq = world.Squads.Find(cold.SquadId);
+                    string curTag = curSq is not null && curSq.ModTags.TryGetValue(ModId, out string? ct) ? ct : "";
+                    bool inRobotGuard = ParseRobotSquadTown(curTag, out bool rg) is { } rk && rg && rk == r.Town;
+                    if (!inRobotGuard && RobotGuardSquad(world, town, r.Town) is { } rgs)
+                        MoveTo(world, c, rgs);
+                }
+                if (r.Home.Length > 0)
+                {
+                    _residents[id] = r with { Home = "" };
+                    _dirty = true;
+                }
+                continue;
+            }
+
             var homeRules = _rules.GetValueOrDefault(r.Home);
             bool standing = world.Buildings.Find(r.Home) is { Complete: true, Destroyed: false, Ruined: false }
                 && (homeRules & (BuildingRule.Guards | BuildingRule.Residents)) != 0;
-            bool robot = IsRobot(cold);
 
             if (!standing)
             {
-                var nextSite = PickGuardHome(world, town, "", robot);
+                var nextSite = PickGuardHome(world, town, "", robot: false);
                 if (nextSite is not null && GuardSquad(world, town, nextSite) is { } nextSq && MoveTo(world, c, nextSq))
                 {
                     _residents[id] = r with { Home = nextSite.Id };

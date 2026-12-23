@@ -707,7 +707,7 @@ sealed partial class FiefdomUi
             {
                 string leader = pt.Leader.Length > 0 ? pt.Leader : "no leader";
                 string guards = pt.Guards == 1 ? "1 road patrol guard" : FiefdomText.T($"{pt.Guards} road patrol guards");
-                string regionSuffix = pt.RoadRegion.Length > 0 ? $" ({pt.RoadRegion})" : "";
+                string regionSuffix = pt.RoadRegion.Length > 0 ? $" ({FiefdomText.T(pt.RoadRegion)})" : "";
                 string road = pt.RoadName.Length > 0 ? FiefdomText.T($"road to {pt.RoadName}{regionSuffix}") : "no road";
                 AddWrappedLines(into, keys, $"insp-patrol-{pt.Number}",
                     FiefdomText.T($"Road patrol {pt.Number}: {leader}, {guards}, {road} · {pt.Stage}"), inspW, keys.Text, 0.90f, 18f);
@@ -721,7 +721,7 @@ sealed partial class FiefdomUi
             int roadGuardDayWage = town.Economy.EffectivePatrolWage;
             string roleNote = line.Kind switch
             {
-                PostKind.Jailor => FiefdomText.T($"Cages hostiles and feeds prisoners ({roleDayWage}c/day)."),
+                PostKind.Jailor => FiefdomText.T($"Cages hostiles, feeds prisoners, and attempts recruitment on prisoners marked to recruit ({roleDayWage}c/day)."),
                 PostKind.CaravanGuard => FiefdomText.T($"Each walks with their own caravan and rescues its downed ({roleDayWage}c/day). Click a guard's caravan to move them (* = set by hand)."),
                 PostKind.BeastHandler => FiefdomText.T($"Feeds, heals, repairs, trains town animals up to skill {FiefdomSettings.Current.BeastTrainingCap}, and butchers fallen wild animals ({roleDayWage}c/day)."),
                 PostKind.Runner => FiefdomText.T($"Delivers food, tidies loose items (including near gates), fills workstations, and hauls to storage ({roleDayWage}c/day)."),
@@ -986,16 +986,19 @@ sealed partial class FiefdomUi
         var row = new UiNode(keys.Node(prefix + "-row")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
         bool has = uniformText.Length > 0;
         float btnW = has ? 148f : 106f;
+        string targetTip = s_targetedCharName.Length > 0
+            ? FiefdomText.T($"Copy outfit worn by {s_targetedCharName}")
+            : "Click or select any character wearing the outfit you want to copy";
         row.Children.Add(new UiNode(keys.Node(prefix), UiNodeKind.Label)
         {
             Placement = P(new UiLength(-btnW - 6f, 1f), 22f, 0f, 1f), Style = keys.Note,
             Text = has ? $"{label}:" : FiefdomText.T($"{label}: none"),
-            Tooltip = has ? $"{label}: {uniformText}" : "",
+            Tooltip = has ? $"{label}: {uniformText}" : targetTip,
         });
         row.Children.Add(new UiNode(keys.Node(prefix + "-set"), UiNodeKind.Button)
         {
             Placement = P(has ? 92f : 104f, 22f, Right: has ? 52f : 0f, Top: 1f), Style = keys.Small,
-            Text = "Use selected", Action = keys.Do, Argument = $"set-uniform:{uniformKey}",
+            Text = "Use targeted", Tooltip = targetTip, Action = keys.Do, Argument = $"set-uniform:{uniformKey}",
         });
         if (has)
         {
@@ -1071,13 +1074,15 @@ sealed partial class FiefdomUi
             Tooltip = previewFit != previewPlain ? previewPlain : "",
         });
 
-        if (!cur.IsEmpty)
+        if (!cur.IsEmpty || cur.Dialogue != JobTitleDialogueMode.Full)
         {
-            string dlgResult = cur.FormatDialogue(sampleName);
+            string dlgResult = cur.IsEmpty ? sampleName : cur.FormatDialogue(sampleName);
             bool dlgPlain = cur.Dialogue == JobTitleDialogueMode.None || string.Equals(dlgResult, sampleName, StringComparison.Ordinal);
             string dlgText = cur.Dialogue == JobTitleDialogueMode.None
                 ? FiefdomText.T($"Dialogue: {sampleName} (no title)")
-                : FiefdomText.T($"Dialogue: {dlgResult}");
+                : cur.IsEmpty && cur.Dialogue == JobTitleDialogueMode.PrefixOnly
+                    ? FiefdomText.T($"Dialogue: {sampleName} (prefix only)")
+                    : FiefdomText.T($"Dialogue: {dlgResult}");
             string dlgFit = FitText(dlgText, inspW, 0.85f);
             into.Children.Add(new UiNode(keys.Node(idPrefix + "-dlg-preview"), UiNodeKind.Label)
             {
@@ -1132,7 +1137,7 @@ sealed partial class FiefdomUi
             Placement = P(56f, 22f, 0f, 1f), Style = keys.Note, Text = "Dialogue:",
             Tooltip = "How this job title appears in dialogue, speech bubbles, and spoken names",
         });
-        float segW = Math.Max(48f, (inspW - 64f) / 3f);
+        float segW = Math.Max(32f, MathF.Floor((inspW - 72f) / 3f));
         (JobTitleDialogueMode Mode, string Label, string Tip)[] dlgModes =
         [
             (JobTitleDialogueMode.Full, "Full", "Show the full job title in dialogue"),

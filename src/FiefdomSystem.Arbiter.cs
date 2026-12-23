@@ -210,6 +210,7 @@ public sealed partial class FiefdomSystem
             || _corpseJobs.ContainsKey(id)
             || _captiveJobs.ContainsKey(id)
             || IsInPrisonerConvoy(id)
+            || _relocations.ContainsKey(id)
             || _traders.ContainsKey(id)
             || _traderTrips.ContainsKey(id)
             || _trips.ContainsKey(id)

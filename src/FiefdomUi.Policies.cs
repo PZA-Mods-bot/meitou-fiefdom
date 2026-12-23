@@ -113,9 +113,17 @@ sealed partial class FiefdomUi
             "Jailors enslave prisoners sentenced to it (Residents -> Prisoners) and put slaves to work by day.",
             town.EnslavePrisoners ? "On" : "Off", town.EnslavePrisoners, "enslave", 68f);
 
+        AddTogglePolicyRow("pol-rrec", "pol-rec-lbl", "policy-recruit",
+            "Recruit prisoners",
+            "Jailors periodically try to persuade unsentenced caged prisoners to join town as residents when a bed and cap space are free.",
+            town.RecruitPrisoners ? "On" : "Off", town.RecruitPrisoners, "recruit-prisoners", 68f);
+
         // Slave uniform row
         bool hasSlaveUni = town.SlaveUniform.Length > 0;
         string suDesc = hasSlaveUni ? town.SlaveUniform : "None (stripped to shackles)";
+        string suTip = s_targetedCharName.Length > 0
+            ? FiefdomText.T($"Copy clothing worn by {s_targetedCharName}")
+            : "Click or select any character wearing the clothing you want to copy";
         var suLines = WrapText(suDesc, CharsFor(rowInnerW - 16f, 0.85f)).ToList();
         var r2 = new UiNode(keys.Node("pol-r2"))
         {
@@ -130,7 +138,8 @@ sealed partial class FiefdomUi
         r2.Children.Add(new UiNode(keys.Node("policy-slave-uniform-set"), UiNodeKind.Button)
         {
             Placement = P(142f, 22f, Right: hasSlaveUni ? 60f : 6f, Top: 3f), Style = keys.Small,
-            Text = hasSlaveUni ? "Update from selected" : "Use selected outfit", Action = keys.Do, Argument = $"set-uniform:{FiefdomSystem.SlaveUniformKey}",
+            Text = hasSlaveUni ? "Update from targeted" : "Use targeted outfit", Tooltip = suTip,
+            Action = keys.Do, Argument = $"set-uniform:{FiefdomSystem.SlaveUniformKey}",
         });
         if (hasSlaveUni)
         {
@@ -156,6 +165,7 @@ sealed partial class FiefdomUi
             (town.NoStewardSentence switch
             {
                 Sentence.Free => "Let go",
+                Sentence.Recruit => "Recruited",
                 Sentence.Enslave => "Enslaved",
                 Sentence.Execute => "Executed",
                 _ => "Held",
@@ -322,7 +332,7 @@ sealed partial class FiefdomUi
                 row.Children.Add(new UiNode(keys.Node($"policy-fate-{i}"), UiNodeKind.Button)
                 {
                     Placement = P(104f, 22f, Right: 130f, Top: 3f), Style = p.Fate == DownedFate.Cage ? keys.Small : keys.SmallChosen,
-                    Text = p.Fate switch { DownedFate.Enslave => "Enslave", DownedFate.Execute => "Execute", _ => "Cage" },
+                    Text = p.Fate switch { DownedFate.Recruit => "Recruit", DownedFate.Enslave => "Enslave", DownedFate.Execute => "Execute", _ => "Cage" },
                     Tooltip = p.Fate == DownedFate.Enslave && !town.EnslavePrisoners ? "Slavery is off: they are only caged until you allow it" : "",
                     Action = keys.Do, Argument = p.Faction ? $"fate-faction:{p.Id}" : $"fate:{p.Id}",
                 });

@@ -158,12 +158,22 @@ public sealed partial class FiefdomSystem
             int num = ComputeCityPropertyNumber(townSite.Index, entry.OwnerFaction, usedNumbers);
             usedNumbers.Add(num);
 
+            float maxOwnedDist = 0f;
+            foreach (var b in townSite.Buildings)
+            {
+                if (!world.Fixtures.OwnsBuilding(b.Key, entry.OwnerFaction)) continue;
+                float dx = b.Position.X - townSite.Position.X;
+                float dz = b.Position.Z - townSite.Position.Z;
+                float d = MathF.Sqrt(dx * dx + dz * dz);
+                if (d > maxOwnedDist) maxOwnedDist = d;
+            }
+
             var proxy = new PlayerTown
             {
                 Number = num,
                 Name = townSite.Town.ShownName(),
                 Position = townSite.Position,
-                Override = MathF.Max(townSite.Town.Radius, 400f),
+                Override = MathF.Max(MathF.Max(townSite.Town.Radius, 400f), maxOwnedDist + 160f),
                 Owner = entry.OwnerFaction,
                 Public = townSite.Town.IsPublic,
             };

@@ -434,6 +434,7 @@ sealed partial class FiefdomUi
                 [
                     new(((int)Sentence.Keep).ToString(), "Held indefinitely", "Keep caged until you decide", Selected: tv.NoStewardSentence == Sentence.Keep),
                     new(((int)Sentence.Free).ToString(), "Let go", "Release unsentenced prisoners", Selected: tv.NoStewardSentence == Sentence.Free),
+                    new(((int)Sentence.Recruit).ToString(), "Attempt recruitment", "Jailors persuade prisoners to join town", Selected: tv.NoStewardSentence == Sentence.Recruit),
                     new(((int)Sentence.Enslave).ToString(), "Enslaved", "Requires Allow slavery on", Selected: tv.NoStewardSentence == Sentence.Enslave),
                     new(((int)Sentence.Execute).ToString(), "Executed", "Guards execute unsentenced prisoners", Selected: tv.NoStewardSentence == Sentence.Execute),
                 ], (tv, picked) => Send(new SetTownPolicy(tv.Number, PolicyKind.NoStewardSentence, "", (byte)Number(picked)) { Tick = 0 }), showSearch: false, requiresManage: true);
@@ -621,6 +622,38 @@ sealed partial class FiefdomUi
                 }, (tv, picked) => Send(new SetOverflowPrisonerTown(tv.Number, picked) { Tick = 0 }), showSearch: true, requiresManage: true);
                 break;
 
+            case "relocate-resident":
+            {
+                int idx = Number(sub);
+                OpenDropdown($"relocate-resident:{idx}", "Relocate Resident", 390f, tv =>
+                {
+                    if (Pick(tv.People, idx) is not { } p) return [];
+                    var list = new List<DropdownOption>();
+                    if (p.RelocateTo.Length > 0)
+                        list.Add(new DropdownOption("", "Cancel relocation", FiefdomText.T($"Currently moving to {p.RelocateTo}"), Selected: false));
+                    foreach (var opt in tv.RelocateTowns)
+                    {
+                        string kindWord = opt.IsCityProperty ? FiefdomText.T("City property") : FiefdomText.T("Outpost");
+                        if (p.IsRobot)
+                        {
+                            string subLbl = FiefdomText.T($"{kindWord} · {opt.Residents}/{opt.Cap} cap · {opt.Distance}m");
+                            list.Add(new DropdownOption(opt.Key, opt.Name, subLbl, Alert: opt.Residents >= opt.Cap));
+                        }
+                        else
+                        {
+                            string subLbl = FiefdomText.T($"{kindWord} · {opt.FreeBeds} free bed(s) · {opt.Residents}/{opt.Cap} cap · {opt.Distance}m");
+                            list.Add(new DropdownOption(opt.Key, opt.Name, subLbl, Alert: opt.FreeBeds <= 0 || opt.Residents >= opt.Cap));
+                        }
+                    }
+                    return list;
+                }, (tv, picked) =>
+                {
+                    if (Pick(tv.People, idx) is { } p)
+                        Send(new RelocateResident(tv.Number, p.Id, picked, p.LastingId) { Tick = 0 });
+                }, showSearch: true, requiresManage: true);
+                break;
+            }
+
             case "patrol-road":
             {
                 int holderIdx = Number(sub);
@@ -631,13 +664,15 @@ sealed partial class FiefdomUi
                     string curRoad = line?.Patrols.FirstOrDefault(p => p.Number == groupNum)?.Road ?? "";
                     var list = new List<DropdownOption>
                     {
-                        new("", "No road (hold at home)", "", Selected: string.IsNullOrEmpty(curRoad)),
+                        new("", "No road (hold at home)", "", Group: "Default", Selected: string.IsNullOrEmpty(curRoad)),
                     };
                     foreach (var tt in tv.TradeTowns)
                     {
-                        if (FiefdomSystem.IsPlayerTownDestination(tt.Id, out _)) continue;
-                        string subLbl = tt.Region.Length > 0 ? FiefdomText.T($"{tt.Region} · {tt.Distance}m") : FiefdomText.T($"{tt.Distance}m");
-                        list.Add(new DropdownOption(tt.Id, tt.Name, subLbl, Selected: curRoad == tt.Id));
+                        bool isOwn = FiefdomSystem.IsPlayerTownDestination(tt.Id, out _);
+                        string grp = isOwn ? "Your settlements" : "Friendly NPC towns";
+                        string reg = isOwn ? FiefdomText.T(tt.Region) : tt.Region;
+                        string subLbl = reg.Length > 0 ? FiefdomText.T($"{reg} · {tt.Distance}m") : FiefdomText.T($"{tt.Distance}m");
+                        list.Add(new DropdownOption(tt.Id, tt.Name, subLbl, Group: grp, Selected: curRoad == tt.Id));
                     }
                     return list;
                 }, (tv, picked) =>
@@ -817,6 +852,7 @@ sealed partial class FiefdomUi
                     [
                         new(((int)Sentence.None).ToString(), "Town decides", "Steward or town policy decides", Selected: !pr.ByPlayer),
                         new(((int)Sentence.Keep).ToString(), "Hold indefinitely", "Keep caged until changed", Selected: pr.ByPlayer && pr.Sentence == Sentence.Keep),
+                        new(((int)Sentence.Recruit).ToString(), "Attempt recruitment", pr.RecruitStatus.Length > 0 ? pr.RecruitStatus : "Jailors persuade prisoner to join town", Selected: pr.ByPlayer && pr.Sentence == Sentence.Recruit),
                         new(((int)Sentence.Enslave).ToString(), "Enslave", tv.EnslavePrisoners ? "Jailors enslave this prisoner" : "Slavery is off in Law & Defense", Selected: pr.ByPlayer && pr.Sentence == Sentence.Enslave),
                         new(((int)Sentence.Free).ToString(), "Let go", "Release immediately", Selected: pr.ByPlayer && pr.Sentence == Sentence.Free),
                         new(((int)Sentence.Execute).ToString(), "Execute", "Guards carry out execution", Selected: pr.ByPlayer && pr.Sentence == Sentence.Execute, Alert: true),
