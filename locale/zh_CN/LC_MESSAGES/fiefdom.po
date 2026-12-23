@@ -3968,3 +3968,1008 @@ msgstr "隐藏居民头顶名字"
 
 msgid "Hides floating overhead names above unselected town residents, animals, and town slaves (your screen only; syncs with Mod Settings)."
 msgstr "隐藏未选中的城镇居民、动物和城镇奴隶头顶的浮动名字（仅在你的屏幕上生效；与模组设置同步）。"
+
+msgid "+ Add duty v"
+msgstr "+ 添加职责 v"
+
+msgid "+ Assign by name ({1} eligible) v"
+msgstr "+ 按姓名指派 ({1} 人符合) v"
+
+msgid "+ Assign by name ({1} idle) v"
+msgstr "+ 按姓名指派 ({1} 人空闲) v"
+
+msgid "+ Assign town animal ({1} free) v"
+msgstr "+ 指派城镇动物 ({1} 只空闲) v"
+
+msgid "- click to switch between your Fiefdom towns"
+msgstr "- 点击切换你的 Fiefdom 城镇"
+
+msgid "Add Duty to Custom Job"
+msgstr "为自定义工作添加职责"
+
+msgid "All clear"
+msgstr "一切正常"
+
+msgid "All clear:"
+msgstr "一切正常："
+
+msgid "All news"
+msgstr "全部消息"
+
+msgid "All races"
+msgstr "所有种族"
+
+msgid "All surplus goods"
+msgstr "所有剩余物资"
+
+msgid "All town stock ({1} boxes) - click for As marked"
+msgstr "全部为城镇库存 ({1} 个箱子) - 点击改为按标记"
+
+msgid "Allow escaped slaves to leave"
+msgstr "允许逃跑的奴隶离开"
+
+msgid "Already added"
+msgstr "已添加"
+
+msgid "Appoint a Steward on the Settlers tab or sentence prisoners manually under Residents -> Prisoners."
+msgstr "请在定居者标签页指派管家，或在居民 -> 囚犯中手动判决囚犯。"
+
+msgid "Assembling prisoner convoy of {1} captive(s) to {2}"
+msgstr "正在组建前往 {2} 的 {1} 名俘虏押送队"
+
+msgid "Assign Bed Owners (click to toggle)"
+msgstr "指派床位所有者 (点击切换)"
+
+msgid "Assign a Jailor (or a custom job with Jailor duty) on the Work tab to feed caged slaves and handle escapes."
+msgstr "请在工作标签页指派狱卒 (或含狱卒职责的自定义工作) 以喂养笼中奴隶并应对逃跑。"
+
+msgid "Assign to Post"
+msgstr "指派到岗位"
+
+msgid "Assign v"
+msgstr "指派 v"
+
+msgid "At home (caravan)"
+msgstr "在家 (商队)"
+
+msgid "At {1}"
+msgstr "在 {1}"
+
+msgid "BLOCKER"
+msgstr "阻塞"
+
+msgid "Backhaul: None v"
+msgstr "回程货物：无 v"
+
+msgid "Backhaul: {1} v"
+msgstr "回程货物：{1} v"
+
+msgid "Baseline:"
+msgstr "基准："
+
+msgid "Below the reserve target of {1} food units. Add food to town-stock containers or increase farm/cooking output."
+msgstr "低于 {1} 份食物的储备目标。请在城镇库存容器中添加食物或提高农作物/烹饪产量。"
+
+msgid "Brings back any surplus above reserve"
+msgstr "带回超出储备的剩余物资"
+
+msgid "Build more beds in a residents' home or raise housing capacity so arriving settler groups fit."
+msgstr "请在居民住宅中建造更多床位或提高住房容量，以便新来的定居者入住。"
+
+msgid "By building ({1}) v"
+msgstr "按建筑 ({1}) v"
+
+msgid "Cages"
+msgstr "笼子"
+
+msgid "Cancel transfer"
+msgstr "取消转移"
+
+msgid "Cancelled transfer of {1}"
+msgstr "已取消转移：{1}"
+
+msgid "Cannot reach station"
+msgstr "无法到达工作台"
+
+msgid "Captured"
+msgstr "被俘"
+
+msgid "Caravan {1} Backhaul Goods"
+msgstr "商队 {1} 回程货物"
+
+msgid "Caravan {1} Route"
+msgstr "商队 {1} 路线"
+
+msgid "Caravan {1} route set to {2}{3}"
+msgstr "商队 {1} 路线已设为 {2}{3}"
+
+msgid "Caravan: {1}"
+msgstr "商队：{1}"
+
+msgid "Carrying out execution"
+msgstr "正在执行处决"
+
+msgid "Chasing intruder"
+msgstr "正在追击入侵者"
+
+msgid "Check generators or batteries for: {1}."
+msgstr "请检查以下设施的发电机或电池：{1}。"
+
+msgid "Choose Caravan Destination"
+msgstr "选择商队目的地"
+
+msgid "Choose Custom Job Baseline"
+msgstr "选择自定义工作基准"
+
+msgid "Choose Guard Captain"
+msgstr "选择卫队长"
+
+msgid "Choose Prisoner Sentence"
+msgstr "选择囚犯判决"
+
+msgid "Choose Road Patrol Destination"
+msgstr "选择道路巡逻目的地"
+
+msgid "Choose Town Steward"
+msgstr "选择城镇管家"
+
+msgid "Choose a building to toggle all boxes inside between Town stock and As marked."
+msgstr "选择一个建筑，将其内部所有箱子切换为城镇库存或按标记。"
+
+msgid "Choose surplus goods to haul back from the destination town"
+msgstr "选择从目的地城镇运回的剩余物资"
+
+msgid "Choose v"
+msgstr "选择 v"
+
+msgid "Choose which organic residents may use this bed"
+msgstr "选择哪些有机体居民可以使用此床位"
+
+msgid "City Property"
+msgstr "城市房产"
+
+msgid "City Property · {1}"
+msgstr "城市房产 · {1}"
+
+msgid "City locals and passing travelers shop at indoor public counters."
+msgstr "当地居民和过路旅客会在室内公共柜台购物。"
+
+msgid "City property"
+msgstr "城市房产"
+
+msgid "City property · {1} resident"
+msgid_plural "City property · {1} residents"
+msgstr[0] "城市房产 · {1} 名居民"
+
+msgid "Could not save preset."
+msgstr "无法保存预设。"
+
+msgid "Create Custom Job From Preset"
+msgstr "从预设创建自定义工作"
+
+msgid "Crime"
+msgstr "犯罪"
+
+msgid "Currently queued: {1}"
+msgstr "当前排队：{1}"
+
+msgid "Custom rate"
+msgstr "自定义费率"
+
+msgid "DISPLAY & VISUAL CALM (YOUR SCREEN)"
+msgstr "显示与画面清爽 (仅你的屏幕)"
+
+msgid "Daily net estimate"
+msgstr "每日净收支预估"
+
+msgid "Delete Saved Preset"
+msgstr "删除已保存的预设"
+
+msgid "Delete preset v"
+msgstr "删除预设 v"
+
+msgid "Delivering meals"
+msgstr "正在送餐"
+
+msgid "Disabled (keep locally)"
+msgstr "已禁用 (留在本地)"
+
+msgid "Do not auto-transfer overflow prisoners"
+msgstr "不自动转移多余囚犯"
+
+msgid "Drag to move window"
+msgstr "拖动以移动窗口"
+
+msgid "Economy"
+msgstr "经济"
+
+msgid "Economy & Stock"
+msgstr "经济与库存"
+
+msgid "Escorting caravan"
+msgstr "正在护送商队"
+
+msgid "Every non-armory storage box in this town will become Town stock so residents, porters, and workers can use it. You can still mark individual boxes private afterwards."
+msgstr "此城镇内每个非军械库储物箱都将转为城镇库存，供居民、搬运工和工人使用。你之后仍可单独将箱子标记为私有。"
+
+msgid "Excluded (click to include)"
+msgstr "已排除 (点击包含)"
+
+msgid "Execute caught runaways"
+msgstr "处决被抓获的逃犯"
+
+msgid "Feeding prisoners"
+msgstr "正在喂养囚犯"
+
+msgid "Fetching first aid kit"
+msgstr "正在取急救箱"
+
+msgid "Fetching repair kit"
+msgstr "正在取修理包"
+
+msgid "Fighting"
+msgstr "战斗中"
+
+msgid "Filter Allowed Races"
+msgstr "筛选允许的种族"
+
+msgid "Filter Town News"
+msgstr "筛选城镇消息"
+
+msgid "Follows town caravan setting"
+msgstr "遵循城镇商队设置"
+
+msgid "Friendly NPC towns"
+msgstr "友好非玩家城镇"
+
+msgid "Getting food"
+msgstr "正在取食物"
+
+msgid "Global default"
+msgstr "全局默认"
+
+msgid "Guard captain"
+msgstr "卫队长"
+
+msgid "Guard captain: {1}"
+msgstr "卫队长：{1}"
+
+msgid "Guarding {1}"
+msgstr "正在守卫 {1}"
+
+msgid "Guards carry out execution"
+msgstr "由守卫执行处决"
+
+msgid "Guards execute unsentenced prisoners"
+msgstr "守卫处决未判决的囚犯"
+
+msgid "Guards, medics, and residents have no spare first aid kits in town stock to resupply after fights."
+msgstr "守卫、医生和居民在城镇库存中没有备用急救箱可供战后补充。"
+
+msgid "HELD"
+msgstr "预留"
+
+msgid "Hamlet"
+msgstr "小村"
+
+msgid "Hauling / tidying"
+msgstr "搬运 / 整理"
+
+msgid "Hauling around town"
+msgstr "在城镇内搬运"
+
+msgid "Hauling captive"
+msgstr "正在押运俘虏"
+
+msgid "Heading to {1}"
+msgstr "前往 {1}"
+
+msgid "Healing in bed"
+msgstr "在床上疗伤"
+
+msgid "Held indefinitely"
+msgstr "无限期关押"
+
+msgid "Hides floating overhead names above unselected town residents, guards, merchants, town animals, and town slaves (your own squad members still show)."
+msgstr "隐藏未选中的城镇居民、守卫、商人、城镇动物和城镇奴隶头顶的浮动名字 (你自己的小队成员仍会显示)。"
+
+msgid "Hides unselected town residents, guards, merchants, town animals, and town slaves' blue dots on your world map (selected characters still show)."
+msgstr "在世界地图上隐藏未选中的城镇居民、守卫、商人、城镇动物和城镇奴隶的蓝点 (选中的角色仍会显示)。"
+
+msgid "Hold indefinitely"
+msgstr "无限期关押"
+
+msgid "How the town handles a resident caught committing a crime."
+msgstr "城镇如何处置被抓获犯罪的居民。"
+
+msgid "ITEM / POOL"
+msgstr "物品 / 库存池"
+
+msgid "Idle (no post)"
+msgstr "空闲 (无岗位)"
+
+msgid "In transit"
+msgstr "押送中"
+
+msgid "Included (click to remove)"
+msgstr "已包含 (点击移除)"
+
+msgid "Inspect"
+msgstr "查看"
+
+msgid "Inter-town supply · {1}m"
+msgstr "城镇间补给 · {1}米"
+
+msgid "Jailors enslave this prisoner"
+msgstr "狱卒将此囚犯沦为奴隶"
+
+msgid "Job slots stay reserved until you unassign or evict them on the Residents tab."
+msgstr "在你在居民标签页取消指派或驱逐之前，其工作岗位会保持预留。"
+
+msgid "Keep caged until changed"
+msgstr "关在笼中直至更改"
+
+msgid "Keep caged until you decide"
+msgstr "关在笼中直至你决定"
+
+msgid "Keep roofs closed for town residents"
+msgstr "对城镇居民保持屋顶关闭"
+
+msgid "Kept out"
+msgstr "拒之门外"
+
+msgid "LAW, DEFENSE & LEADERSHIP"
+msgstr "法律、防务与领导"
+
+msgid "Law & Defense"
+msgstr "法律与防务"
+
+msgid "Leader"
+msgstr "领袖"
+
+msgid "Leave fallen hostiles untouched"
+msgstr "不触碰倒下的敌人"
+
+msgid "Lets hungry residents buy meals from staffed town food counters with their earned wages and gather at public seating during evening off-shift hours (18:00 to 23:00). Yields immediately to companion mod errands, shifts, and musters."
+msgstr "允许饥饿的居民用赚到的工资在有专人看管的食物柜台买饭，并在傍晚非当班时段 (18:00 至 23:00) 聚集在公共座位处。会立即让位于附属模组差事、当班工作和集结。"
+
+msgid "Load preset ({1}) v"
+msgstr "加载预设 ({1}) v"
+
+msgid "Local life: Off"
+msgstr "当地生活：关"
+
+msgid "Local life: On"
+msgstr "当地生活：开"
+
+msgid "Loot the Fallen"
+msgstr "搜刮倒下者"
+
+msgid "Low food in town stock ({1} units for {2} residents)"
+msgstr "城镇库存食物不足 ({2} 名居民仅剩 {1} 份)"
+
+msgid "MULTIPLAYER PERMISSIONS"
+msgstr "多人模式权限"
+
+msgid "Make city property"
+msgstr "设为城市房产"
+
+msgid "Manage your owned buildings in this settlement as a scoped Fiefdom property (residents, work posts, shops, storage, and porters; no guards, settlers, or town laws)."
+msgstr "将你在此聚落中拥有的建筑作为 Fiefdom 城市房产管理 (包含居民、工作岗位、商店、储物与搬运工；不含守卫、定居者或城镇法律)。"
+
+msgid "March this enslaved worker to a sister Fiefdom town under guard escort"
+msgstr "在守卫押送下将此奴隶工人送往另一座 Fiefdom 城镇"
+
+msgid "Mark all Town stock"
+msgstr "全部标记为城镇库存"
+
+msgid "Mark all storage boxes in {1} as Town stock?"
+msgstr "将 {1} 中的所有储物箱标记为城镇库存？"
+
+msgid "Mark all town boxes..."
+msgstr "标记全部城镇箱子..."
+
+msgid "Mark every non-armory storage box in this town as Town stock (asks confirmation first)."
+msgstr "将此城镇内所有非军械库储物箱标记为城镇库存 (会先询问确认)。"
+
+msgid "Member"
+msgstr "成员"
+
+msgid "Members: Allowed"
+msgstr "成员：允许"
+
+msgid "Missing in town stock: {1}."
+msgstr "城镇库存缺少：{1}。"
+
+msgid "Musters guards and turrets toward raids; right-click any character to appoint too."
+msgstr "在袭击时集结守卫和炮塔；也可右键点击角色任命。"
+
+msgid "NOTE"
+msgstr "提示"
+
+msgid "Nearest friendly town (automatic)"
+msgstr "最近的友好城镇 (自动)"
+
+msgid "No backhaul (one-way supply)"
+msgstr "无回程货物 (单程补给)"
+
+msgid "No choices available."
+msgstr "没有可选项。"
+
+msgid "No choices match your search."
+msgstr "没有符合搜索条件的选项。"
+
+msgid "No first aid kits in town stock"
+msgstr "城镇库存没有急救箱"
+
+msgid "No food left in town stock"
+msgstr "城镇库存已无食物"
+
+msgid "No free cages · {1}m"
+msgstr "无空闲笼子 · {1}米"
+
+msgid "No indoor storage boxes found in buildings yet."
+msgstr "建筑内尚未发现储物箱。"
+
+msgid "No matching town-stock storage has room for output from: {1}. Mark a matching storage box as Town stock."
+msgstr "没有合适的城镇库存容器能存放以下产出：{1}。请将对应储物箱标记为城镇库存。"
+
+msgid "No news lines match your filter."
+msgstr "没有符合筛选条件的消息。"
+
+msgid "No races match your filter."
+msgstr "没有符合筛选条件的种族。"
+
+msgid "No road (hold at home)"
+msgstr "无路线 (留守在家)"
+
+msgid "No robot repair kits in town stock"
+msgstr "城镇库存没有机器人修理包"
+
+msgid "No setup blockers, stalled stations, or missing supplies."
+msgstr "没有配置阻塞、停滞工作台或物资短缺。"
+
+msgid "No stock pools match your search."
+msgstr "没有符合搜索条件的库存池。"
+
+msgid "No storage boxes marked as Town stock"
+msgstr "没有标记为城镇库存的储物箱"
+
+msgid "No town-stock reserves tracked yet."
+msgstr "尚未追踪到城镇库存储备。"
+
+msgid "Nobody lives here. Press to let residents move in, one per bed (guardhouses and guest inns are unavailable in city properties)."
+msgstr "此处无人居住。点击允许居民入住，每张床一位 (城市房产中不可设置卫兵营房或旅店)。"
+
+msgid "None (remove guard captain)"
+msgstr "无 (撤除卫队长)"
+
+msgid "None (remove steward)"
+msgstr "无 (撤除管家)"
+
+msgid "Not enough cats at day change. Unpaid workers stop working and leave after three unpaid days."
+msgstr "换日时开币不足。未付工资的工人会停工并在连续三天未领薪后离开。"
+
+msgid "Off shift"
+msgstr "非当班"
+
+msgid "Off shift (until {1}:00)"
+msgstr "非当班 (至 {1}:00)"
+
+msgid "Offloading extra items"
+msgstr "正在卸下多余物品"
+
+msgid "Only faction Owner or Leaders may stop a city property."
+msgstr "只有派系拥有者或领袖可以停止管理城市房产。"
+
+msgid "Only faction Owner or Leaders may stop a town."
+msgstr "只有派系拥有者或领袖可以停止管理城镇。"
+
+msgid "Open the Fiefdom window for your owned buildings in this settlement."
+msgstr "打开此聚落内你所拥有建筑的 Fiefdom 窗口。"
+
+msgid "Output full (needs storage)"
+msgstr "产出已满 (需要储物处)"
+
+msgid "Overflow Prison Camp"
+msgstr "超额囚犯营地"
+
+msgid "Overflow prison camp"
+msgstr "超额囚犯营地"
+
+msgid "Overflow prisoner camp set to {1}"
+msgstr "超额囚犯营地已设为 {1}"
+
+msgid "Overflow prisoner transfer camp cleared"
+msgstr "已清除超额囚犯营地"
+
+msgid "Owned buildings only"
+msgstr "仅限自有建筑"
+
+msgid "Owner and Leaders can always manage every town. Turn this on to let regular faction Members edit jobs, policies, and storage in this town."
+msgstr "拥有者和领袖始终可管理每座城镇。开启此项可允许普通派系成员在此城镇编辑工作、政策和储物。"
+
+msgid "Partial"
+msgstr "部分"
+
+msgid "Patrolling town"
+msgstr "正在巡逻城镇"
+
+msgid "Per-property shift wage for workstations, town roles, and custom jobs inside your owned buildings."
+msgstr "你自有建筑内各工作台、城镇角色和自定义工作的单处房产每班工资。"
+
+msgid "Pick a resident in town to serve as Steward"
+msgstr "选择一名城镇居民担任管家"
+
+msgid "Pick a resident to serve as Guard Captain and muster defenses during raids."
+msgstr "选择一名居民担任卫队长并在袭击时集结防务。"
+
+msgid "Picks closest friendly market"
+msgstr "选择最近的友好市场"
+
+msgid "Prisoner convoy aborted: {1}"
+msgstr "囚犯押送队已中止：{1}"
+
+msgid "Prisoner convoy arrived with {1}, but no free cage remained"
+msgstr "囚犯押送队带着 {1} 抵达，但已无空闲笼子"
+
+msgid "Prisoner convoy departed for {1} with {2} captive(s)"
+msgstr "囚犯押送队已带着 {2} 名俘虏前往 {1}"
+
+msgid "Prisoner convoy escorts returned from {1}"
+msgstr "囚犯押送队护卫已从 {1} 返回"
+
+msgid "Prisoner convoy to {1} lost its escorts on the road ({2} captive(s) escaped)"
+msgstr "前往 {1} 的囚犯押送队在途中失去护卫 ({2} 名俘虏逃脱)"
+
+msgid "Prisoners With No Steward"
+msgstr "无管家时的囚犯"
+
+msgid "Property window"
+msgstr "房产窗口"
+
+msgid "Queued v"
+msgstr "已排队 v"
+
+msgid "Queued {1} for prisoner transfer to {2}"
+msgstr "已将 {1} 排入前往 {2} 的囚犯转移队列"
+
+msgid "RIGHT NOW"
+msgstr "当前状态"
+
+msgid "Re-cage escaping slaves"
+msgstr "重新关押逃跑的奴隶"
+
+msgid "Received {1} supply item(s) from {2}"
+msgstr "收到来自 {2} 的 {1} 件补给品"
+
+msgid "Received {1} transferred captive(s) from {2}"
+msgstr "接收来自 {2} 转移的 {1} 名俘虏"
+
+msgid "Recruitment is open, but no building is marked as a home"
+msgstr "招募已开启，但没有建筑被标记为住宅"
+
+msgid "Recruitment is open, but no free beds remain"
+msgstr "招募已开启，但已无空闲床位"
+
+msgid "Release immediately"
+msgstr "立即释放"
+
+msgid "Release unsentenced prisoners"
+msgstr "释放未判决的囚犯"
+
+msgid "Released after 15 game days"
+msgstr "15 个游戏日后释放"
+
+msgid "Released after 30 game days"
+msgstr "30 个游戏日后释放"
+
+msgid "Repeated pathfinding failures for: {1}. Check locked doors, blocked stairs, or cramped furniture."
+msgstr "以下对象反复寻路失败：{1}。请检查锁着的门、被堵住的楼梯或拥挤的家具。"
+
+msgid "Requires Allow slavery on"
+msgstr "需要开启允许奴役"
+
+msgid "Residents live here, one per bed (robots need no bed). Press to house nobody (guardhouses and guest inns are unavailable in city properties)."
+msgstr "居民居住于此，每张床一位 (机器人无需床位)。点击设为无人居住 (城市房产中不可设置卫兵营房或旅店)。"
+
+msgid "Restocking shop"
+msgstr "正在补货商店"
+
+msgid "Returns empty after delivery"
+msgstr "送达后空载返回"
+
+msgid "Road patrol"
+msgstr "道路巡逻"
+
+msgid "Route: {1} v"
+msgstr "路线：{1} v"
+
+msgid "Runaway Slaves Policy"
+msgstr "逃跑奴隶政策"
+
+msgid "STOCK"
+msgstr "库存"
+
+msgid "STOCK & RESERVES BREAKDOWN"
+msgstr "库存与储备明细"
+
+msgid "STORAGE & BATCH CONTROLS"
+msgstr "储物与批量控制"
+
+msgid "SURPLUS"
+msgstr "剩余"
+
+msgid "Save preset"
+msgstr "保存预设"
+
+msgid "Save this custom job's town-wide duties as a cross-save preset."
+msgstr "将此自定义工作的全镇职责保存为跨存档预设。"
+
+msgid "Saved preset '{1}' ({2} duties)."
+msgstr "已保存预设“{1}”({2} 项职责)。"
+
+msgid "Saved preset '{1}' ({2} duties; {3} site-specific omitted)."
+msgstr "已保存预设“{1}”({2} 项职责；已省略 {3} 项指定建筑职责)。"
+
+msgid "Scope"
+msgstr "范围"
+
+msgid "Select a building with beds and set Lives here: Residents so arriving settlers can move in."
+msgstr "请选择带有床位的建筑并将居住者设为居民，以便新到的定居者入住。"
+
+msgid "Send this prisoner to a sister Fiefdom town via escorted prisoner convoy"
+msgstr "通过护送囚犯押送队将此囚犯送往另一座 Fiefdom 城镇"
+
+msgid "Serve until manually freed"
+msgstr "服役直至手动释放"
+
+msgid "Set destination or inter-town supply route for Caravan {1}"
+msgstr "为商队 {1} 设置目的地或城镇间补给路线"
+
+msgid "Settings"
+msgstr "设置"
+
+msgid "Settler arrivals, wages, shifts, and town jobs stop here. Your saved building rules and storage marks stay if you turn it back on later."
+msgstr "定居者到来、工资、班次和城镇工作会在此停止。若以后重新启用，已保存的建筑规则和储物标记都会保留。"
+
+msgid "Slavery is off in Law & Defense"
+msgstr "法律与防务中已关闭奴役"
+
+msgid "Slaves Go Free After"
+msgstr "奴隶服役释放期限"
+
+msgid "Stalled"
+msgstr "停滞"
+
+msgid "Stalled ({1})"
+msgstr "停滞 ({1})"
+
+msgid "Steward or town policy decides"
+msgstr "由管家或城镇政策决定"
+
+msgid "Stewarding town"
+msgstr "正在管理城镇"
+
+msgid "Stop being a town..."
+msgstr "停止作为城镇..."
+
+msgid "Stop city property"
+msgstr "停止城市房产"
+
+msgid "Stop city property..."
+msgstr "停止城市房产..."
+
+msgid "Stop managing city property in {1}?"
+msgstr "停止管理 {1} 的城市房产？"
+
+msgid "Stop {1} being a Fiefdom town?"
+msgstr "停止将 {1} 作为 Fiefdom 城镇？"
+
+msgid "Stopped (unpaid)"
+msgstr "已停工 (未付工资)"
+
+msgid "Stops unselected Fiefdom residents, guards, merchants, town animals, and town slaves from opening building interiors when they walk indoors (your own squad members still open interiors). Requires a MeitouClient build with AddInteriorOpenerFilter."
+msgstr "阻止未选中的 Fiefdom 居民、守卫、商人、城镇动物和城镇奴隶在进屋时打开建筑内部 (你自己的小队成员仍会打开)。需要支持 AddInteriorOpenerFilter 的 MeitouClient 版本。"
+
+msgid "Stops unselected town residents from popping building roofs open when they walk indoors (waiting for a MeitouClient build with AddInteriorOpenerFilter)."
+msgstr "阻止未选中的城镇居民进屋时掀开屋顶 (等待支持 AddInteriorOpenerFilter 的 MeitouClient 版本)。"
+
+msgid "Stops unselected town residents, guards, merchants, town animals, and town slaves from popping building roofs open when they walk indoors (your own squad still opens interiors)."
+msgstr "阻止未选中的城镇居民、守卫、商人、城镇动物和城镇奴隶进屋时掀开屋顶 (你自己的小队仍会打开内部)。"
+
+msgid "Strip all items into town stock"
+msgstr "将全部物品收归城镇库存"
+
+msgid "Strip weapons and armor into town stock"
+msgstr "将武器和护甲收归城镇库存"
+
+msgid "Supply into town stock · {1}m"
+msgstr "补给至城镇库存 · {1}米"
+
+msgid "Supplying armory"
+msgstr "正在补给军械库"
+
+msgid "Switch Fiefdom Town"
+msgstr "切换 Fiefdom 城镇"
+
+msgid "Syncs with Mod Settings"
+msgstr "与模组设置同步"
+
+msgid "TOWN HEALTH"
+msgstr "城镇健康度"
+
+msgid "TOWN LIFE"
+msgstr "城镇生活"
+
+msgid "TOWN STATUS"
+msgstr "城镇状态"
+
+msgid "Tending animals"
+msgstr "正在照料动物"
+
+msgid "Tending shop counter"
+msgstr "正在看管柜台"
+
+msgid "Tidying ground items"
+msgstr "正在清理地面物品"
+
+msgid "Toggle Building Boxes as Town Stock"
+msgstr "将建筑内箱子切换为城镇库存"
+
+msgid "Toggle category"
+msgstr "切换类别"
+
+msgid "Town Law Policy"
+msgstr "城镇法律政策"
+
+msgid "Town buildings & posts"
+msgstr "城镇建筑与岗位"
+
+msgid "Town default"
+msgstr "城镇默认"
+
+msgid "Town workers cannot use private boxes inside: {1}. Mark the building as Town stock or flip the boxes inside."
+msgstr "城镇工人无法使用以下建筑内的私有箱子：{1}。请将建筑或其内部箱子标记为城镇库存。"
+
+msgid "Town-wide duties"
+msgstr "全镇职责"
+
+msgid "Townspeople eat, haul, and craft using Town stock boxes only. Private boxes stay untouched for your squad."
+msgstr "镇民只使用城镇库存箱子进食、搬运和制作。私有箱子会保留给你自己的小队。"
+
+msgid "Townspeople eat, haul, and work only from boxes marked Town stock (or inside a storehouse building). Select a storage box or building and mark it as Town stock."
+msgstr "镇民只从标记为城镇库存的箱子 (或仓库建筑内) 取食、搬运和工作。请选择储物箱或建筑并将其标记为城镇库存。"
+
+msgid "Townspeople have {1} food units in town stock for {2} organic residents. Starving residents stop working and leave town."
+msgstr "城镇库存为 {2} 名有机体居民准备的食物仅剩 {1} 份。饥饿的居民会停工并离开城镇。"
+
+msgid "Transfer Prisoner to Camp"
+msgstr "将囚犯转移至营地"
+
+msgid "Transfer Slave to Camp"
+msgstr "将奴隶转移至营地"
+
+msgid "Transfer v"
+msgstr "转移 v"
+
+msgid "Treating wounded"
+msgstr "正在治疗伤员"
+
+msgid "Turn off Fiefdom management for this outpost (asks confirmation first)."
+msgstr "关闭此哨站的 Fiefdom 管理 (会先询问确认)。"
+
+msgid "Turn off Fiefdom management for your owned buildings in this settlement (asks confirmation first)."
+msgstr "关闭此聚落内自有建筑的 Fiefdom 管理 (会先询问确认)。"
+
+msgid "Turning off Fiefdom for this city property stops wages, shifts, and jobs inside your owned buildings here. Saved building rules and storage marks stay if you turn it back on later."
+msgstr "关闭此城市房产的 Fiefdom 管理会停止此处自有建筑内的工资、班次和工作。若之后重新开启，规则和储物标记都会保留。"
+
+msgid "Turning off Fiefdom for this outpost stops settler arrivals, shifts, wages, and town management here. Your saved rules, storage marks, and settings are kept if you turn it back on later."
+msgstr "关闭此哨站的 Fiefdom 管理会停止此处的定居者到来、班次、工资和城镇管理。若之后重新开启，规则、储物标记和设置都会保留。"
+
+msgid "Unconscious"
+msgstr "昏迷"
+
+msgid "Unloaded"
+msgstr "未加载"
+
+msgid "Use town default destination"
+msgstr "使用城镇默认目的地"
+
+msgid "View"
+msgstr "查看"
+
+msgid "WAGES & INN PRICING"
+msgstr "工资与旅店定价"
+
+msgid "WARN"
+msgstr "警告"
+
+msgid "WORKER WAGES"
+msgstr "工人工资"
+
+msgid "Wages, shifts, and jobs inside your owned buildings stop here. Saved building rules and storage marks stay if you turn it back on later."
+msgstr "此处自有建筑内的工资、班次和工作会停止。若之后重新开启，已保存的建筑规则和储物标记都会保留。"
+
+msgid "Waiting for power"
+msgstr "等待电力"
+
+msgid "Waiting on {1}"
+msgstr "正在等待 {1}"
+
+msgid "Watching cages"
+msgstr "看守笼子"
+
+msgid "Watching town animals"
+msgstr "照看城镇动物"
+
+msgid "Weapons & armor"
+msgstr "武器与护甲"
+
+msgid "Welcome"
+msgstr "欢迎"
+
+msgid "When local cages fill up, escort excess prisoners and slaves to this sister town whenever it has free cages."
+msgstr "当本地笼子已满时，将多余的囚犯和奴隶押送至有空闲笼子的此姐妹城镇。"
+
+msgid "Working at {1}"
+msgstr "在 {1} 工作"
+
+msgid "Working: {1}"
+msgstr "工作中：{1}"
+
+msgid "Your town"
+msgstr "你的城镇"
+
+msgid "Your town has {1} robotic residents or animals and 0 skeleton repair kits in town stock."
+msgstr "你的城镇有 {1} 名机械居民或机械动物，但城镇库存中的骨架修理包为 0。"
+
+msgid "Your towns (supply route)"
+msgstr "你的城镇 (补给路线)"
+
+msgid "{1} (+{2} more)"
+msgstr "{1} (另有 +{2})"
+
+msgid "{1} ({2} towns) v"
+msgstr "{1} ({2} 座城镇) v"
+
+msgid "{1} blocker"
+msgid_plural "{1} blockers"
+msgstr[0] "{1} 个阻塞"
+
+msgid "{1} broke free from the prisoner convoy on the road"
+msgstr "{1} 在途中挣脱了囚犯押送队"
+
+msgid "{1} building holds storage boxes (pick By building to toggle one)."
+msgid_plural "{1} buildings hold storage boxes (pick By building to toggle one)."
+msgstr[0] "{1} 座建筑内有储物箱 (点击按建筑可切换)。"
+
+msgid "{1} delivered {2} supply item(s) to {3}"
+msgstr "{1} 已向 {3} 送达 {2} 件补给品"
+
+msgid "{1} duties"
+msgstr "{1} 项职责"
+
+msgid "{1} duties{2}{3}"
+msgstr "{1} 项职责{2}{3}"
+
+msgid "{1} free cage(s) · {2}m"
+msgstr "{1} 个空闲笼子 · {2}米"
+
+msgid "{1} left {2} item(s) packed: no room in town stock"
+msgstr "{1} 将 {2} 件物品留在包内：城镇库存已满"
+
+msgid "{1} loaded {2} backhaul item(s) for {3}"
+msgstr "{1} 已为 {3} 装上 {2} 件回程货物"
+
+msgid "{1} note"
+msgid_plural "{1} notes"
+msgstr[0] "{1} 条提示"
+
+msgid "{1} private"
+msgstr "{1} 个私有"
+
+msgid "{1} private box inside an active workshop"
+msgid_plural "{1} private boxes inside active workshops"
+msgstr[0] "{1} 个私有箱子位于运行中的工坊内"
+
+msgid "{1} resident enslaved or missing"
+msgid_plural "{1} residents enslaved or missing"
+msgstr[0] "{1} 名居民被奴役或失踪"
+
+msgid "{1} resident missing from town"
+msgid_plural "{1} residents missing from town"
+msgstr[0] "{1} 名居民在城镇中失踪"
+
+msgid "{1} staffed station has full output"
+msgid_plural "{1} staffed stations have full output"
+msgstr[0] "{1} 个已派人的工作台产出已满"
+
+msgid "{1} staffed station has no power"
+msgid_plural "{1} staffed stations have no power"
+msgstr[0] "{1} 个已派人的工作台断电"
+
+msgid "{1} staffed station is missing input materials"
+msgid_plural "{1} staffed stations are missing input materials"
+msgstr[0] "{1} 个已派人的工作台缺少原料"
+
+msgid "{1} town slave with no jailor assigned"
+msgid_plural "{1} town slaves with no jailor assigned"
+msgstr[0] "{1} 名城镇奴隶未指派狱卒"
+
+msgid "{1} town stock"
+msgstr "{1} 个城镇库存"
+
+msgid "{1} town stock, {2} private"
+msgstr "{1} 个城镇库存，{2} 个私有"
+
+msgid "{1} town stock, {2} private - click to mark all"
+msgstr "{1} 个城镇库存，{2} 个私有 - 点击全部标记"
+
+msgid "{1} tracked"
+msgstr "已追踪 {1} 项"
+
+msgid "{1} turned back from {2}: supply destination is no longer available"
+msgstr "{1} 已从 {2} 折返：补给目的地已不可用"
+
+msgid "{1} unsentenced prisoner waiting (no active steward)"
+msgid_plural "{1} unsentenced prisoners waiting (no active steward)"
+msgstr[0] "{1} 名未判决囚犯等待处理 (无在岗管家)"
+
+msgid "{1} warning"
+msgid_plural "{1} warnings"
+msgstr[0] "{1} 条警告"
+
+msgid "{1} worker cannot reach a station or post"
+msgid_plural "{1} workers cannot reach a station or post"
+msgstr[0] "{1} 名工人无法到达工作台或岗位"
+
+msgid "{1} worker stopped (unpaid wages)"
+msgid_plural "{1} workers stopped (unpaid wages)"
+msgstr[0] "{1} 名工人已停工 (未付工资)"
+
+msgid "{1}/{2} residents · {3}"
+msgstr "{1}/{2} 名居民 · {3}"
+
+msgid "{1}created custom job {2} from preset"
+msgstr "{1}从预设创建了自定义工作 {2}"
+
+msgid "{1}local resident life {2}"
+msgstr "{1}当地居民生活：{2}"
+
+msgid "{1}managed city property opened in {2}"
+msgstr "{1}已在 {2} 开启城市房产管理"
+
+msgid "· Transfer: {1}"
+msgstr "· 转移：{1}"
+
+msgid "· backpack"
+msgstr "· 背包"
+
+msgid "· guard"
+msgstr "· 守卫"
+
+msgid "· needs backpack"
+msgstr "· 需要背包"
+
+msgid "{1}/{2} residents"
+msgstr "{1}/{2} 名居民"
+
+msgid "in prisoner convoy"
+msgstr "在囚犯押送队中"
+
+msgid "owned buildings"
+msgstr "自有建筑"
+
+msgid "marked all boxes in"
+msgstr "已标记以下建筑内的所有箱子："
+
+msgid "marked all town storage boxes as Town stock"
+msgstr "已将城镇全部储物箱标记为城镇库存"
+
+msgid "reverted boxes in"
+msgstr "已还原以下建筑内的箱子："
+
+msgid "reverted town storage boxes to private"
+msgstr "已将城镇储物箱还原为私有"

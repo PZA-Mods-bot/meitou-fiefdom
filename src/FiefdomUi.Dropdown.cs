@@ -324,13 +324,12 @@ sealed partial class FiefdomUi
                         .ThenBy(t => t.Number))
                     {
                         int blockers = tv.HealthAlerts.Count(a => a.Severity == HealthSeverity.Blocker);
-                        string subLbl = tv.IsCityProperty
-                            ? (blockers > 0
-                                ? FiefdomText.T($"City property · {tv.Residents} resident{(tv.Residents == 1 ? "" : "s")} · {blockers} blocker{(blockers == 1 ? "" : "s")}")
-                                : FiefdomText.T($"City property · {tv.Residents} resident{(tv.Residents == 1 ? "" : "s")} · {tv.Region}"))
-                            : (blockers > 0
-                                ? FiefdomText.T($"{tv.Residents}/{tv.Cap} residents · {blockers} blocker{(blockers == 1 ? "" : "s")}")
-                                : FiefdomText.T($"{tv.Residents}/{tv.Cap} residents · {tv.Region}"));
+                        string resPart = tv.IsCityProperty
+                            ? FiefdomText.Plural("City property · {1} resident", "City property · {1} residents", tv.Residents, tv.Residents)
+                            : FiefdomText.T($"{tv.Residents}/{tv.Cap} residents");
+                        string subLbl = blockers > 0
+                            ? $"{resPart} · {FiefdomText.Plural("{1} blocker", "{1} blockers", blockers, blockers)}"
+                            : $"{resPart} · {tv.Region}";
                         list.Add(new DropdownOption(
                             tv.Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
                             tv.Name, subLbl, Selected: s_window?.Town == tv.Number, Alert: blockers > 0));

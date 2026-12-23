@@ -3984,3 +3984,1038 @@ msgstr "Скрывать имена жителей"
 
 msgid "Hides floating overhead names above unselected town residents, animals, and town slaves (your screen only; syncs with Mod Settings)."
 msgstr "Скрывает всплывающие имена над головой невыбранных жителей, животных и рабов города (только на вашем экране; синхронизируется с настройками модов)."
+
+msgid "+ Add duty v"
+msgstr "+ Добавить обязанность v"
+
+msgid "+ Assign by name ({1} eligible) v"
+msgstr "+ Назначить по имени (подходят: {1}) v"
+
+msgid "+ Assign by name ({1} idle) v"
+msgstr "+ Назначить по имени (свободны: {1}) v"
+
+msgid "+ Assign town animal ({1} free) v"
+msgstr "+ Назначить животное (свободны: {1}) v"
+
+msgid "- click to switch between your Fiefdom towns"
+msgstr "- нажмите, чтобы переключиться между городами Fiefdom"
+
+msgid "Add Duty to Custom Job"
+msgstr "Добавить обязанность к своей работе"
+
+msgid "All clear"
+msgstr "Всё в порядке"
+
+msgid "All clear:"
+msgstr "Всё в порядке:"
+
+msgid "All news"
+msgstr "Все новости"
+
+msgid "All races"
+msgstr "Все расы"
+
+msgid "All surplus goods"
+msgstr "Все излишки товаров"
+
+msgid "All town stock ({1} boxes) - click for As marked"
+msgstr "Весь городской запас (ящиков: {1}) - нажмите для «По отметкам»"
+
+msgid "Allow escaped slaves to leave"
+msgstr "Позволять сбежавшим рабам уходить"
+
+msgid "Already added"
+msgstr "Уже добавлено"
+
+msgid "Appoint a Steward on the Settlers tab or sentence prisoners manually under Residents -> Prisoners."
+msgstr "Назначьте управляющего на вкладке «Поселенцы» или выносите приговоры вручную в «Жители -> Заключённые»."
+
+msgid "Assembling prisoner convoy of {1} captive(s) to {2}"
+msgstr "Сбор конвоя заключённых ({1} чел.) в {2}"
+
+msgid "Assign Bed Owners (click to toggle)"
+msgstr "Назначить владельцев койки (нажмите для выбора)"
+
+msgid "Assign a Jailor (or a custom job with Jailor duty) on the Work tab to feed caged slaves and handle escapes."
+msgstr "Назначьте тюремщика (или свою работу с обязанностью тюремщика) на вкладке «Работа», чтобы кормить рабов в клетках и следить за побегами."
+
+msgid "Assign to Post"
+msgstr "Назначить на пост"
+
+msgid "Assign v"
+msgstr "Назначить v"
+
+msgid "At home (caravan)"
+msgstr "Дома (караван)"
+
+msgid "At {1}"
+msgstr "В {1}"
+
+msgid "BLOCKER"
+msgstr "БЛОКЕР"
+
+msgid "Backhaul: None v"
+msgstr "Обратный груз: нет v"
+
+msgid "Backhaul: {1} v"
+msgstr "Обратный груз: {1} v"
+
+msgid "Baseline:"
+msgstr "Основа:"
+
+msgid "Below the reserve target of {1} food units. Add food to town-stock containers or increase farm/cooking output."
+msgstr "Ниже целевого запаса в {1} ед. еды. Пополните ящики городского запаса или увеличьте производство еды."
+
+msgid "Brings back any surplus above reserve"
+msgstr "Привозит обратно любые излишки сверх резерва"
+
+msgid "Build more beds in a residents' home or raise housing capacity so arriving settler groups fit."
+msgstr "Постройте больше коек в домах жителей или увеличьте вместимость жилья для прибывающих поселенцев."
+
+msgid "By building ({1}) v"
+msgstr "По зданиям ({1}) v"
+
+msgid "Cages"
+msgstr "Клетки"
+
+msgid "Cancel transfer"
+msgstr "Отменить перевод"
+
+msgid "Cancelled transfer of {1}"
+msgstr "Отменён перевод: {1}"
+
+msgid "Cannot reach station"
+msgstr "Нет пути к рабочему месту"
+
+msgid "Captured"
+msgstr "В плену"
+
+msgid "Caravan {1} Backhaul Goods"
+msgstr "Обратный груз каравана {1}"
+
+msgid "Caravan {1} Route"
+msgstr "Маршрут каравана {1}"
+
+msgid "Caravan {1} route set to {2}{3}"
+msgstr "Маршрут каравана {1} установлен на {2}{3}"
+
+msgid "Caravan: {1}"
+msgstr "Караван: {1}"
+
+msgid "Carrying out execution"
+msgstr "Приводит приговор в исполнение"
+
+msgid "Chasing intruder"
+msgstr "Преследует нарушителя"
+
+msgid "Check generators or batteries for: {1}."
+msgstr "Проверьте генераторы или батареи для: {1}."
+
+msgid "Choose Caravan Destination"
+msgstr "Выберите пункт назначения каравана"
+
+msgid "Choose Custom Job Baseline"
+msgstr "Выберите основу для своей работы"
+
+msgid "Choose Guard Captain"
+msgstr "Выберите капитана стражи"
+
+msgid "Choose Prisoner Sentence"
+msgstr "Выберите приговор заключённому"
+
+msgid "Choose Road Patrol Destination"
+msgstr "Выберите пункт назначения дорожного патруля"
+
+msgid "Choose Town Steward"
+msgstr "Выберите управляющего городом"
+
+msgid "Choose a building to toggle all boxes inside between Town stock and As marked."
+msgstr "Выберите здание, чтобы переключить все ящики внутри между городским запасом и отметками."
+
+msgid "Choose surplus goods to haul back from the destination town"
+msgstr "Выберите излишки товаров для обратной перевозки из города назначения"
+
+msgid "Choose v"
+msgstr "Выбрать v"
+
+msgid "Choose which organic residents may use this bed"
+msgstr "Выберите, какие живые жители могут пользоваться этой койкой"
+
+msgid "City Property"
+msgstr "Городская собственность"
+
+msgid "City Property · {1}"
+msgstr "Городская собственность · {1}"
+
+msgid "City locals and passing travelers shop at indoor public counters."
+msgstr "Местные жители и прохожие путники покупают товары за открытыми прилавками внутри зданий."
+
+msgid "City property"
+msgstr "Городская собственность"
+
+msgid "City property · {1} resident"
+msgid_plural "City property · {1} residents"
+msgstr[0] "Городская собственность · {1} житель"
+msgstr[1] "Городская собственность · {1} жителя"
+msgstr[2] "Городская собственность · {1} жителей"
+
+msgid "Could not save preset."
+msgstr "Не удалось сохранить шаблон."
+
+msgid "Create Custom Job From Preset"
+msgstr "Создать свою работу из шаблона"
+
+msgid "Crime"
+msgstr "Преступность"
+
+msgid "Currently queued: {1}"
+msgstr "Сейчас в очереди: {1}"
+
+msgid "Custom rate"
+msgstr "Особая ставка"
+
+msgid "DISPLAY & VISUAL CALM (YOUR SCREEN)"
+msgstr "ОТОБРАЖЕНИЕ И СПОКОЙСТВИЕ ЭКРАНА"
+
+msgid "Daily net estimate"
+msgstr "Оценка чистого дохода в день"
+
+msgid "Delete Saved Preset"
+msgstr "Удалить сохранённый шаблон"
+
+msgid "Delete preset v"
+msgstr "Удалить шаблон v"
+
+msgid "Delivering meals"
+msgstr "Разносит еду"
+
+msgid "Disabled (keep locally)"
+msgstr "Отключено (держать здесь)"
+
+msgid "Do not auto-transfer overflow prisoners"
+msgstr "Не переводить лишних заключённых автоматически"
+
+msgid "Drag to move window"
+msgstr "Перетащите, чтобы сдвинуть окно"
+
+msgid "Economy"
+msgstr "Экономика"
+
+msgid "Economy & Stock"
+msgstr "Экономика и запасы"
+
+msgid "Escorting caravan"
+msgstr "Сопровождает караван"
+
+msgid "Every non-armory storage box in this town will become Town stock so residents, porters, and workers can use it. You can still mark individual boxes private afterwards."
+msgstr "Каждый не оружейный ящик в этом городе станет городским запасом для жителей, носильщиков и рабочих. Отдельные ящики потом можно снова оставить себе."
+
+msgid "Excluded (click to include)"
+msgstr "Исключено (нажмите для включения)"
+
+msgid "Execute caught runaways"
+msgstr "Казнить пойманных беглецов"
+
+msgid "Feeding prisoners"
+msgstr "Кормит заключённых"
+
+msgid "Fetching first aid kit"
+msgstr "Идёт за аптечкой"
+
+msgid "Fetching repair kit"
+msgstr "Идёт за ремкомплектом"
+
+msgid "Fighting"
+msgstr "В бою"
+
+msgid "Filter Allowed Races"
+msgstr "Фильтр допущенных рас"
+
+msgid "Filter Town News"
+msgstr "Фильтр новостей города"
+
+msgid "Follows town caravan setting"
+msgstr "Использует общие настройки каравана города"
+
+msgid "Friendly NPC towns"
+msgstr "Дружественные города"
+
+msgid "Getting food"
+msgstr "Идёт за едой"
+
+msgid "Global default"
+msgstr "Общее по умолчанию"
+
+msgid "Guard captain"
+msgstr "Капитан стражи"
+
+msgid "Guard captain: {1}"
+msgstr "Капитан стражи: {1}"
+
+msgid "Guarding {1}"
+msgstr "Охраняет {1}"
+
+msgid "Guards carry out execution"
+msgstr "Стража проводит казнь"
+
+msgid "Guards execute unsentenced prisoners"
+msgstr "Стража казнит неосуждённых заключённых"
+
+msgid "Guards, medics, and residents have no spare first aid kits in town stock to resupply after fights."
+msgstr "У стражи, медиков и жителей нет запасных аптечек в городском запасе для пополнения после боёв."
+
+msgid "HELD"
+msgstr "В РЕЗЕРВЕ"
+
+msgid "Hamlet"
+msgstr "Деревенька"
+
+msgid "Hauling / tidying"
+msgstr "Переноска и уборка"
+
+msgid "Hauling around town"
+msgstr "Носит вещи по городу"
+
+msgid "Hauling captive"
+msgstr "Несёт пленника"
+
+msgid "Heading to {1}"
+msgstr "Направляется в {1}"
+
+msgid "Healing in bed"
+msgstr "Лечится в койке"
+
+msgid "Held indefinitely"
+msgstr "Держать бессрочно"
+
+msgid "Hides floating overhead names above unselected town residents, guards, merchants, town animals, and town slaves (your own squad members still show)."
+msgstr "Скрывает имена над головой невыбранных жителей, стражи, торговцев, животных и рабов города (ваш отряд по-прежнему виден)."
+
+msgid "Hides unselected town residents, guards, merchants, town animals, and town slaves' blue dots on your world map (selected characters still show)."
+msgstr "Скрывает синие точки невыбранных жителей, стражи, торговцев, животных и рабов на карте мира (выбранные персонажи всё равно видны)."
+
+msgid "Hold indefinitely"
+msgstr "Держать бессрочно"
+
+msgid "How the town handles a resident caught committing a crime."
+msgstr "Как город поступает с жителем, пойманным на преступлении."
+
+msgid "ITEM / POOL"
+msgstr "ПРЕДМЕТ / ЗАПАС"
+
+msgid "Idle (no post)"
+msgstr "Без дела (нет поста)"
+
+msgid "In transit"
+msgstr "В пути"
+
+msgid "Included (click to remove)"
+msgstr "Включено (нажмите для исключения)"
+
+msgid "Inspect"
+msgstr "Осмотреть"
+
+msgid "Inter-town supply · {1}m"
+msgstr "Межгородская поставка · {1}м"
+
+msgid "Jailors enslave this prisoner"
+msgstr "Тюремщики обращают этого заключённого в рабство"
+
+msgid "Job slots stay reserved until you unassign or evict them on the Residents tab."
+msgstr "Рабочие места остаются занятыми, пока вы не снимете их с поста или не выселите на вкладке «Жители»."
+
+msgid "Keep caged until changed"
+msgstr "Держать в клетке до изменения решения"
+
+msgid "Keep caged until you decide"
+msgstr "Держать в клетке до вашего решения"
+
+msgid "Keep roofs closed for town residents"
+msgstr "Держать крыши закрытыми для жителей города"
+
+msgid "Kept out"
+msgstr "Не допускаются"
+
+msgid "LAW, DEFENSE & LEADERSHIP"
+msgstr "ЗАКОН, ОБОРОНА И РУКОВОДСТВО"
+
+msgid "Law & Defense"
+msgstr "Закон и оборона"
+
+msgid "Leader"
+msgstr "Лидер"
+
+msgid "Leave fallen hostiles untouched"
+msgstr "Не трогать павших врагов"
+
+msgid "Lets hungry residents buy meals from staffed town food counters with their earned wages and gather at public seating during evening off-shift hours (18:00 to 23:00). Yields immediately to companion mod errands, shifts, and musters."
+msgstr "Позволяет голодным жителям покупать еду за прилавками города на заработанные деньги и собираться на общественных сиденьях вечером после смены (с 18:00 до 23:00). Немедленно уступает поручениям других модов, сменам и сборам."
+
+msgid "Load preset ({1}) v"
+msgstr "Загрузить шаблон ({1}) v"
+
+msgid "Local life: Off"
+msgstr "Местная жизнь: выкл."
+
+msgid "Local life: On"
+msgstr "Местная жизнь: вкл."
+
+msgid "Loot the Fallen"
+msgstr "Обыск павших"
+
+msgid "Low food in town stock ({1} units for {2} residents)"
+msgstr "Мало еды в городском запасе ({1} ед. на {2} жит.)"
+
+msgid "MULTIPLAYER PERMISSIONS"
+msgstr "ПРАВА В СЕТЕВОЙ ИГРЕ"
+
+msgid "Make city property"
+msgstr "Сделать городской собственностью"
+
+msgid "Manage your owned buildings in this settlement as a scoped Fiefdom property (residents, work posts, shops, storage, and porters; no guards, settlers, or town laws)."
+msgstr "Управляйте купленными зданиями в этом поселении как городской собственностью Fiefdom (жители, рабочие места, лавки, склад и носильщики; без стражи, поселенцев и законов)."
+
+msgid "March this enslaved worker to a sister Fiefdom town under guard escort"
+msgstr "Отправить этого раба в другой город Fiefdom под охраной"
+
+msgid "Mark all Town stock"
+msgstr "Отметить всё городским запасом"
+
+msgid "Mark all storage boxes in {1} as Town stock?"
+msgstr "Отметить все ящики в {1} как городской запас?"
+
+msgid "Mark all town boxes..."
+msgstr "Отметить все ящики города..."
+
+msgid "Mark every non-armory storage box in this town as Town stock (asks confirmation first)."
+msgstr "Отметить каждый не оружейный ящик в этом городе как городской запас (сначала спросит подтверждение)."
+
+msgid "Member"
+msgstr "Участник"
+
+msgid "Members: Allowed"
+msgstr "Участники: разрешено"
+
+msgid "Missing in town stock: {1}."
+msgstr "Нет в городском запасе: {1}."
+
+msgid "Musters guards and turrets toward raids; right-click any character to appoint too."
+msgstr "Созывает стражу и стрелков при набегах; можно также назначить через правую кнопку по персонажу."
+
+msgid "NOTE"
+msgstr "ЗАМЕТКА"
+
+msgid "Nearest friendly town (automatic)"
+msgstr "Ближайший дружественный город (авто)"
+
+msgid "No backhaul (one-way supply)"
+msgstr "Без обратного груза (в одну сторону)"
+
+msgid "No choices available."
+msgstr "Нет доступных вариантов."
+
+msgid "No choices match your search."
+msgstr "Ничего не найдено по запросу."
+
+msgid "No first aid kits in town stock"
+msgstr "В городском запасе нет аптечек"
+
+msgid "No food left in town stock"
+msgstr "В городском запасе не осталось еды"
+
+msgid "No free cages · {1}m"
+msgstr "Нет свободных клеток · {1}м"
+
+msgid "No indoor storage boxes found in buildings yet."
+msgstr "В зданиях пока не найдено ящиков."
+
+msgid "No matching town-stock storage has room for output from: {1}. Mark a matching storage box as Town stock."
+msgstr "Нет подходящего ящика городского запаса со свободным местом для продукции: {1}. Отметьте подходящий ящик как городской запас."
+
+msgid "No news lines match your filter."
+msgstr "Ни одна запись не подходит под фильтр."
+
+msgid "No races match your filter."
+msgstr "Ни одна раса не подходит под фильтр."
+
+msgid "No road (hold at home)"
+msgstr "Без дороги (ждать дома)"
+
+msgid "No robot repair kits in town stock"
+msgstr "В городском запасе нет ремкомплектов"
+
+msgid "No setup blockers, stalled stations, or missing supplies."
+msgstr "Нет проблем с настройкой, простаивающих станков или нехватки припасов."
+
+msgid "No stock pools match your search."
+msgstr "Ни один запас не подходит под поиск."
+
+msgid "No storage boxes marked as Town stock"
+msgstr "Нет ящиков, отмеченных как городской запас"
+
+msgid "No town-stock reserves tracked yet."
+msgstr "Запасы городского склада пока не отслеживаются."
+
+msgid "Nobody lives here. Press to let residents move in, one per bed (guardhouses and guest inns are unavailable in city properties)."
+msgstr "Здесь никто не живёт. Нажмите, чтобы поселить жителей, по одному на койку (казармы и гостиницы недоступны в городской собственности)."
+
+msgid "None (remove guard captain)"
+msgstr "Нет (снять капитана стражи)"
+
+msgid "None (remove steward)"
+msgstr "Нет (снять управляющего)"
+
+msgid "Not enough cats at day change. Unpaid workers stop working and leave after three unpaid days."
+msgstr "Недостаточно катов при смене дня. Неоплаченные работники останавливаются и уходят через три дня без оплаты."
+
+msgid "Off shift"
+msgstr "Не на смене"
+
+msgid "Off shift (until {1}:00)"
+msgstr "Не на смене (до {1}:00)"
+
+msgid "Offloading extra items"
+msgstr "Разгружает лишние вещи"
+
+msgid "Only faction Owner or Leaders may stop a city property."
+msgstr "Только владелец или лидеры фракции могут отключить городскую собственность."
+
+msgid "Only faction Owner or Leaders may stop a town."
+msgstr "Только владелец или лидеры фракции могут остановить город."
+
+msgid "Open the Fiefdom window for your owned buildings in this settlement."
+msgstr "Открыть окно Fiefdom для ваших зданий в этом поселении."
+
+msgid "Output full (needs storage)"
+msgstr "Выход полон (нужен склад)"
+
+msgid "Overflow Prison Camp"
+msgstr "Запасной лагерь для заключённых"
+
+msgid "Overflow prison camp"
+msgstr "Запасной лагерь"
+
+msgid "Overflow prisoner camp set to {1}"
+msgstr "Запасной лагерь заключённых установлен: {1}"
+
+msgid "Overflow prisoner transfer camp cleared"
+msgstr "Запасной лагерь заключённых сброшен"
+
+msgid "Owned buildings only"
+msgstr "Только купленные здания"
+
+msgid "Owner and Leaders can always manage every town. Turn this on to let regular faction Members edit jobs, policies, and storage in this town."
+msgstr "Владелец и лидеры всегда управляют любым городом. Включите, чтобы обычные участники фракции могли менять работы, законы и склады в этом городе."
+
+msgid "Partial"
+msgstr "Частично"
+
+msgid "Patrolling town"
+msgstr "Патрулирует город"
+
+msgid "Per-property shift wage for workstations, town roles, and custom jobs inside your owned buildings."
+msgstr "Плата за смену для рабочих мест, ролей и своих работ внутри ваших зданий в этом городе."
+
+msgid "Pick a resident in town to serve as Steward"
+msgstr "Выберите жителя города на должность управляющего"
+
+msgid "Pick a resident to serve as Guard Captain and muster defenses during raids."
+msgstr "Выберите жителя на должность капитана стражи для сбора защитников при набегах."
+
+msgid "Picks closest friendly market"
+msgstr "Выбирает ближайший дружественный рынок"
+
+msgid "Prisoner convoy aborted: {1}"
+msgstr "Конвой заключённых отменён: {1}"
+
+msgid "Prisoner convoy arrived with {1}, but no free cage remained"
+msgstr "Конвой заключённых доставил {1}, но свободных клеток не осталось"
+
+msgid "Prisoner convoy departed for {1} with {2} captive(s)"
+msgstr "Конвой заключённых отправился в {1} ({2} чел.)"
+
+msgid "Prisoner convoy escorts returned from {1}"
+msgstr "Охрана конвоя заключённых вернулась из {1}"
+
+msgid "Prisoner convoy to {1} lost its escorts on the road ({2} captive(s) escaped)"
+msgstr "Конвой заключённых в {1} потерял охрану в пути (сбежали: {2})"
+
+msgid "Prisoners With No Steward"
+msgstr "Заключённые без управляющего"
+
+msgid "Property window"
+msgstr "Окно собственности"
+
+msgid "Queued v"
+msgstr "В очереди v"
+
+msgid "Queued {1} for prisoner transfer to {2}"
+msgstr "{1} поставлен(а) в очередь на перевод в {2}"
+
+msgid "RIGHT NOW"
+msgstr "СЕЙЧАС"
+
+msgid "Re-cage escaping slaves"
+msgstr "Возвращать беглых рабов в клетки"
+
+msgid "Received {1} supply item(s) from {2}"
+msgstr "Получено {1} ед. припасов из {2}"
+
+msgid "Received {1} transferred captive(s) from {2}"
+msgstr "Принято {1} переведённых пленников из {2}"
+
+msgid "Recruitment is open, but no building is marked as a home"
+msgstr "Набор открыт, но ни одно здание не отмечено как жильё"
+
+msgid "Recruitment is open, but no free beds remain"
+msgstr "Набор открыт, но свободных коек не осталось"
+
+msgid "Release immediately"
+msgstr "Отпустить немедленно"
+
+msgid "Release unsentenced prisoners"
+msgstr "Отпускать неосуждённых заключённых"
+
+msgid "Released after 15 game days"
+msgstr "Освобождать через 15 игровых дней"
+
+msgid "Released after 30 game days"
+msgstr "Освобождать через 30 игровых дней"
+
+msgid "Repeated pathfinding failures for: {1}. Check locked doors, blocked stairs, or cramped furniture."
+msgstr "Повторные сбои пути для: {1}. Проверьте закрытые двери, лестницы и тесноту мебели."
+
+msgid "Requires Allow slavery on"
+msgstr "Требует включённого рабства"
+
+msgid "Residents live here, one per bed (robots need no bed). Press to house nobody (guardhouses and guest inns are unavailable in city properties)."
+msgstr "Здесь живут жители, по одному на койку (роботам койка не нужна). Нажмите, чтобы освободить (казармы и гостиницы недоступны в городской собственности)."
+
+msgid "Restocking shop"
+msgstr "Пополняет прилавок"
+
+msgid "Returns empty after delivery"
+msgstr "Возвращается пустым после доставки"
+
+msgid "Road patrol"
+msgstr "Дорожный патруль"
+
+msgid "Route: {1} v"
+msgstr "Маршрут: {1} v"
+
+msgid "Runaway Slaves Policy"
+msgstr "Политика к беглым рабам"
+
+msgid "STOCK"
+msgstr "ЗАПАС"
+
+msgid "STOCK & RESERVES BREAKDOWN"
+msgstr "ЗАПАСЫ И РЕЗЕРВЫ"
+
+msgid "STORAGE & BATCH CONTROLS"
+msgstr "СКЛАДЫ И МАССОВЫЕ НАСТРОЙКИ"
+
+msgid "SURPLUS"
+msgstr "ИЗЛИШЕК"
+
+msgid "Save preset"
+msgstr "Сохранить шаблон"
+
+msgid "Save this custom job's town-wide duties as a cross-save preset."
+msgstr "Сохранить общие обязанности этой работы как шаблон для всех сохранений."
+
+msgid "Saved preset '{1}' ({2} duties)."
+msgstr "Сохранён шаблон «{1}» (обязанностей: {2})."
+
+msgid "Saved preset '{1}' ({2} duties; {3} site-specific omitted)."
+msgstr "Сохранён шаблон «{1}» (обязанностей: {2}; пропущено привязанных: {3})."
+
+msgid "Scope"
+msgstr "Область"
+
+msgid "Select a building with beds and set Lives here: Residents so arriving settlers can move in."
+msgstr "Выберите здание с койками и поставьте «Живут здесь: Жители», чтобы прибывающие поселенцы могли заселиться."
+
+msgid "Send this prisoner to a sister Fiefdom town via escorted prisoner convoy"
+msgstr "Отправить этого заключённого в другой город Fiefdom под охраной"
+
+msgid "Serve until manually freed"
+msgstr "Служить до ручного освобождения"
+
+msgid "Set destination or inter-town supply route for Caravan {1}"
+msgstr "Задать пункт назначения или маршрут снабжения для каравана {1}"
+
+msgid "Settings"
+msgstr "Настройки"
+
+msgid "Settler arrivals, wages, shifts, and town jobs stop here. Your saved building rules and storage marks stay if you turn it back on later."
+msgstr "Прибытие поселенцев, зарплаты, смены и работы здесь остановятся. Сохранённые правила зданий и метки складов останутся, если вы снова включите город."
+
+msgid "Slavery is off in Law & Defense"
+msgstr "Рабство выключено в разделе «Закон и оборона»"
+
+msgid "Slaves Go Free After"
+msgstr "Освобождение рабов через"
+
+msgid "Stalled"
+msgstr "Простаивает"
+
+msgid "Stalled ({1})"
+msgstr "Простаивает ({1})"
+
+msgid "Steward or town policy decides"
+msgstr "Решает управляющий или закон города"
+
+msgid "Stewarding town"
+msgstr "Управляет городом"
+
+msgid "Stop being a town..."
+msgstr "Перестать быть городом..."
+
+msgid "Stop city property"
+msgstr "Отключить собственность"
+
+msgid "Stop city property..."
+msgstr "Отключить собственность..."
+
+msgid "Stop managing city property in {1}?"
+msgstr "Перестать управлять собственностью в {1}?"
+
+msgid "Stop {1} being a Fiefdom town?"
+msgstr "Перестать считать {1} городом Fiefdom?"
+
+msgid "Stopped (unpaid)"
+msgstr "Остановлен (не оплачено)"
+
+msgid "Stops unselected Fiefdom residents, guards, merchants, town animals, and town slaves from opening building interiors when they walk indoors (your own squad members still open interiors). Requires a MeitouClient build with AddInteriorOpenerFilter."
+msgstr "Не даёт невыбранным жителям, страже, торговцам, животным и рабам Fiefdom открывать интерьеры зданий при входе (ваш отряд по-прежнему открывает их). Требует сборку MeitouClient с AddInteriorOpenerFilter."
+
+msgid "Stops unselected town residents from popping building roofs open when they walk indoors (waiting for a MeitouClient build with AddInteriorOpenerFilter)."
+msgstr "Не даёт невыбранным жителям открывать крыши зданий при входе (ожидается сборка MeitouClient с AddInteriorOpenerFilter)."
+
+msgid "Stops unselected town residents, guards, merchants, town animals, and town slaves from popping building roofs open when they walk indoors (your own squad still opens interiors)."
+msgstr "Не даёт невыбранным жителям, страже, торговцам, животным и рабам открывать крыши при входе в здания (ваш отряд по-прежнему открывает их)."
+
+msgid "Strip all items into town stock"
+msgstr "Забрать всё в городской запас"
+
+msgid "Strip weapons and armor into town stock"
+msgstr "Забрать оружие и броню в городской запас"
+
+msgid "Supply into town stock · {1}m"
+msgstr "Поставка в городской запас · {1}м"
+
+msgid "Supplying armory"
+msgstr "Пополняет оружейную"
+
+msgid "Switch Fiefdom Town"
+msgstr "Переключить город Fiefdom"
+
+msgid "Syncs with Mod Settings"
+msgstr "Синхронизировано с настройками модов"
+
+msgid "TOWN HEALTH"
+msgstr "СОСТОЯНИЕ ГОРОДА"
+
+msgid "TOWN LIFE"
+msgstr "ГОРОДСКАЯ ЖИЗНЬ"
+
+msgid "TOWN STATUS"
+msgstr "СТАТУС ГОРОДА"
+
+msgid "Tending animals"
+msgstr "Ухаживает за животными"
+
+msgid "Tending shop counter"
+msgstr "Работает за прилавком"
+
+msgid "Tidying ground items"
+msgstr "Убирает вещи с земли"
+
+msgid "Toggle Building Boxes as Town Stock"
+msgstr "Переключить ящики здания как городской запас"
+
+msgid "Toggle category"
+msgstr "Переключить категорию"
+
+msgid "Town Law Policy"
+msgstr "Городские законы"
+
+msgid "Town buildings & posts"
+msgstr "Здания и посты города"
+
+msgid "Town default"
+msgstr "По умолчанию для города"
+
+msgid "Town workers cannot use private boxes inside: {1}. Mark the building as Town stock or flip the boxes inside."
+msgstr "Работники не могут пользоваться личными ящиками внутри: {1}. Отметьте здание или ящики внутри как городской запас."
+
+msgid "Town-wide duties"
+msgstr "Обязанности по всему городу"
+
+msgid "Townspeople eat, haul, and craft using Town stock boxes only. Private boxes stay untouched for your squad."
+msgstr "Горожане едят, носят и мастерят только из ящиков городского запаса. Личные ящики остаются нетронутыми для вашего отряда."
+
+msgid "Townspeople eat, haul, and work only from boxes marked Town stock (or inside a storehouse building). Select a storage box or building and mark it as Town stock."
+msgstr "Горожане едят, носят и работают только из ящиков городского запаса (или внутри склада). Отметьте ящик или здание как городской запас."
+
+msgid "Townspeople have {1} food units in town stock for {2} organic residents. Starving residents stop working and leave town."
+msgstr "У горожан осталось {1} ед. еды в городском запасе на {2} живых жителей. Голодающие перестают работать и уходят."
+
+msgid "Transfer Prisoner to Camp"
+msgstr "Перевести заключённого в лагерь"
+
+msgid "Transfer Slave to Camp"
+msgstr "Перевести раба в лагерь"
+
+msgid "Transfer v"
+msgstr "Перевести v"
+
+msgid "Treating wounded"
+msgstr "Лечит раненых"
+
+msgid "Turn off Fiefdom management for this outpost (asks confirmation first)."
+msgstr "Выключить управление Fiefdom для этого аванпоста (сначала спросит подтверждение)."
+
+msgid "Turn off Fiefdom management for your owned buildings in this settlement (asks confirmation first)."
+msgstr "Выключить управление Fiefdom для ваших зданий в этом поселении (сначала спросит подтверждение)."
+
+msgid "Turning off Fiefdom for this city property stops wages, shifts, and jobs inside your owned buildings here. Saved building rules and storage marks stay if you turn it back on later."
+msgstr "Отключение Fiefdom для этой городской собственности остановит зарплаты, смены и работы внутри ваших зданий здесь. Правила и метки складов сохранятся."
+
+msgid "Turning off Fiefdom for this outpost stops settler arrivals, shifts, wages, and town management here. Your saved rules, storage marks, and settings are kept if you turn it back on later."
+msgstr "Отключение Fiefdom для этого аванпоста остановит прибытие поселенцев, смены, зарплаты и управление здесь. Правила, метки складов и настройки сохранятся."
+
+msgid "Unconscious"
+msgstr "Без сознания"
+
+msgid "Unloaded"
+msgstr "Выгружен"
+
+msgid "Use town default destination"
+msgstr "Использовать пункт города по умолчанию"
+
+msgid "View"
+msgstr "Обзор"
+
+msgid "WAGES & INN PRICING"
+msgstr "ЗАРПЛАТЫ И ЦЕНЫ ГОСТИНИЦЫ"
+
+msgid "WARN"
+msgstr "ВНИМАНИЕ"
+
+msgid "WORKER WAGES"
+msgstr "ЗАРПЛАТА РАБОТНИКОВ"
+
+msgid "Wages, shifts, and jobs inside your owned buildings stop here. Saved building rules and storage marks stay if you turn it back on later."
+msgstr "Зарплаты, смены и работы внутри ваших зданий здесь остановятся. Сохранённые правила и метки складов останутся при повторном включении."
+
+msgid "Waiting for power"
+msgstr "Ждёт энергию"
+
+msgid "Waiting on {1}"
+msgstr "Ждёт: {1}"
+
+msgid "Watching cages"
+msgstr "Охраняет клетки"
+
+msgid "Watching town animals"
+msgstr "Присматривает за животными города"
+
+msgid "Weapons & armor"
+msgstr "Оружие и броня"
+
+msgid "Welcome"
+msgstr "Допущены"
+
+msgid "When local cages fill up, escort excess prisoners and slaves to this sister town whenever it has free cages."
+msgstr "Когда местные клетки заполняются, отправлять лишних заключённых и рабов в этот город, если там есть свободные клетки."
+
+msgid "Working at {1}"
+msgstr "Работает: {1}"
+
+msgid "Working: {1}"
+msgstr "Работает: {1}"
+
+msgid "Your town"
+msgstr "Ваш город"
+
+msgid "Your town has {1} robotic residents or animals and 0 skeleton repair kits in town stock."
+msgstr "У вас в городе {1} роботов-жителей или животных и 0 ремкомплектов скелета в городском запасе."
+
+msgid "Your towns (supply route)"
+msgstr "Ваши города (снабжение)"
+
+msgid "{1} (+{2} more)"
+msgstr "{1} (ещё +{2})"
+
+msgid "{1} ({2} towns) v"
+msgstr "{1} (городов: {2}) v"
+
+msgid "{1} blocker"
+msgid_plural "{1} blockers"
+msgstr[0] "{1} блокер"
+msgstr[1] "{1} блокера"
+msgstr[2] "{1} блокеров"
+
+msgid "{1} broke free from the prisoner convoy on the road"
+msgstr "{1} освободился(-лась) из конвоя заключённых в пути"
+
+msgid "{1} building holds storage boxes (pick By building to toggle one)."
+msgid_plural "{1} buildings hold storage boxes (pick By building to toggle one)."
+msgstr[0] "{1} здание содержит ящики (выберите «По зданиям» для переключения)."
+msgstr[1] "{1} здания содержат ящики (выберите «По зданиям» для переключения)."
+msgstr[2] "{1} зданий содержат ящики (выберите «По зданиям» для переключения)."
+
+msgid "{1} delivered {2} supply item(s) to {3}"
+msgstr "{1} доставил(а) {2} ед. припасов в {3}"
+
+msgid "{1} duties"
+msgstr "Обязанности: {1}"
+
+msgid "{1} duties{2}{3}"
+msgstr "Обязанности: {1}{2}{3}"
+
+msgid "{1} free cage(s) · {2}m"
+msgstr "Свободных клеток: {1} · {2}м"
+
+msgid "{1} left {2} item(s) packed: no room in town stock"
+msgstr "{1} оставил(а) {2} ед. в рюкзаке: нет места в городском запасе"
+
+msgid "{1} loaded {2} backhaul item(s) for {3}"
+msgstr "{1} загрузил(а) {2} ед. обратного груза для {3}"
+
+msgid "{1} note"
+msgid_plural "{1} notes"
+msgstr[0] "{1} заметка"
+msgstr[1] "{1} заметки"
+msgstr[2] "{1} заметок"
+
+msgid "{1} private"
+msgstr "Личных: {1}"
+
+msgid "{1} private box inside an active workshop"
+msgid_plural "{1} private boxes inside active workshops"
+msgstr[0] "{1} личный ящик в рабочей мастерской"
+msgstr[1] "{1} личных ящика в рабочих мастерских"
+msgstr[2] "{1} личных ящиков в рабочих мастерских"
+
+msgid "{1} resident enslaved or missing"
+msgid_plural "{1} residents enslaved or missing"
+msgstr[0] "{1} житель порабощён или пропал"
+msgstr[1] "{1} жителя порабощено или пропало"
+msgstr[2] "{1} жителей порабощено или пропало"
+
+msgid "{1} resident missing from town"
+msgid_plural "{1} residents missing from town"
+msgstr[0] "{1} житель пропал из города"
+msgstr[1] "{1} жителя пропало из города"
+msgstr[2] "{1} жителей пропало из города"
+
+msgid "{1} staffed station has full output"
+msgid_plural "{1} staffed stations have full output"
+msgstr[0] "{1} занятый станок с полным выходом"
+msgstr[1] "{1} занятых станка с полным выходом"
+msgstr[2] "{1} занятых станков с полным выходом"
+
+msgid "{1} staffed station has no power"
+msgid_plural "{1} staffed stations have no power"
+msgstr[0] "{1} занятый станок без энергии"
+msgstr[1] "{1} занятых станка без энергии"
+msgstr[2] "{1} занятых станков без энергии"
+
+msgid "{1} staffed station is missing input materials"
+msgid_plural "{1} staffed stations are missing input materials"
+msgstr[0] "{1} занятый станок без сырья"
+msgstr[1] "{1} занятых станка без сырья"
+msgstr[2] "{1} занятых станков без сырья"
+
+msgid "{1} town slave with no jailor assigned"
+msgid_plural "{1} town slaves with no jailor assigned"
+msgstr[0] "{1} городской раб без назначенного тюремщика"
+msgstr[1] "{1} городских раба без назначенного тюремщика"
+msgstr[2] "{1} городских рабов без назначенного тюремщика"
+
+msgid "{1} town stock"
+msgstr "Городского запаса: {1}"
+
+msgid "{1} town stock, {2} private"
+msgstr "Городского запаса: {1}, личных: {2}"
+
+msgid "{1} town stock, {2} private - click to mark all"
+msgstr "Городского запаса: {1}, личных: {2} - нажмите, чтобы отметить все"
+
+msgid "{1} tracked"
+msgstr "Отслеживается: {1}"
+
+msgid "{1} turned back from {2}: supply destination is no longer available"
+msgstr "{1} повернул(а) обратно из {2}: пункт снабжения больше недоступен"
+
+msgid "{1} unsentenced prisoner waiting (no active steward)"
+msgid_plural "{1} unsentenced prisoners waiting (no active steward)"
+msgstr[0] "{1} неосуждённый заключённый ждёт (нет активного управляющего)"
+msgstr[1] "{1} неосуждённых заключённых ждут (нет активного управляющего)"
+msgstr[2] "{1} неосуждённых заключённых ждут (нет активного управляющего)"
+
+msgid "{1} warning"
+msgid_plural "{1} warnings"
+msgstr[0] "{1} предупреждение"
+msgstr[1] "{1} предупреждения"
+msgstr[2] "{1} предупреждений"
+
+msgid "{1} worker cannot reach a station or post"
+msgid_plural "{1} workers cannot reach a station or post"
+msgstr[0] "{1} работник не может дойти до поста"
+msgstr[1] "{1} работника не могут дойти до поста"
+msgstr[2] "{1} работников не могут дойти до поста"
+
+msgid "{1} worker stopped (unpaid wages)"
+msgid_plural "{1} workers stopped (unpaid wages)"
+msgstr[0] "{1} работник остановлен (не оплачено)"
+msgstr[1] "{1} работника остановлены (не оплачено)"
+msgstr[2] "{1} работников остановлены (не оплачено)"
+
+msgid "{1}/{2} residents · {3}"
+msgstr "{1}/{2} жит. · {3}"
+
+msgid "{1}created custom job {2} from preset"
+msgstr "{1}создал(а) свою работу {2} из шаблона"
+
+msgid "{1}local resident life {2}"
+msgstr "{1}местная жизнь жителей: {2}"
+
+msgid "{1}managed city property opened in {2}"
+msgstr "{1}городская собственность открыта в {2}"
+
+msgid "· Transfer: {1}"
+msgstr "· Перевод: {1}"
+
+msgid "· backpack"
+msgstr "· рюкзак"
+
+msgid "· guard"
+msgstr "· страж"
+
+msgid "· needs backpack"
+msgstr "· нужен рюкзак"
+
+msgid "{1}/{2} residents"
+msgstr "{1}/{2} жит."
+
+msgid "in prisoner convoy"
+msgstr "в конвое заключённых"
+
+msgid "owned buildings"
+msgstr "ваши здания"
+
+msgid "marked all boxes in"
+msgstr "отметил(а) все ящики в"
+
+msgid "marked all town storage boxes as Town stock"
+msgstr "отметил(а) все ящики города как городской запас"
+
+msgid "reverted boxes in"
+msgstr "снял(а) общую метку с ящиков в"
+
+msgid "reverted town storage boxes to private"
+msgstr "вернул(а) все ящики города в личные"

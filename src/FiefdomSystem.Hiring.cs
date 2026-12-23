@@ -59,7 +59,7 @@ public sealed partial class FiefdomSystem
 
     /// <summary>
     /// Whether <paramref name="character"/> is a Fiefdom townsperson who can be hired through dialogue (alive, awake, not lent from another mod,
-    /// and not already from the player's own squad — those reclaim for free).
+    /// and not already from the player's own squad; those reclaim for free).
     /// </summary>
     bool CanHireTownsperson(World world, CharacterId character, out int slot, out CharacterCold cold, out Resident resident)
     {

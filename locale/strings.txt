@@ -1318,3 +1318,500 @@ Hide town residents' overhead names ¦ Скрывать имена жителе�
 Hides floating overhead names above unselected Fiefdom residents, guards, merchants, town animals, and town slaves (your own squad members still show). Requires MeitouClient 0.34.0 or newer. ¦ Скрывает всплывающие имена над головой невыбранных жителей, стражи, торговцев, городских животных и рабов Fiefdom (участники вашего отряда по-прежнему видны). Требуется MeitouClient 0.34.0 или новее. ¦ Masque les noms flottants au-dessus des habitants, gardes, marchands, animaux et esclaves de ville non sélectionnés de Fiefdom (les membres de votre escouade restent affichés). Requiert MeitouClient 0.34.0 ou plus récent. ¦ Oculta los nombres flotantes sobre habitantes, guardias, comerciantes, animales y esclavos del pueblo no seleccionados de Fiefdom (los miembros de tu escuadrón siguen mostrándose). Requiere MeitouClient 0.34.0 o posterior. ¦ 隐藏未选中的 Fiefdom 城镇居民、守卫、商人、城镇动物和城镇奴隶头顶的浮动名字（你自己的小队成员仍会显示）。需要 MeitouClient 0.34.0 或更高版本。
 Hide residents' overhead names ¦ Скрывать имена жителей ¦ Masquer les noms des habitants ¦ Ocultar nombres de habitantes ¦ 隐藏居民头顶名字
 Hides floating overhead names above unselected town residents, animals, and town slaves (your screen only; syncs with Mod Settings). ¦ Скрывает всплывающие имена над головой невыбранных жителей, животных и рабов города (только на вашем экране; синхронизируется с настройками модов). ¦ Masque les noms flottants au-dessus des habitants, animaux et esclaves de la ville non sélectionnés (sur votre écran uniquement ; synchronisé avec les paramètres de mods). ¦ Oculta los nombres flotantes sobre habitantes, animales y esclavos del pueblo no seleccionados (solo en tu pantalla; sincronizado con los ajustes de mods). ¦ 隐藏未选中的城镇居民、动物和城镇奴隶头顶的浮动名字（仅在你的屏幕上生效；与模组设置同步）。
+
++ Add duty v ¦ + Добавить обязанность v ¦ + Ajouter une tâche v ¦ + Añadir tarea v ¦ + 添加职责 v
++ Assign by name ({1} eligible) v ¦ + Назначить по имени (подходят: {1}) v ¦ + Assigner par nom ({1} éligibles) v ¦ + Asignar por nombre ({1} aptos) v ¦ + 按姓名指派 ({1} 人符合) v
++ Assign by name ({1} idle) v ¦ + Назначить по имени (свободны: {1}) v ¦ + Assigner par nom ({1} libres) v ¦ + Asignar por nombre ({1} libres) v ¦ + 按姓名指派 ({1} 人空闲) v
++ Assign town animal ({1} free) v ¦ + Назначить животное (свободны: {1}) v ¦ + Assigner un animal ({1} libre) v ¦ + Asignar animal ({1} libre) v ¦ + 指派城镇动物 ({1} 只空闲) v
+- click to switch between your Fiefdom towns ¦ - нажмите, чтобы переключиться между городами Fiefdom ¦ - cliquez pour changer de ville Fiefdom ¦ - haz clic para cambiar entre tus pueblos de Fiefdom ¦ - 点击切换你的 Fiefdom 城镇
+Add Duty to Custom Job ¦ Добавить обязанность к своей работе ¦ Ajouter une tâche au travail personnalisé ¦ Añadir tarea al trabajo personalizado ¦ 为自定义工作添加职责
+All clear ¦ Всё в порядке ¦ Tout est en ordre ¦ Todo en orden ¦ 一切正常
+All clear: ¦ Всё в порядке: ¦ Tout est en ordre : ¦ Todo en orden: ¦ 一切正常：
+All news ¦ Все новости ¦ Toutes les nouvelles ¦ Todas las noticias ¦ 全部消息
+All races ¦ Все расы ¦ Toutes les races ¦ Todas las razas ¦ 所有种族
+All surplus goods ¦ Все излишки товаров ¦ Tous les surplus ¦ Todos los excedentes ¦ 所有剩余物资
+All town stock ({1} boxes) - click for As marked ¦ Весь городской запас (ящиков: {1}) - нажмите для «По отметкам» ¦ Tout en stock de la ville ({1} coffres) - cliquez pour Selon marquage ¦ Todas reservas del pueblo ({1} cofres) - clic para Según marca ¦ 全部为城镇库存 ({1} 个箱子) - 点击改为按标记
+Allow escaped slaves to leave ¦ Позволять сбежавшим рабам уходить ¦ Laisser partir les esclaves évadés ¦ Permitir que los esclavos fugados se vayan ¦ 允许逃跑的奴隶离开
+Already added ¦ Уже добавлено ¦ Déjà ajouté ¦ Ya añadido ¦ 已添加
+Appoint a Steward on the Settlers tab or sentence prisoners manually under Residents -> Prisoners. ¦ Назначьте управляющего на вкладке «Поселенцы» или выносите приговоры вручную в «Жители -> Заключённые». ¦ Nommez un intendant dans l'onglet Colons ou condamnez les prisonniers manuellement dans Résidents -> Prisonniers. ¦ Nombra un mayordomo en Colonos o sentencia prisioneros manualmente en Residentes -> Prisioneros. ¦ 请在定居者标签页指派管家，或在居民 -> 囚犯中手动判决囚犯。
+Assembling prisoner convoy of {1} captive(s) to {2} ¦ Сбор конвоя заключённых ({1} чел.) в {2} ¦ Formation d'un convoi de {1} captif(s) vers {2} ¦ Reuniendo convoy de {1} cautivo(s) hacia {2} ¦ 正在组建前往 {2} 的 {1} 名俘虏押送队
+Assign Bed Owners (click to toggle) ¦ Назначить владельцев койки (нажмите для выбора) ¦ Assigner les propriétaires du lit (cliquer pour basculer) ¦ Asignar dueños de la cama (clic para alternar) ¦ 指派床位所有者 (点击切换)
+Assign a Jailor (or a custom job with Jailor duty) on the Work tab to feed caged slaves and handle escapes. ¦ Назначьте тюремщика (или свою работу с обязанностью тюремщика) на вкладке «Работа», чтобы кормить рабов в клетках и следить за побегами. ¦ Assignez un geôlier (ou un travail personnalisé avec la tâche Geôlier) dans l'onglet Travail pour nourrir les esclaves en cage et gérer les évasions. ¦ Asigna un carcelero (o un trabajo personalizado con tarea de Carcelero) en Trabajo para alimentar esclavos enjaulados y evitar fugas. ¦ 请在工作标签页指派狱卒 (或含狱卒职责的自定义工作) 以喂养笼中奴隶并应对逃跑。
+Assign to Post ¦ Назначить на пост ¦ Assigner au poste ¦ Asignar al puesto ¦ 指派到岗位
+Assign v ¦ Назначить v ¦ Assigner v ¦ Asignar v ¦ 指派 v
+At home (caravan) ¦ Дома (караван) ¦ À la maison (caravane) ¦ En casa (caravana) ¦ 在家 (商队)
+At {1} ¦ В {1} ¦ À {1} ¦ En {1} ¦ 在 {1}
+BLOCKER ¦ БЛОКЕР ¦ BLOQUANT ¦ BLOQUEO ¦ 阻塞
+Backhaul: None v ¦ Обратный груз: нет v ¦ Retour : aucun v ¦ Retorno: nada v ¦ 回程货物：无 v
+Backhaul: {1} v ¦ Обратный груз: {1} v ¦ Retour : {1} v ¦ Retorno: {1} v ¦ 回程货物：{1} v
+Baseline: ¦ Основа: ¦ Base : ¦ Base: ¦ 基准：
+Below the reserve target of {1} food units. Add food to town-stock containers or increase farm/cooking output. ¦ Ниже целевого запаса в {1} ед. еды. Пополните ящики городского запаса или увеличьте производство еды. ¦ Sous la réserve cible de {1} unités de nourriture. Ajoutez de la nourriture dans le stock de la ville ou augmentez la production. ¦ Por debajo de la reserva objetivo de {1} unidades de comida. Añade comida a las reservas o aumenta la producción. ¦ 低于 {1} 份食物的储备目标。请在城镇库存容器中添加食物或提高农作物/烹饪产量。
+Brings back any surplus above reserve ¦ Привозит обратно любые излишки сверх резерва ¦ Rapporte tout surplus au-dessus de la réserve ¦ Trae de vuelta cualquier excedente sobre la reserva ¦ 带回超出储备的剩余物资
+Build more beds in a residents' home or raise housing capacity so arriving settler groups fit. ¦ Постройте больше коек в домах жителей или увеличьте вместимость жилья для прибывающих поселенцев. ¦ Construisez plus de lits dans une maison de résidents ou augmentez la capacité pour accueillir les colons. ¦ Construye más camas en una casa de residentes o aumenta la capacidad para los colonos que llegan. ¦ 请在居民住宅中建造更多床位或提高住房容量，以便新来的定居者入住。
+By building ({1}) v ¦ По зданиям ({1}) v ¦ Par bâtiment ({1}) v ¦ Por edificio ({1}) v ¦ 按建筑 ({1}) v
+Cages ¦ Клетки ¦ Cages ¦ Jaulas ¦ 笼子
+Cancel transfer ¦ Отменить перевод ¦ Annuler le transfert ¦ Cancelar traslado ¦ 取消转移
+Cancelled transfer of {1} ¦ Отменён перевод: {1} ¦ Transfert annulé : {1} ¦ Traslado cancelado: {1} ¦ 已取消转移：{1}
+Cannot reach station ¦ Нет пути к рабочему месту ¦ Poste inaccessible ¦ No llega a la estación ¦ 无法到达工作台
+Captured ¦ В плену ¦ Capturé ¦ Capturado ¦ 被俘
+Caravan {1} Backhaul Goods ¦ Обратный груз каравана {1} ¦ Marchandises de retour de la caravane {1} ¦ Mercancía de retorno de la caravana {1} ¦ 商队 {1} 回程货物
+Caravan {1} Route ¦ Маршрут каравана {1} ¦ Itinéraire de la caravane {1} ¦ Ruta de la caravana {1} ¦ 商队 {1} 路线
+Caravan {1} route set to {2}{3} ¦ Маршрут каравана {1} установлен на {2}{3} ¦ Itinéraire de la caravane {1} défini sur {2}{3} ¦ Ruta de la caravana {1} fijada en {2}{3} ¦ 商队 {1} 路线已设为 {2}{3}
+Caravan: {1} ¦ Караван: {1} ¦ Caravane : {1} ¦ Caravana: {1} ¦ 商队：{1}
+Carrying out execution ¦ Приводит приговор в исполнение ¦ Exécution en cours ¦ Ejecutando sentencia ¦ 正在执行处决
+Chasing intruder ¦ Преследует нарушителя ¦ Poursuit un intrus ¦ Persiguiendo a un intruso ¦ 正在追击入侵者
+Check generators or batteries for: {1}. ¦ Проверьте генераторы или батареи для: {1}. ¦ Vérifiez les générateurs ou batteries pour : {1}. ¦ Revisa generadores o baterías para: {1}. ¦ 请检查以下设施的发电机或电池：{1}。
+Choose Caravan Destination ¦ Выберите пункт назначения каравана ¦ Choisir la destination de la caravane ¦ Elegir destino de la caravana ¦ 选择商队目的地
+Choose Custom Job Baseline ¦ Выберите основу для своей работы ¦ Choisir la base du travail personnalisé ¦ Elegir base para el trabajo personalizado ¦ 选择自定义工作基准
+Choose Guard Captain ¦ Выберите капитана стражи ¦ Choisir le capitaine de la garde ¦ Elegir capitán de la guardia ¦ 选择卫队长
+Choose Prisoner Sentence ¦ Выберите приговор заключённому ¦ Choisir la peine du prisonnier ¦ Elegir sentencia del prisionero ¦ 选择囚犯判决
+Choose Road Patrol Destination ¦ Выберите пункт назначения дорожного патруля ¦ Choisir la destination de la patrouille routière ¦ Elegir destino de la patrulla de caminos ¦ 选择道路巡逻目的地
+Choose Town Steward ¦ Выберите управляющего городом ¦ Choisir l'intendant de la ville ¦ Elegir mayordomo del pueblo ¦ 选择城镇管家
+Choose a building to toggle all boxes inside between Town stock and As marked. ¦ Выберите здание, чтобы переключить все ящики внутри между городским запасом и отметками. ¦ Choisissez un bâtiment pour basculer tous ses coffres entre Stock de la ville et Selon marquage. ¦ Elige un edificio para alternar todos sus cofres entre Reservas del pueblo y Según marca. ¦ 选择一个建筑，将其内部所有箱子切换为城镇库存或按标记。
+Choose surplus goods to haul back from the destination town ¦ Выберите излишки товаров для обратной перевозки из города назначения ¦ Choisissez les surplus à rapporter depuis la ville de destination ¦ Elige los excedentes a traer desde el pueblo de destino ¦ 选择从目的地城镇运回的剩余物资
+Choose v ¦ Выбрать v ¦ Choisir v ¦ Elegir v ¦ 选择 v
+Choose which organic residents may use this bed ¦ Выберите, какие живые жители могут пользоваться этой койкой ¦ Choisissez quels résidents organiques peuvent utiliser ce lit ¦ Elige qué residentes orgánicos pueden usar esta cama ¦ 选择哪些有机体居民可以使用此床位
+City Property ¦ Городская собственность ¦ Propriété urbaine ¦ Propiedad urbana ¦ 城市房产
+City Property · {1} ¦ Городская собственность · {1} ¦ Propriété urbaine · {1} ¦ Propiedad urbana · {1} ¦ 城市房产 · {1}
+City locals and passing travelers shop at indoor public counters. ¦ Местные жители и прохожие путники покупают товары за открытыми прилавками внутри зданий. ¦ Les habitants locaux et les voyageurs achètent aux comptoirs publics intérieurs. ¦ Los lugareños y viajeros compran en mostradores públicos interiores. ¦ 当地居民和过路旅客会在室内公共柜台购物。
+City property ¦ Городская собственность ¦ Propriété urbaine ¦ Propiedad urbana ¦ 城市房产
+City property · {1} resident || City property · {1} residents ¦ Городская собственность · {1} житель || Городская собственность · {1} жителя || Городская собственность · {1} жителей ¦ Propriété urbaine · {1} résident || Propriété urbaine · {1} résidents ¦ Propiedad urbana · {1} residente || Propiedad urbana · {1} residentes ¦ 城市房产 · {1} 名居民
+Could not save preset. ¦ Не удалось сохранить шаблон. ¦ Impossible d'enregistrer le modèle. ¦ No se pudo guardar la plantilla. ¦ 无法保存预设。
+Create Custom Job From Preset ¦ Создать свою работу из шаблона ¦ Créer un travail depuis un modèle ¦ Crear trabajo desde plantilla ¦ 从预设创建自定义工作
+Crime ¦ Преступность ¦ Criminalité ¦ Crimen ¦ 犯罪
+Currently queued: {1} ¦ Сейчас в очереди: {1} ¦ Actuellement en attente : {1} ¦ En cola actualmente: {1} ¦ 当前排队：{1}
+Custom rate ¦ Особая ставка ¦ Tarif personnalisé ¦ Tarifa personalizada ¦ 自定义费率
+DISPLAY & VISUAL CALM (YOUR SCREEN) ¦ ОТОБРАЖЕНИЕ И СПОКОЙСТВИЕ ЭКРАНА ¦ AFFICHAGE ET CALME VISUEL (VOTRE ÉCRAN) ¦ PANTALLA Y CALMA VISUAL (TU PANTALLA) ¦ 显示与画面清爽 (仅你的屏幕)
+Daily net estimate ¦ Оценка чистого дохода в день ¦ Estimation nette quotidienne ¦ Estimación neta diaria ¦ 每日净收支预估
+Delete Saved Preset ¦ Удалить сохранённый шаблон ¦ Supprimer le modèle enregistré ¦ Eliminar plantilla guardada ¦ 删除已保存的预设
+Delete preset v ¦ Удалить шаблон v ¦ Supprimer un modèle v ¦ Eliminar plantilla v ¦ 删除预设 v
+Delivering meals ¦ Разносит еду ¦ Livre des repas ¦ Repartiendo comidas ¦ 正在送餐
+Disabled (keep locally) ¦ Отключено (держать здесь) ¦ Désactivé (garder sur place) ¦ Desactivado (mantener aquí) ¦ 已禁用 (留在本地)
+Do not auto-transfer overflow prisoners ¦ Не переводить лишних заключённых автоматически ¦ Ne pas transférer automatiquement les prisonniers en trop ¦ No trasladar automáticamente prisioneros excedentes ¦ 不自动转移多余囚犯
+Drag to move window ¦ Перетащите, чтобы сдвинуть окно ¦ Glisser pour déplacer la fenêtre ¦ Arrastra para mover la ventana ¦ 拖动以移动窗口
+Economy ¦ Экономика ¦ Économie ¦ Economía ¦ 经济
+Economy & Stock ¦ Экономика и запасы ¦ Économie et stocks ¦ Economía y reservas ¦ 经济与库存
+Escorting caravan ¦ Сопровождает караван ¦ Escorte une caravane ¦ Escoltando caravana ¦ 正在护送商队
+Every non-armory storage box in this town will become Town stock so residents, porters, and workers can use it. You can still mark individual boxes private afterwards. ¦ Каждый не оружейный ящик в этом городе станет городским запасом для жителей, носильщиков и рабочих. Отдельные ящики потом можно снова оставить себе. ¦ Chaque coffre non-armurerie de cette ville deviendra Stock de la ville pour les résidents, porteurs et travailleurs. Vous pourrez ensuite re-marquer des coffres en privé. ¦ Cada cofre que no sea armería en este pueblo pasará a ser Reservas del pueblo para residentes, porteadores y trabajadores. Luego podrás marcar cofres individuales como privados. ¦ 此城镇内每个非军械库储物箱都将转为城镇库存，供居民、搬运工和工人使用。你之后仍可单独将箱子标记为私有。
+Excluded (click to include) ¦ Исключено (нажмите для включения) ¦ Exclu (cliquer pour inclure) ¦ Excluido (clic para incluir) ¦ 已排除 (点击包含)
+Execute caught runaways ¦ Казнить пойманных беглецов ¦ Exécuter les évadés repris ¦ Ejecutar a los fugados capturados ¦ 处决被抓获的逃犯
+Feeding prisoners ¦ Кормит заключённых ¦ Nourrit les prisonniers ¦ Alimentando prisioneros ¦ 正在喂养囚犯
+Fetching first aid kit ¦ Идёт за аптечкой ¦ Va chercher un kit de soins ¦ Buscando botiquín ¦ 正在取急救箱
+Fetching repair kit ¦ Идёт за ремкомплектом ¦ Va chercher un kit de réparation ¦ Buscando kit de reparación ¦ 正在取修理包
+Fighting ¦ В бою ¦ Au combat ¦ En combate ¦ 战斗中
+Filter Allowed Races ¦ Фильтр допущенных рас ¦ Filtrer les races autorisées ¦ Filtrar razas permitidas ¦ 筛选允许的种族
+Filter Town News ¦ Фильтр новостей города ¦ Filtrer les nouvelles ¦ Filtrar noticias ¦ 筛选城镇消息
+Follows town caravan setting ¦ Использует общие настройки каравана города ¦ Suit le réglage de caravane de la ville ¦ Sigue el ajuste de caravana del pueblo ¦ 遵循城镇商队设置
+Friendly NPC towns ¦ Дружественные города ¦ Villes amies ¦ Pueblos amigos ¦ 友好非玩家城镇
+Getting food ¦ Идёт за едой ¦ Va chercher à manger ¦ Buscando comida ¦ 正在取食物
+Global default ¦ Общее по умолчанию ¦ Défaut global ¦ Predeterminado global ¦ 全局默认
+Guard captain ¦ Капитан стражи ¦ Capitaine de la garde ¦ Capitán de la guardia ¦ 卫队长
+Guard captain: {1} ¦ Капитан стражи: {1} ¦ Capitaine de la garde : {1} ¦ Capitán de la guardia: {1} ¦ 卫队长：{1}
+Guarding {1} ¦ Охраняет {1} ¦ Garde {1} ¦ Vigilando {1} ¦ 正在守卫 {1}
+Guards carry out execution ¦ Стража проводит казнь ¦ Les gardes exécutent la peine ¦ Los guardias ejecutan la sentencia ¦ 由守卫执行处决
+Guards execute unsentenced prisoners ¦ Стража казнит неосуждённых заключённых ¦ Les gardes exécutent les prisonniers sans peine ¦ Los guardias ejecutan prisioneros sin sentencia ¦ 守卫处决未判决的囚犯
+Guards, medics, and residents have no spare first aid kits in town stock to resupply after fights. ¦ У стражи, медиков и жителей нет запасных аптечек в городском запасе для пополнения после боёв. ¦ Les gardes, médecins et résidents n'ont plus de kits de soins en réserve dans la ville. ¦ Los guardias, médicos y residentes no tienen botiquines de repuesto en las reservas del pueblo. ¦ 守卫、医生和居民在城镇库存中没有备用急救箱可供战后补充。
+HELD ¦ В РЕЗЕРВЕ ¦ RÉSERVÉ ¦ RETENIDO ¦ 预留
+Hamlet ¦ Деревенька ¦ Hameau ¦ Aldea ¦ 小村
+Hauling / tidying ¦ Переноска и уборка ¦ Transport / rangement ¦ Acarreo / orden ¦ 搬运 / 整理
+Hauling around town ¦ Носит вещи по городу ¦ Transporte en ville ¦ Acarreando por el pueblo ¦ 在城镇内搬运
+Hauling captive ¦ Несёт пленника ¦ Transporte un captif ¦ Cargando cautivo ¦ 正在押运俘虏
+Heading to {1} ¦ Направляется в {1} ¦ En route vers {1} ¦ Rumbo a {1} ¦ 前往 {1}
+Healing in bed ¦ Лечится в койке ¦ Se soigne au lit ¦ Curándose en la cama ¦ 在床上疗伤
+Held indefinitely ¦ Держать бессрочно ¦ Détenu indéfiniment ¦ Retenido indefinidamente ¦ 无限期关押
+Hides floating overhead names above unselected town residents, guards, merchants, town animals, and town slaves (your own squad members still show). ¦ Скрывает имена над головой невыбранных жителей, стражи, торговцев, животных и рабов города (ваш отряд по-прежнему виден). ¦ Masque les noms au-dessus des habitants, gardes, marchands, animaux et esclaves non sélectionnés (votre escouade reste visible). ¦ Oculta los nombres flotantes sobre residentes, guardias, comerciantes, animales y esclavos no seleccionados (tu escuadrón sigue visible). ¦ 隐藏未选中的城镇居民、守卫、商人、城镇动物和城镇奴隶头顶的浮动名字 (你自己的小队成员仍会显示)。
+Hides unselected town residents, guards, merchants, town animals, and town slaves' blue dots on your world map (selected characters still show). ¦ Скрывает синие точки невыбранных жителей, стражи, торговцев, животных и рабов на карте мира (выбранные персонажи всё равно видны). ¦ Masque les points bleus des habitants, gardes, marchands, animaux et esclaves non sélectionnés sur la carte (les personnages sélectionnés restent visibles). ¦ Oculta los puntos azules de residentes, guardias, comerciantes, animales y esclavos no seleccionados en el mapa (los seleccionados siguen visibles). ¦ 在世界地图上隐藏未选中的城镇居民、守卫、商人、城镇动物和城镇奴隶的蓝点 (选中的角色仍会显示)。
+Hold indefinitely ¦ Держать бессрочно ¦ Détenir indéfiniment ¦ Retener indefinidamente ¦ 无限期关押
+How the town handles a resident caught committing a crime. ¦ Как город поступает с жителем, пойманным на преступлении. ¦ Comment la ville traite un résident pris en flagrant délit. ¦ Cómo trata el pueblo a un residente atrapado en un delito. ¦ 城镇如何处置被抓获犯罪的居民。
+ITEM / POOL ¦ ПРЕДМЕТ / ЗАПАС ¦ OBJET / RÉSERVE ¦ OBJETO / RESERVA ¦ 物品 / 库存池
+Idle (no post) ¦ Без дела (нет поста) ¦ Inactif (sans poste) ¦ Inactivo (sin puesto) ¦ 空闲 (无岗位)
+In transit ¦ В пути ¦ En transit ¦ En tránsito ¦ 押送中
+Included (click to remove) ¦ Включено (нажмите для исключения) ¦ Inclus (cliquer pour retirer) ¦ Incluido (clic para quitar) ¦ 已包含 (点击移除)
+Inspect ¦ Осмотреть ¦ Inspecter ¦ Inspeccionar ¦ 查看
+Inter-town supply · {1}m ¦ Межгородская поставка · {1}м ¦ Ravitaillement inter-villes · {1}m ¦ Suministro entre pueblos · {1}m ¦ 城镇间补给 · {1}米
+Jailors enslave this prisoner ¦ Тюремщики обращают этого заключённого в рабство ¦ Les geôliers réduisent ce prisonnier en esclavage ¦ Los carceleros esclavizan a este prisionero ¦ 狱卒将此囚犯沦为奴隶
+Job slots stay reserved until you unassign or evict them on the Residents tab. ¦ Рабочие места остаются занятыми, пока вы не снимете их с поста или не выселите на вкладке «Жители». ¦ Les postes restent réservés jusqu'à ce que vous les retiriez ou expulsiez dans l'onglet Résidents. ¦ Los puestos siguen reservados hasta que los desasignes o expulses en la pestaña Residentes. ¦ 在你在居民标签页取消指派或驱逐之前，其工作岗位会保持预留。
+Keep caged until changed ¦ Держать в клетке до изменения решения ¦ Garder en cage jusqu'à changement ¦ Mantener enjaulado hasta cambiar ¦ 关在笼中直至更改
+Keep caged until you decide ¦ Держать в клетке до вашего решения ¦ Garder en cage jusqu'à votre décision ¦ Mantener enjaulado hasta que decidas ¦ 关在笼中直至你决定
+Keep roofs closed for town residents ¦ Держать крыши закрытыми для жителей города ¦ Garder les toits fermés pour les résidents ¦ Mantener los techos cerrados para residentes ¦ 对城镇居民保持屋顶关闭
+Kept out ¦ Не допускаются ¦ Refusés ¦ Rechazados ¦ 拒之门外
+LAW, DEFENSE & LEADERSHIP ¦ ЗАКОН, ОБОРОНА И РУКОВОДСТВО ¦ LOI, DÉFENSE ET COMMANDEMENT ¦ LEY, DEFENSA Y LIDERAZGO ¦ 法律、防务与领导
+Law & Defense ¦ Закон и оборона ¦ Loi et défense ¦ Ley y defensa ¦ 法律与防务
+Leader ¦ Лидер ¦ Dirigeant ¦ Líder ¦ 领袖
+Leave fallen hostiles untouched ¦ Не трогать павших врагов ¦ Laisser les ennemis tombés intacts ¦ Dejar intactos a los enemigos caídos ¦ 不触碰倒下的敌人
+Lets hungry residents buy meals from staffed town food counters with their earned wages and gather at public seating during evening off-shift hours (18:00 to 23:00). Yields immediately to companion mod errands, shifts, and musters. ¦ Позволяет голодным жителям покупать еду за прилавками города на заработанные деньги и собираться на общественных сиденьях вечером после смены (с 18:00 до 23:00). Немедленно уступает поручениям других модов, сменам и сборам. ¦ Permet aux résidents affamés d'acheter des repas aux comptoirs alimentaires de la ville avec leur salaire et de se retrouver sur les sièges publics en soirée (18h00 à 23h00). Cède aussitôt la priorité aux courses d'autres mods, quarts et rassemblements. ¦ Permite que los residentes hambrientos compren comida en los mostradores del pueblo con su salario y se reúnan en asientos públicos por la tarde-noche (18:00 a 23:00). Cede de inmediato ante encargos de otros mods, turnos y reuniones. ¦ 允许饥饿的居民用赚到的工资在有专人看管的食物柜台买饭，并在傍晚非当班时段 (18:00 至 23:00) 聚集在公共座位处。会立即让位于附属模组差事、当班工作和集结。
+Load preset ({1}) v ¦ Загрузить шаблон ({1}) v ¦ Charger un modèle ({1}) v ¦ Cargar plantilla ({1}) v ¦ 加载预设 ({1}) v
+Local life: Off ¦ Местная жизнь: выкл. ¦ Vie locale : non ¦ Vida local: no ¦ 当地生活：关
+Local life: On ¦ Местная жизнь: вкл. ¦ Vie locale : oui ¦ Vida local: sí ¦ 当地生活：开
+Loot the Fallen ¦ Обыск павших ¦ Fouiller les corps ¦ Saquear a los caídos ¦ 搜刮倒下者
+Low food in town stock ({1} units for {2} residents) ¦ Мало еды в городском запасе ({1} ед. на {2} жит.) ¦ Peu de nourriture en stock ({1} unités pour {2} résidents) ¦ Poca comida en reservas ({1} unidades para {2} residentes) ¦ 城镇库存食物不足 ({2} 名居民仅剩 {1} 份)
+MULTIPLAYER PERMISSIONS ¦ ПРАВА В СЕТЕВОЙ ИГРЕ ¦ PERMISSIONS MULTIJOUEUR ¦ PERMISOS MULTIJUGADOR ¦ 多人模式权限
+Make city property ¦ Сделать городской собственностью ¦ Définir comme propriété urbaine ¦ Convertir en propiedad urbana ¦ 设为城市房产
+Manage your owned buildings in this settlement as a scoped Fiefdom property (residents, work posts, shops, storage, and porters; no guards, settlers, or town laws). ¦ Управляйте купленными зданиями в этом поселении как городской собственностью Fiefdom (жители, рабочие места, лавки, склад и носильщики; без стражи, поселенцев и законов). ¦ Gérez vos bâtiments possédés dans cette colonie comme propriété urbaine Fiefdom (résidents, postes, boutiques, stockage et porteurs ; sans gardes, colons ni lois). ¦ Gestiona tus edificios propios en este asentamiento como propiedad urbana de Fiefdom (residentes, puestos, tiendas, almacén y porteadores; sin guardias, colonos ni leyes). ¦ 将你在此聚落中拥有的建筑作为 Fiefdom 城市房产管理 (包含居民、工作岗位、商店、储物与搬运工；不含守卫、定居者或城镇法律)。
+March this enslaved worker to a sister Fiefdom town under guard escort ¦ Отправить этого раба в другой город Fiefdom под охраной ¦ Escorter cet esclave vers une autre ville Fiefdom ¦ Trasladar a este esclavo a otro pueblo de Fiefdom bajo escolta ¦ 在守卫押送下将此奴隶工人送往另一座 Fiefdom 城镇
+Mark all Town stock ¦ Отметить всё городским запасом ¦ Tout marquer Stock de la ville ¦ Marcar todo como Reservas ¦ 全部标记为城镇库存
+Mark all storage boxes in {1} as Town stock? ¦ Отметить все ящики в {1} как городской запас? ¦ Marquer tous les coffres de {1} comme Stock de la ville ? ¦ ¿Marcar todos los cofres de {1} como Reservas del pueblo? ¦ 将 {1} 中的所有储物箱标记为城镇库存？
+Mark all town boxes... ¦ Отметить все ящики города... ¦ Marquer tous les coffres... ¦ Marcar todos los cofres... ¦ 标记全部城镇箱子...
+Mark every non-armory storage box in this town as Town stock (asks confirmation first). ¦ Отметить каждый не оружейный ящик в этом городе как городской запас (сначала спросит подтверждение). ¦ Marquer chaque coffre non-armurerie de cette ville comme Stock de la ville (demande confirmation). ¦ Marca cada cofre que no sea armería como Reservas del pueblo (pide confirmación antes). ¦ 将此城镇内所有非军械库储物箱标记为城镇库存 (会先询问确认)。
+Member ¦ Участник ¦ Membre ¦ Miembro ¦ 成员
+Members: Allowed ¦ Участники: разрешено ¦ Membres : autorisé ¦ Miembros: permitido ¦ 成员：允许
+Missing in town stock: {1}. ¦ Нет в городском запасе: {1}. ¦ Manquant dans le stock de la ville : {1}. ¦ Falta en reservas del pueblo: {1}. ¦ 城镇库存缺少：{1}。
+Musters guards and turrets toward raids; right-click any character to appoint too. ¦ Созывает стражу и стрелков при набегах; можно также назначить через правую кнопку по персонажу. ¦ Rassemble gardes et tourelles lors des raids ; clic droit sur un personnage fonctionne aussi. ¦ Reúne guardias y torretas ante incursiones; también clic derecho sobre un personaje. ¦ 在袭击时集结守卫和炮塔；也可右键点击角色任命。
+NOTE ¦ ЗАМЕТКА ¦ NOTE ¦ NOTA ¦ 提示
+Nearest friendly town (automatic) ¦ Ближайший дружественный город (авто) ¦ Ville amie la plus proche (auto) ¦ Pueblo amigo más cercano (auto) ¦ 最近的友好城镇 (自动)
+No backhaul (one-way supply) ¦ Без обратного груза (в одну сторону) ¦ Sans retour (aller simple) ¦ Sin retorno (solo ida) ¦ 无回程货物 (单程补给)
+No choices available. ¦ Нет доступных вариантов. ¦ Aucun choix disponible. ¦ No hay opciones disponibles. ¦ 没有可选项。
+No choices match your search. ¦ Ничего не найдено по запросу. ¦ Aucun choix ne correspond à votre recherche. ¦ Ninguna opción coincide con tu búsqueda. ¦ 没有符合搜索条件的选项。
+No first aid kits in town stock ¦ В городском запасе нет аптечек ¦ Aucun kit de soins en stock ¦ Sin botiquines en reservas ¦ 城镇库存没有急救箱
+No food left in town stock ¦ В городском запасе не осталось еды ¦ Plus de nourriture en stock ¦ Sin comida en reservas ¦ 城镇库存已无食物
+No free cages · {1}m ¦ Нет свободных клеток · {1}м ¦ Aucune cage libre · {1}m ¦ Sin jaulas libres · {1}m ¦ 无空闲笼子 · {1}米
+No indoor storage boxes found in buildings yet. ¦ В зданиях пока не найдено ящиков. ¦ Aucun coffre intérieur trouvé pour l'instant. ¦ Aún no se han encontrado cofres interiores. ¦ 建筑内尚未发现储物箱。
+No matching town-stock storage has room for output from: {1}. Mark a matching storage box as Town stock. ¦ Нет подходящего ящика городского запаса со свободным местом для продукции: {1}. Отметьте подходящий ящик как городской запас. ¦ Aucun coffre de la ville adapté n'a de place pour : {1}. Marquez un coffre adapté en Stock de la ville. ¦ Ningún almacén de reservas tiene espacio para: {1}. Marca un cofre adecuado como Reservas del pueblo. ¦ 没有合适的城镇库存容器能存放以下产出：{1}。请将对应储物箱标记为城镇库存。
+No news lines match your filter. ¦ Ни одна запись не подходит под фильтр. ¦ Aucune nouvelle ne correspond au filtre. ¦ Ninguna noticia coincide con el filtro. ¦ 没有符合筛选条件的消息。
+No races match your filter. ¦ Ни одна раса не подходит под фильтр. ¦ Aucune race ne correspond au filtre. ¦ Ninguna raza coincide con el filtro. ¦ 没有符合筛选条件的种族。
+No road (hold at home) ¦ Без дороги (ждать дома) ¦ Aucune route (rester à la maison) ¦ Sin ruta (esperar en casa) ¦ 无路线 (留守在家)
+No robot repair kits in town stock ¦ В городском запасе нет ремкомплектов ¦ Aucun kit de réparation en stock ¦ Sin kits de reparación en reservas ¦ 城镇库存没有机器人修理包
+No setup blockers, stalled stations, or missing supplies. ¦ Нет проблем с настройкой, простаивающих станков или нехватки припасов. ¦ Aucun blocage, poste bloqué ou manque de provisions. ¦ Sin bloqueos, estaciones paradas ni falta de suministros. ¦ 没有配置阻塞、停滞工作台或物资短缺。
+No stock pools match your search. ¦ Ни один запас не подходит под поиск. ¦ Aucune réserve ne correspond à votre recherche. ¦ Ninguna reserva coincide con tu búsqueda. ¦ 没有符合搜索条件的库存池。
+No storage boxes marked as Town stock ¦ Нет ящиков, отмеченных как городской запас ¦ Aucun coffre marqué Stock de la ville ¦ Ningún cofre marcado como Reservas del pueblo ¦ 没有标记为城镇库存的储物箱
+No town-stock reserves tracked yet. ¦ Запасы городского склада пока не отслеживаются. ¦ Aucune réserve de stock suivie pour l'instant. ¦ Aún no se siguen reservas del pueblo. ¦ 尚未追踪到城镇库存储备。
+Nobody lives here. Press to let residents move in, one per bed (guardhouses and guest inns are unavailable in city properties). ¦ Здесь никто не живёт. Нажмите, чтобы поселить жителей, по одному на койку (казармы и гостиницы недоступны в городской собственности). ¦ Personne n'y vit. Cliquez pour laisser des résidents emménager, un par lit (casernes et auberges indisponibles en propriété urbaine). ¦ Nadie vive aquí. Pulsa para permitir residentes, uno por cama (cuarteles y posadas no disponibles en propiedades urbanas). ¦ 此处无人居住。点击允许居民入住，每张床一位 (城市房产中不可设置卫兵营房或旅店)。
+None (remove guard captain) ¦ Нет (снять капитана стражи) ¦ Aucun (retirer le capitaine) ¦ Ninguno (quitar capitán) ¦ 无 (撤除卫队长)
+None (remove steward) ¦ Нет (снять управляющего) ¦ Aucun (retirer l'intendant) ¦ Ninguno (quitar mayordomo) ¦ 无 (撤除管家)
+Not enough cats at day change. Unpaid workers stop working and leave after three unpaid days. ¦ Недостаточно катов при смене дня. Неоплаченные работники останавливаются и уходят через три дня без оплаты. ¦ Pas assez de cats au changement de jour. Les travailleurs impayés s'arrêtent et partent après trois jours. ¦ No hay suficientes cats al cambiar el día. Los trabajadores sin paga se detienen y se van tras tres días. ¦ 换日时开币不足。未付工资的工人会停工并在连续三天未领薪后离开。
+Off shift ¦ Не на смене ¦ Hors quart ¦ Fuera de turno ¦ 非当班
+Off shift (until {1}:00) ¦ Не на смене (до {1}:00) ¦ Hors quart (jusqu'à {1}:00) ¦ Fuera de turno (hasta {1}:00) ¦ 非当班 (至 {1}:00)
+Offloading extra items ¦ Разгружает лишние вещи ¦ Décharge des objets en trop ¦ Descargando objetos sobrantes ¦ 正在卸下多余物品
+Only faction Owner or Leaders may stop a city property. ¦ Только владелец или лидеры фракции могут отключить городскую собственность. ¦ Seuls le propriétaire ou les dirigeants peuvent arrêter une propriété urbaine. ¦ Solo el dueño o los líderes de la facción pueden detener una propiedad urbana. ¦ 只有派系拥有者或领袖可以停止管理城市房产。
+Only faction Owner or Leaders may stop a town. ¦ Только владелец или лидеры фракции могут остановить город. ¦ Seuls le propriétaire ou les dirigeants peuvent arrêter une ville. ¦ Solo el dueño o los líderes de la facción pueden detener un pueblo. ¦ 只有派系拥有者或领袖可以停止管理城镇。
+Open the Fiefdom window for your owned buildings in this settlement. ¦ Открыть окно Fiefdom для ваших зданий в этом поселении. ¦ Ouvrir la fenêtre Fiefdom pour vos bâtiments dans cette colonie. ¦ Abre la ventana de Fiefdom para tus edificios en este asentamiento. ¦ 打开此聚落内你所拥有建筑的 Fiefdom 窗口。
+Output full (needs storage) ¦ Выход полон (нужен склад) ¦ Sortie pleine (stockage requis) ¦ Salida llena (falta almacén) ¦ 产出已满 (需要储物处)
+Overflow Prison Camp ¦ Запасной лагерь для заключённых ¦ Camp de détention de trop-plein ¦ Campo de prisioneros de desborde ¦ 超额囚犯营地
+Overflow prison camp ¦ Запасной лагерь ¦ Camp de trop-plein ¦ Campo de desborde ¦ 超额囚犯营地
+Overflow prisoner camp set to {1} ¦ Запасной лагерь заключённых установлен: {1} ¦ Camp de trop-plein défini sur {1} ¦ Campo de desborde fijado en {1} ¦ 超额囚犯营地已设为 {1}
+Overflow prisoner transfer camp cleared ¦ Запасной лагерь заключённых сброшен ¦ Camp de trop-plein retiré ¦ Campo de desborde eliminado ¦ 已清除超额囚犯营地
+Owned buildings only ¦ Только купленные здания ¦ Bâtiments possédés uniquement ¦ Solo edificios propios ¦ 仅限自有建筑
+Owner and Leaders can always manage every town. Turn this on to let regular faction Members edit jobs, policies, and storage in this town. ¦ Владелец и лидеры всегда управляют любым городом. Включите, чтобы обычные участники фракции могли менять работы, законы и склады в этом городе. ¦ Le propriétaire et les dirigeants gèrent toujours chaque ville. Activez cette option pour laisser les membres modifier emplois, lois et stockage ici. ¦ El dueño y los líderes siempre gestionan cada pueblo. Actívalo para que los miembros editen trabajos, leyes y almacenes en este pueblo. ¦ 拥有者和领袖始终可管理每座城镇。开启此项可允许普通派系成员在此城镇编辑工作、政策和储物。
+Partial ¦ Частично ¦ Partiel ¦ Parcial ¦ 部分
+Patrolling town ¦ Патрулирует город ¦ Patrouille en ville ¦ Patrullando el pueblo ¦ 正在巡逻城镇
+Per-property shift wage for workstations, town roles, and custom jobs inside your owned buildings. ¦ Плата за смену для рабочих мест, ролей и своих работ внутри ваших зданий в этом городе. ¦ Salaire par quart pour les postes, rôles et travaux personnalisés dans vos bâtiments possédés. ¦ Salario por turno para estaciones, roles y trabajos personalizados en tus edificios propios. ¦ 你自有建筑内各工作台、城镇角色和自定义工作的单处房产每班工资。
+Pick a resident in town to serve as Steward ¦ Выберите жителя города на должность управляющего ¦ Choisissez un résident pour servir d'intendant ¦ Elige un residente para servir de mayordomo ¦ 选择一名城镇居民担任管家
+Pick a resident to serve as Guard Captain and muster defenses during raids. ¦ Выберите жителя на должность капитана стражи для сбора защитников при набегах. ¦ Choisissez un résident comme capitaine de la garde pour rassembler les défenses. ¦ Elige un residente como capitán de la guardia para reunir las defensas. ¦ 选择一名居民担任卫队长并在袭击时集结防务。
+Picks closest friendly market ¦ Выбирает ближайший дружественный рынок ¦ Choisit le marché ami le plus proche ¦ Elige el mercado amigo más cercano ¦ 选择最近的友好市场
+Prisoner convoy aborted: {1} ¦ Конвой заключённых отменён: {1} ¦ Convoi de prisonniers annulé : {1} ¦ Convoy de prisioneros abortado: {1} ¦ 囚犯押送队已中止：{1}
+Prisoner convoy arrived with {1}, but no free cage remained ¦ Конвой заключённых доставил {1}, но свободных клеток не осталось ¦ Le convoi est arrivé avec {1}, mais aucune cage n'était libre ¦ El convoy llegó con {1}, pero no quedaban jaulas libres ¦ 囚犯押送队带着 {1} 抵达，但已无空闲笼子
+Prisoner convoy departed for {1} with {2} captive(s) ¦ Конвой заключённых отправился в {1} ({2} чел.) ¦ Le convoi est parti vers {1} avec {2} captif(s) ¦ El convoy partió hacia {1} con {2} cautivo(s) ¦ 囚犯押送队已带着 {2} 名俘虏前往 {1}
+Prisoner convoy escorts returned from {1} ¦ Охрана конвоя заключённых вернулась из {1} ¦ Les escortes du convoi sont revenues de {1} ¦ Los escoltas del convoy regresaron de {1} ¦ 囚犯押送队护卫已从 {1} 返回
+Prisoner convoy to {1} lost its escorts on the road ({2} captive(s) escaped) ¦ Конвой заключённых в {1} потерял охрану в пути (сбежали: {2}) ¦ Le convoi vers {1} a perdu son escorte ({2} captif(s) évadé(s)) ¦ El convoy hacia {1} perdió su escolta ({2} cautivo(s) fugado(s)) ¦ 前往 {1} 的囚犯押送队在途中失去护卫 ({2} 名俘虏逃脱)
+Prisoners With No Steward ¦ Заключённые без управляющего ¦ Prisonniers sans intendant ¦ Prisioneros sin mayordomo ¦ 无管家时的囚犯
+Property window ¦ Окно собственности ¦ Fenêtre de propriété ¦ Ventana de propiedad ¦ 房产窗口
+Queued v ¦ В очереди v ¦ En attente v ¦ En cola v ¦ 已排队 v
+Queued {1} for prisoner transfer to {2} ¦ {1} поставлен(а) в очередь на перевод в {2} ¦ {1} mis en attente de transfert vers {2} ¦ {1} en cola de traslado hacia {2} ¦ 已将 {1} 排入前往 {2} 的囚犯转移队列
+RIGHT NOW ¦ СЕЙЧАС ¦ EN CE MOMENT ¦ AHORA MISMO ¦ 当前状态
+Re-cage escaping slaves ¦ Возвращать беглых рабов в клетки ¦ Remettre les évadés en cage ¦ Volver a enjaular esclavos fugados ¦ 重新关押逃跑的奴隶
+Received {1} supply item(s) from {2} ¦ Получено {1} ед. припасов из {2} ¦ Reçu {1} article(s) de ravitaillement de {2} ¦ Recibido(s) {1} artículo(s) de suministro desde {2} ¦ 收到来自 {2} 的 {1} 件补给品
+Received {1} transferred captive(s) from {2} ¦ Принято {1} переведённых пленников из {2} ¦ Reçu {1} captif(s) transféré(s) de {2} ¦ Recibido(s) {1} cautivo(s) trasladado(s) desde {2} ¦ 接收来自 {2} 转移的 {1} 名俘虏
+Recruitment is open, but no building is marked as a home ¦ Набор открыт, но ни одно здание не отмечено как жильё ¦ Le recrutement est ouvert, mais aucun bâtiment n'est marqué maison ¦ El reclutamiento está abierto, pero no hay edificios marcados como casa ¦ 招募已开启，但没有建筑被标记为住宅
+Recruitment is open, but no free beds remain ¦ Набор открыт, но свободных коек не осталось ¦ Le recrutement est ouvert, mais il n'y a plus de lits libres ¦ El reclutamiento está abierto, pero no quedan camas libres ¦ 招募已开启，但已无空闲床位
+Release immediately ¦ Отпустить немедленно ¦ Libérer immédiatement ¦ Liberar de inmediato ¦ 立即释放
+Release unsentenced prisoners ¦ Отпускать неосуждённых заключённых ¦ Libérer les prisonniers sans peine ¦ Liberar prisioneros sin sentencia ¦ 释放未判决的囚犯
+Released after 15 game days ¦ Освобождать через 15 игровых дней ¦ Libérés après 15 jours de jeu ¦ Liberados tras 15 días de juego ¦ 15 个游戏日后释放
+Released after 30 game days ¦ Освобождать через 30 игровых дней ¦ Libérés après 30 jours de jeu ¦ Liberados tras 30 días de juego ¦ 30 个游戏日后释放
+Repeated pathfinding failures for: {1}. Check locked doors, blocked stairs, or cramped furniture. ¦ Повторные сбои пути для: {1}. Проверьте закрытые двери, лестницы и тесноту мебели. ¦ Échecs de cheminement répétés pour : {1}. Vérifiez portes verrouillées, escaliers ou meubles serrés. ¦ Fallos repetidos de ruta para: {1}. Revisa puertas cerradas, escaleras bloqueadas o muebles apretados. ¦ 以下对象反复寻路失败：{1}。请检查锁着的门、被堵住的楼梯或拥挤的家具。
+Requires Allow slavery on ¦ Требует включённого рабства ¦ Nécessite d'autoriser l'esclavage ¦ Requiere permitir la esclavitud ¦ 需要开启允许奴役
+Residents live here, one per bed (robots need no bed). Press to house nobody (guardhouses and guest inns are unavailable in city properties). ¦ Здесь живут жители, по одному на койку (роботам койка не нужна). Нажмите, чтобы освободить (казармы и гостиницы недоступны в городской собственности). ¦ Les résidents vivent ici, un par lit (les robots n'ont pas besoin de lit). Cliquez pour n'y loger personne (casernes et auberges indisponibles en propriété urbaine). ¦ Los residentes viven aquí, uno por cama (los robots no necesitan cama). Pulsa para no alojar a nadie (cuarteles y posadas no disponibles en propiedades urbanas). ¦ 居民居住于此，每张床一位 (机器人无需床位)。点击设为无人居住 (城市房产中不可设置卫兵营房或旅店)。
+Restocking shop ¦ Пополняет прилавок ¦ Réapprovisionne la boutique ¦ Reponiendo tienda ¦ 正在补货商店
+Returns empty after delivery ¦ Возвращается пустым после доставки ¦ Revient à vide après livraison ¦ Regresa vacío tras la entrega ¦ 送达后空载返回
+Road patrol ¦ Дорожный патруль ¦ Patrouille routière ¦ Patrulla de caminos ¦ 道路巡逻
+Route: {1} v ¦ Маршрут: {1} v ¦ Itinéraire : {1} v ¦ Ruta: {1} v ¦ 路线：{1} v
+Runaway Slaves Policy ¦ Политика к беглым рабам ¦ Politique sur les esclaves évadés ¦ Política sobre esclavos fugados ¦ 逃跑奴隶政策
+STOCK ¦ ЗАПАС ¦ STOCK ¦ RESERVAS ¦ 库存
+STOCK & RESERVES BREAKDOWN ¦ ЗАПАСЫ И РЕЗЕРВЫ ¦ DÉTAIL DES STOCKS ET RÉSERVES ¦ DESGLOSE DE RESERVAS ¦ 库存与储备明细
+STORAGE & BATCH CONTROLS ¦ СКЛАДЫ И МАССОВЫЕ НАСТРОЙКИ ¦ STOCKAGE ET CONTRÔLES GROUPÉS ¦ ALMACÉN Y CONTROLES POR LOTE ¦ 储物与批量控制
+SURPLUS ¦ ИЗЛИШЕК ¦ SURPLUS ¦ EXCEDENTE ¦ 剩余
+Save preset ¦ Сохранить шаблон ¦ Enregistrer modèle ¦ Guardar plantilla ¦ 保存预设
+Save this custom job's town-wide duties as a cross-save preset. ¦ Сохранить общие обязанности этой работы как шаблон для всех сохранений. ¦ Enregistrer les tâches globales de ce travail comme modèle partagé. ¦ Guarda las tareas globales de este trabajo como plantilla entre partidas. ¦ 将此自定义工作的全镇职责保存为跨存档预设。
+Saved preset '{1}' ({2} duties). ¦ Сохранён шаблон «{1}» (обязанностей: {2}). ¦ Modèle « {1} » enregistré ({2} tâches). ¦ Plantilla '{1}' guardada ({2} tareas). ¦ 已保存预设“{1}”({2} 项职责)。
+Saved preset '{1}' ({2} duties; {3} site-specific omitted). ¦ Сохранён шаблон «{1}» (обязанностей: {2}; пропущено привязанных: {3}). ¦ Modèle « {1} » enregistré ({2} tâches ; {3} liées à un lieu omises). ¦ Plantilla '{1}' guardada ({2} tareas; {3} específicas omitidas). ¦ 已保存预设“{1}”({2} 项职责；已省略 {3} 项指定建筑职责)。
+Scope ¦ Область ¦ Portée ¦ Alcance ¦ 范围
+Select a building with beds and set Lives here: Residents so arriving settlers can move in. ¦ Выберите здание с койками и поставьте «Живут здесь: Жители», чтобы прибывающие поселенцы могли заселиться. ¦ Sélectionnez un bâtiment avec des lits et réglez Habitants : Résidents pour accueillir les colons. ¦ Selecciona un edificio con camas y pon Viven aquí: Residentes para que entren los colonos. ¦ 请选择带有床位的建筑并将居住者设为居民，以便新到的定居者入住。
+Send this prisoner to a sister Fiefdom town via escorted prisoner convoy ¦ Отправить этого заключённого в другой город Fiefdom под охраной ¦ Envoyer ce prisonnier vers une autre ville Fiefdom sous escorte ¦ Enviar a este prisionero a otro pueblo de Fiefdom bajo escolta ¦ 通过护送囚犯押送队将此囚犯送往另一座 Fiefdom 城镇
+Serve until manually freed ¦ Служить до ручного освобождения ¦ Servir jusqu'à libération manuelle ¦ Servir hasta ser liberado manualmente ¦ 服役直至手动释放
+Set destination or inter-town supply route for Caravan {1} ¦ Задать пункт назначения или маршрут снабжения для каравана {1} ¦ Définir la destination ou la route de ravitaillement de la caravane {1} ¦ Fijar destino o ruta de suministro para la caravana {1} ¦ 为商队 {1} 设置目的地或城镇间补给路线
+Settings ¦ Настройки ¦ Paramètres ¦ Ajustes ¦ 设置
+Settler arrivals, wages, shifts, and town jobs stop here. Your saved building rules and storage marks stay if you turn it back on later. ¦ Прибытие поселенцев, зарплаты, смены и работы здесь остановятся. Сохранённые правила зданий и метки складов останутся, если вы снова включите город. ¦ L'arrivée de colons, salaires, quarts et emplois s'arrêtent ici. Vos règles et marquages restent enregistrés si vous réactivez la ville. ¦ Las llegadas de colonos, salarios, turnos y trabajos se detienen aquí. Tus reglas y marcas de almacén se guardan si vuelves a activarlo. ¦ 定居者到来、工资、班次和城镇工作会在此停止。若以后重新启用，已保存的建筑规则和储物标记都会保留。
+Slavery is off in Law & Defense ¦ Рабство выключено в разделе «Закон и оборона» ¦ L'esclavage est désactivé dans Loi et défense ¦ La esclavitud está desactivada en Ley y defensa ¦ 法律与防务中已关闭奴役
+Slaves Go Free After ¦ Освобождение рабов через ¦ Libération des esclaves après ¦ Liberación de esclavos tras ¦ 奴隶服役释放期限
+Stalled ¦ Простаивает ¦ Bloqué ¦ Atascado ¦ 停滞
+Stalled ({1}) ¦ Простаивает ({1}) ¦ Bloqué ({1}) ¦ Atascado ({1}) ¦ 停滞 ({1})
+Steward or town policy decides ¦ Решает управляющий или закон города ¦ L'intendant ou la politique décide ¦ Decide el mayordomo o la política ¦ 由管家或城镇政策决定
+Stewarding town ¦ Управляет городом ¦ Administre la ville ¦ Administrando el pueblo ¦ 正在管理城镇
+Stop being a town... ¦ Перестать быть городом... ¦ Arrêter d'être une ville... ¦ Dejar de ser un pueblo... ¦ 停止作为城镇...
+Stop city property ¦ Отключить собственность ¦ Arrêter la propriété ¦ Detener propiedad ¦ 停止城市房产
+Stop city property... ¦ Отключить собственность... ¦ Arrêter la propriété... ¦ Detener propiedad... ¦ 停止城市房产...
+Stop managing city property in {1}? ¦ Перестать управлять собственностью в {1}? ¦ Arrêter de gérer la propriété urbaine à {1} ? ¦ ¿Dejar de gestionar la propiedad urbana en {1}? ¦ 停止管理 {1} 的城市房产？
+Stop {1} being a Fiefdom town? ¦ Перестать считать {1} городом Fiefdom? ¦ Arrêter que {1} soit une ville Fiefdom ? ¦ ¿Dejar que {1} sea un pueblo de Fiefdom? ¦ 停止将 {1} 作为 Fiefdom 城镇？
+Stopped (unpaid) ¦ Остановлен (не оплачено) ¦ Arrêté (impayé) ¦ Detenido (impagado) ¦ 已停工 (未付工资)
+Stops unselected Fiefdom residents, guards, merchants, town animals, and town slaves from opening building interiors when they walk indoors (your own squad members still open interiors). Requires a MeitouClient build with AddInteriorOpenerFilter. ¦ Не даёт невыбранным жителям, страже, торговцам, животным и рабам Fiefdom открывать интерьеры зданий при входе (ваш отряд по-прежнему открывает их). Требует сборку MeitouClient с AddInteriorOpenerFilter. ¦ Empêche les résidents, gardes, marchands, animaux et esclaves Fiefdom non sélectionnés d'ouvrir les intérieurs (votre escouade les ouvre toujours). Requiert MeitouClient avec AddInteriorOpenerFilter. ¦ Impide que residentes, guardias, comerciantes, animales y esclavos no seleccionados abran interiores al entrar (tu escuadrón sí los abre). Requiere MeitouClient con AddInteriorOpenerFilter. ¦ 阻止未选中的 Fiefdom 居民、守卫、商人、城镇动物和城镇奴隶在进屋时打开建筑内部 (你自己的小队成员仍会打开)。需要支持 AddInteriorOpenerFilter 的 MeitouClient 版本。
+Stops unselected town residents from popping building roofs open when they walk indoors (waiting for a MeitouClient build with AddInteriorOpenerFilter). ¦ Не даёт невыбранным жителям открывать крыши зданий при входе (ожидается сборка MeitouClient с AddInteriorOpenerFilter). ¦ Empêche les résidents non sélectionnés d'ouvrir les toits en entrant (en attente de MeitouClient avec AddInteriorOpenerFilter). ¦ Impide que los residentes no seleccionados abran techos al entrar (en espera de MeitouClient con AddInteriorOpenerFilter). ¦ 阻止未选中的城镇居民进屋时掀开屋顶 (等待支持 AddInteriorOpenerFilter 的 MeitouClient 版本)。
+Stops unselected town residents, guards, merchants, town animals, and town slaves from popping building roofs open when they walk indoors (your own squad still opens interiors). ¦ Не даёт невыбранным жителям, страже, торговцам, животным и рабам открывать крыши при входе в здания (ваш отряд по-прежнему открывает их). ¦ Empêche les résidents, gardes, marchands, animaux et esclaves non sélectionnés d'ouvrir les toits en entrant (votre escouade les ouvre toujours). ¦ Impide que residentes, guardias, comerciantes, animales y esclavos no seleccionados abran techos al entrar (tu escuadrón sí los abre). ¦ 阻止未选中的城镇居民、守卫、商人、城镇动物和城镇奴隶进屋时掀开屋顶 (你自己的小队仍会打开内部)。
+Strip all items into town stock ¦ Забрать всё в городской запас ¦ Tout transférer vers le stock de la ville ¦ Pasar todo a las reservas del pueblo ¦ 将全部物品收归城镇库存
+Strip weapons and armor into town stock ¦ Забрать оружие и броню в городской запас ¦ Transférer armes et armures vers le stock de la ville ¦ Pasar armas y armaduras a reservas del pueblo ¦ 将武器和护甲收归城镇库存
+Supply into town stock · {1}m ¦ Поставка в городской запас · {1}м ¦ Ravitaillement en stock · {1}m ¦ Suministro a reservas · {1}m ¦ 补给至城镇库存 · {1}米
+Supplying armory ¦ Пополняет оружейную ¦ Approvisionne l'armurerie ¦ Abasteciendo armería ¦ 正在补给军械库
+Switch Fiefdom Town ¦ Переключить город Fiefdom ¦ Changer de ville Fiefdom ¦ Cambiar pueblo de Fiefdom ¦ 切换 Fiefdom 城镇
+Syncs with Mod Settings ¦ Синхронизировано с настройками модов ¦ Synchronisé avec les paramètres ¦ Sincronizado con ajustes de mods ¦ 与模组设置同步
+TOWN HEALTH ¦ СОСТОЯНИЕ ГОРОДА ¦ SANTÉ DE LA VILLE ¦ ESTADO DEL PUEBLO ¦ 城镇健康度
+TOWN LIFE ¦ ГОРОДСКАЯ ЖИЗНЬ ¦ VIE DE LA VILLE ¦ VIDA DEL PUEBLO ¦ 城镇生活
+TOWN STATUS ¦ СТАТУС ГОРОДА ¦ STATUT DE LA VILLE ¦ ESTADO DEL PUEBLO ¦ 城镇状态
+Tending animals ¦ Ухаживает за животными ¦ S'occupe des animaux ¦ Cuidando animales ¦ 正在照料动物
+Tending shop counter ¦ Работает за прилавком ¦ Tient le comptoir ¦ Atendiendo el mostrador ¦ 正在看管柜台
+Tidying ground items ¦ Убирает вещи с земли ¦ Ramasse les objets au sol ¦ Recogiendo objetos del suelo ¦ 正在清理地面物品
+Toggle Building Boxes as Town Stock ¦ Переключить ящики здания как городской запас ¦ Basculer les coffres du bâtiment en Stock ¦ Alternar cofres del edificio como Reservas ¦ 将建筑内箱子切换为城镇库存
+Toggle category ¦ Переключить категорию ¦ Basculer la catégorie ¦ Alternar categoría ¦ 切换类别
+Town Law Policy ¦ Городские законы ¦ Politique juridique de la ville ¦ Política legal del pueblo ¦ 城镇法律政策
+Town buildings & posts ¦ Здания и посты города ¦ Bâtiments et postes de la ville ¦ Edificios y puestos del pueblo ¦ 城镇建筑与岗位
+Town default ¦ По умолчанию для города ¦ Défaut de la ville ¦ Predeterminado del pueblo ¦ 城镇默认
+Town workers cannot use private boxes inside: {1}. Mark the building as Town stock or flip the boxes inside. ¦ Работники не могут пользоваться личными ящиками внутри: {1}. Отметьте здание или ящики внутри как городской запас. ¦ Les travailleurs ne peuvent pas utiliser les coffres privés dans : {1}. Marquez le bâtiment ou ses coffres en Stock. ¦ Los trabajadores no pueden usar cofres privados dentro de: {1}. Marca el edificio o sus cofres como Reservas. ¦ 城镇工人无法使用以下建筑内的私有箱子：{1}。请将建筑或其内部箱子标记为城镇库存。
+Town-wide duties ¦ Обязанности по всему городу ¦ Tâches à l'échelle de la ville ¦ Tareas para todo el pueblo ¦ 全镇职责
+Townspeople eat, haul, and craft using Town stock boxes only. Private boxes stay untouched for your squad. ¦ Горожане едят, носят и мастерят только из ящиков городского запаса. Личные ящики остаются нетронутыми для вашего отряда. ¦ Les habitants mangent, transportent et fabriquent uniquement via les coffres Stock de la ville. Les coffres privés restent réservés à votre escouade. ¦ Los vecinos comen, acarrean y fabrican solo con cofres de Reservas del pueblo. Los cofres privados quedan intactos para tu escuadrón. ¦ 镇民只使用城镇库存箱子进食、搬运和制作。私有箱子会保留给你自己的小队。
+Townspeople eat, haul, and work only from boxes marked Town stock (or inside a storehouse building). Select a storage box or building and mark it as Town stock. ¦ Горожане едят, носят и работают только из ящиков городского запаса (или внутри склада). Отметьте ящик или здание как городской запас. ¦ Les habitants mangent, transportent et travaillent uniquement via les coffres Stock de la ville (ou un entrepôt). Marquez un coffre ou un bâtiment. ¦ Los vecinos comen, acarrean y trabajan solo con cofres de Reservas del pueblo (o dentro de un almacén). Marca un cofre o edificio. ¦ 镇民只从标记为城镇库存的箱子 (或仓库建筑内) 取食、搬运和工作。请选择储物箱或建筑并将其标记为城镇库存。
+Townspeople have {1} food units in town stock for {2} organic residents. Starving residents stop working and leave town. ¦ У горожан осталось {1} ед. еды в городском запасе на {2} живых жителей. Голодающие перестают работать и уходят. ¦ Les habitants ont {1} unités de nourriture en stock pour {2} résidents organiques. Les affamés arrêtent et partent. ¦ Los vecinos tienen {1} unidades de comida en reservas para {2} residentes orgánicos. Los hambrientos se detienen y se van. ¦ 城镇库存为 {2} 名有机体居民准备的食物仅剩 {1} 份。饥饿的居民会停工并离开城镇。
+Transfer Prisoner to Camp ¦ Перевести заключённого в лагерь ¦ Transférer le prisonnier au camp ¦ Trasladar prisionero al campamento ¦ 将囚犯转移至营地
+Transfer Slave to Camp ¦ Перевести раба в лагерь ¦ Transférer l'esclave au camp ¦ Trasladar esclavo al campamento ¦ 将奴隶转移至营地
+Transfer v ¦ Перевести v ¦ Transférer v ¦ Trasladar v ¦ 转移 v
+Treating wounded ¦ Лечит раненых ¦ Soigne les blessés ¦ Curando heridos ¦ 正在治疗伤员
+Turn off Fiefdom management for this outpost (asks confirmation first). ¦ Выключить управление Fiefdom для этого аванпоста (сначала спросит подтверждение). ¦ Désactiver la gestion Fiefdom pour cet avant-poste (demande confirmation). ¦ Desactiva la gestión de Fiefdom para este puesto (pide confirmación antes). ¦ 关闭此哨站的 Fiefdom 管理 (会先询问确认)。
+Turn off Fiefdom management for your owned buildings in this settlement (asks confirmation first). ¦ Выключить управление Fiefdom для ваших зданий в этом поселении (сначала спросит подтверждение). ¦ Désactiver la gestion Fiefdom pour vos bâtiments dans cette colonie (demande confirmation). ¦ Desactiva la gestión de Fiefdom para tus edificios en este asentamiento (pide confirmación antes). ¦ 关闭此聚落内自有建筑的 Fiefdom 管理 (会先询问确认)。
+Turning off Fiefdom for this city property stops wages, shifts, and jobs inside your owned buildings here. Saved building rules and storage marks stay if you turn it back on later. ¦ Отключение Fiefdom для этой городской собственности остановит зарплаты, смены и работы внутри ваших зданий здесь. Правила и метки складов сохранятся. ¦ Désactiver Fiefdom pour cette propriété urbaine arrête salaires, quarts et emplois ici. Vos règles et marquages restent enregistrés. ¦ Desactivar Fiefdom para esta propiedad urbana detiene salarios, turnos y trabajos aquí. Tus reglas y marcas se conservan. ¦ 关闭此城市房产的 Fiefdom 管理会停止此处自有建筑内的工资、班次和工作。若之后重新开启，规则和储物标记都会保留。
+Turning off Fiefdom for this outpost stops settler arrivals, shifts, wages, and town management here. Your saved rules, storage marks, and settings are kept if you turn it back on later. ¦ Отключение Fiefdom для этого аванпоста остановит прибытие поселенцев, смены, зарплаты и управление здесь. Правила, метки складов и настройки сохранятся. ¦ Désactiver Fiefdom pour cet avant-poste arrête colons, quarts, salaires et gestion ici. Vos règles, marquages et paramètres sont conservés. ¦ Desactivar Fiefdom para este puesto detiene colonos, turnos, salarios y gestión aquí. Tus reglas, marcas y ajustes se conservan. ¦ 关闭此哨站的 Fiefdom 管理会停止此处的定居者到来、班次、工资和城镇管理。若之后重新开启，规则、储物标记和设置都会保留。
+Unconscious ¦ Без сознания ¦ Inconscient ¦ Inconsciente ¦ 昏迷
+Unloaded ¦ Выгружен ¦ Déchargé ¦ Descargado ¦ 未加载
+Use town default destination ¦ Использовать пункт города по умолчанию ¦ Utiliser la destination par défaut de la ville ¦ Usar destino predeterminado del pueblo ¦ 使用城镇默认目的地
+View ¦ Обзор ¦ Voir ¦ Ver ¦ 查看
+WAGES & INN PRICING ¦ ЗАРПЛАТЫ И ЦЕНЫ ГОСТИНИЦЫ ¦ SALAIRES ET PRIX D'AUBERGE ¦ SALARIOS Y PRECIOS DE POSADA ¦ 工资与旅店定价
+WARN ¦ ВНИМАНИЕ ¦ ALERTE ¦ AVISO ¦ 警告
+WORKER WAGES ¦ ЗАРПЛАТА РАБОТНИКОВ ¦ SALAIRES DES TRAVAILLEURS ¦ SALARIOS DE TRABAJADORES ¦ 工人工资
+Wages, shifts, and jobs inside your owned buildings stop here. Saved building rules and storage marks stay if you turn it back on later. ¦ Зарплаты, смены и работы внутри ваших зданий здесь остановятся. Сохранённые правила и метки складов останутся при повторном включении. ¦ Salaires, quarts et emplois dans vos bâtiments s'arrêtent ici. Vos règles et marquages restent enregistrés si vous réactivez. ¦ Los salarios, turnos y trabajos en tus edificios se detienen aquí. Tus reglas y marcas se conservan si vuelves a activarlo. ¦ 此处自有建筑内的工资、班次和工作会停止。若之后重新开启，已保存的建筑规则和储物标记都会保留。
+Waiting for power ¦ Ждёт энергию ¦ Attend du courant ¦ Esperando energía ¦ 等待电力
+Waiting on {1} ¦ Ждёт: {1} ¦ Attend {1} ¦ Esperando {1} ¦ 正在等待 {1}
+Watching cages ¦ Охраняет клетки ¦ Surveille les cages ¦ Vigilando jaulas ¦ 看守笼子
+Watching town animals ¦ Присматривает за животными города ¦ Surveille les animaux ¦ Vigilando animales del pueblo ¦ 照看城镇动物
+Weapons & armor ¦ Оружие и броня ¦ Armes et armures ¦ Armas y armaduras ¦ 武器与护甲
+Welcome ¦ Допущены ¦ Autorisés ¦ Admitidos ¦ 欢迎
+When local cages fill up, escort excess prisoners and slaves to this sister town whenever it has free cages. ¦ Когда местные клетки заполняются, отправлять лишних заключённых и рабов в этот город, если там есть свободные клетки. ¦ Quand les cages locales sont pleines, escorter les prisonniers et esclaves en trop vers cette ville si elle a des cages libres. ¦ Cuando se llenen las jaulas locales, escoltar a los prisioneros y esclavos sobrantes a este pueblo si tiene jaulas libres. ¦ 当本地笼子已满时，将多余的囚犯和奴隶押送至有空闲笼子的此姐妹城镇。
+Working at {1} ¦ Работает: {1} ¦ Travaille à {1} ¦ Trabajando en {1} ¦ 在 {1} 工作
+Working: {1} ¦ Работает: {1} ¦ Travaille : {1} ¦ Trabajando: {1} ¦ 工作中：{1}
+Your town ¦ Ваш город ¦ Votre ville ¦ Tu pueblo ¦ 你的城镇
+Your town has {1} robotic residents or animals and 0 skeleton repair kits in town stock. ¦ У вас в городе {1} роботов-жителей или животных и 0 ремкомплектов скелета в городском запасе. ¦ Votre ville compte {1} résidents ou animaux robots et 0 kit de réparation squelette en stock. ¦ Tu pueblo tiene {1} residentes o animales robóticos y 0 kits de reparación esqueleto en reservas. ¦ 你的城镇有 {1} 名机械居民或机械动物，但城镇库存中的骨架修理包为 0。
+Your towns (supply route) ¦ Ваши города (снабжение) ¦ Vos villes (ravitaillement) ¦ Tus pueblos (suministro) ¦ 你的城镇 (补给路线)
+{1} (+{2} more) ¦ {1} (ещё +{2}) ¦ {1} (+{2} autres) ¦ {1} (+{2} más) ¦ {1} (另有 +{2})
+{1} ({2} towns) v ¦ {1} (городов: {2}) v ¦ {1} ({2} villes) v ¦ {1} ({2} pueblos) v ¦ {1} ({2} 座城镇) v
+{1} blocker || {1} blockers ¦ {1} блокер || {1} блокера || {1} блокеров ¦ {1} bloquant || {1} bloquants ¦ {1} bloqueo || {1} bloqueos ¦ {1} 个阻塞
+{1} broke free from the prisoner convoy on the road ¦ {1} освободился(-лась) из конвоя заключённых в пути ¦ {1} s'est échappé du convoi en route ¦ {1} se liberó del convoy en el camino ¦ {1} 在途中挣脱了囚犯押送队
+{1} building holds storage boxes (pick By building to toggle one). || {1} buildings hold storage boxes (pick By building to toggle one). ¦ {1} здание содержит ящики (выберите «По зданиям» для переключения). || {1} здания содержат ящики (выберите «По зданиям» для переключения). || {1} зданий содержат ящики (выберите «По зданиям» для переключения). ¦ {1} bâtiment contient des coffres (utilisez Par bâtiment pour basculer). || {1} bâtiments contiennent des coffres (utilisez Par bâtiment pour basculer). ¦ {1} edificio tiene cofres (usa Por edificio para alternar). || {1} edificios tienen cofres (usa Por edificio para alternar). ¦ {1} 座建筑内有储物箱 (点击按建筑可切换)。
+{1} delivered {2} supply item(s) to {3} ¦ {1} доставил(а) {2} ед. припасов в {3} ¦ {1} a livré {2} article(s) à {3} ¦ {1} entregó {2} artículo(s) a {3} ¦ {1} 已向 {3} 送达 {2} 件补给品
+{1} duties ¦ Обязанности: {1} ¦ {1} tâches ¦ {1} tareas ¦ {1} 项职责
+{1} duties{2}{3} ¦ Обязанности: {1}{2}{3} ¦ {1} tâches{2}{3} ¦ {1} tareas{2}{3} ¦ {1} 项职责{2}{3}
+{1} free cage(s) · {2}m ¦ Свободных клеток: {1} · {2}м ¦ {1} cage(s) libre(s) · {2}m ¦ {1} jaula(s) libre(s) · {2}m ¦ {1} 个空闲笼子 · {2}米
+{1} left {2} item(s) packed: no room in town stock ¦ {1} оставил(а) {2} ед. в рюкзаке: нет места в городском запасе ¦ {1} a gardé {2} article(s) : plus de place en stock ¦ {1} dejó {2} artículo(s) empacado(s): sin espacio en reservas ¦ {1} 将 {2} 件物品留在包内：城镇库存已满
+{1} loaded {2} backhaul item(s) for {3} ¦ {1} загрузил(а) {2} ед. обратного груза для {3} ¦ {1} a chargé {2} article(s) de retour pour {3} ¦ {1} cargó {2} artículo(s) de retorno para {3} ¦ {1} 已为 {3} 装上 {2} 件回程货物
+{1} note || {1} notes ¦ {1} заметка || {1} заметки || {1} заметок ¦ {1} note || {1} notes ¦ {1} nota || {1} notas ¦ {1} 条提示
+{1} private ¦ Личных: {1} ¦ {1} privé ¦ {1} privado ¦ {1} 个私有
+{1} private box inside an active workshop || {1} private boxes inside active workshops ¦ {1} личный ящик в рабочей мастерской || {1} личных ящика в рабочих мастерских || {1} личных ящиков в рабочих мастерских ¦ {1} coffre privé dans un atelier actif || {1} coffres privés dans des ateliers actifs ¦ {1} cofre privado en un taller activo || {1} cofres privados en talleres activos ¦ {1} 个私有箱子位于运行中的工坊内
+{1} resident enslaved or missing || {1} residents enslaved or missing ¦ {1} житель порабощён или пропал || {1} жителя порабощено или пропало || {1} жителей порабощено или пропало ¦ {1} résident réduit en esclavage ou disparu || {1} résidents réduits en esclavage ou disparus ¦ {1} residente esclavizado o desaparecido || {1} residentes esclavizados o desaparecidos ¦ {1} 名居民被奴役或失踪
+{1} resident missing from town || {1} residents missing from town ¦ {1} житель пропал из города || {1} жителя пропало из города || {1} жителей пропало из города ¦ {1} résident absent de la ville || {1} résidents absents de la ville ¦ {1} residente desaparecido del pueblo || {1} residentes desaparecidos del pueblo ¦ {1} 名居民在城镇中失踪
+{1} staffed station has full output || {1} staffed stations have full output ¦ {1} занятый станок с полным выходом || {1} занятых станка с полным выходом || {1} занятых станков с полным выходом ¦ {1} poste occupé a sa sortie pleine || {1} postes occupés ont leur sortie pleine ¦ {1} estación ocupada tiene salida llena || {1} estaciones ocupadas tienen salida llena ¦ {1} 个已派人的工作台产出已满
+{1} staffed station has no power || {1} staffed stations have no power ¦ {1} занятый станок без энергии || {1} занятых станка без энергии || {1} занятых станков без энергии ¦ {1} poste occupé n'a pas de courant || {1} postes occupés n'ont pas de courant ¦ {1} estación ocupada no tiene energía || {1} estaciones ocupadas no tienen energía ¦ {1} 个已派人的工作台断电
+{1} staffed station is missing input materials || {1} staffed stations are missing input materials ¦ {1} занятый станок без сырья || {1} занятых станка без сырья || {1} занятых станков без сырья ¦ {1} poste occupé manque de matériaux || {1} postes occupés manquent de matériaux ¦ {1} estación ocupada carece de materiales || {1} estaciones ocupadas carecen de materiales ¦ {1} 个已派人的工作台缺少原料
+{1} town slave with no jailor assigned || {1} town slaves with no jailor assigned ¦ {1} городской раб без назначенного тюремщика || {1} городских раба без назначенного тюремщика || {1} городских рабов без назначенного тюремщика ¦ {1} esclave de la ville sans geôlier assigné || {1} esclaves de la ville sans geôlier assigné ¦ {1} esclavo del pueblo sin carcelero asignado || {1} esclavos del pueblo sin carcelero asignado ¦ {1} 名城镇奴隶未指派狱卒
+{1} town stock ¦ Городского запаса: {1} ¦ {1} stock ville ¦ {1} reservas ¦ {1} 个城镇库存
+{1} town stock, {2} private ¦ Городского запаса: {1}, личных: {2} ¦ {1} stock ville, {2} privé ¦ {1} reservas, {2} privados ¦ {1} 个城镇库存，{2} 个私有
+{1} town stock, {2} private - click to mark all ¦ Городского запаса: {1}, личных: {2} - нажмите, чтобы отметить все ¦ {1} stock ville, {2} privé - cliquer pour tout marquer ¦ {1} reservas, {2} privados - clic para marcar todo ¦ {1} 个城镇库存，{2} 个私有 - 点击全部标记
+{1} tracked ¦ Отслеживается: {1} ¦ {1} suivis ¦ {1} seguidos ¦ 已追踪 {1} 项
+{1} turned back from {2}: supply destination is no longer available ¦ {1} повернул(а) обратно из {2}: пункт снабжения больше недоступен ¦ {1} a fait demi-tour depuis {2} : destination indisponible ¦ {1} regresó desde {2}: el destino ya no está disponible ¦ {1} 已从 {2} 折返：补给目的地已不可用
+{1} unsentenced prisoner waiting (no active steward) || {1} unsentenced prisoners waiting (no active steward) ¦ {1} неосуждённый заключённый ждёт (нет активного управляющего) || {1} неосуждённых заключённых ждут (нет активного управляющего) || {1} неосуждённых заключённых ждут (нет активного управляющего) ¦ {1} prisonnier sans peine en attente (aucun intendant actif) || {1} prisonniers sans peine en attente (aucun intendant actif) ¦ {1} prisionero sin sentencia en espera (sin mayordomo activo) || {1} prisioneros sin sentencia en espera (sin mayordomo activo) ¦ {1} 名未判决囚犯等待处理 (无在岗管家)
+{1} warning || {1} warnings ¦ {1} предупреждение || {1} предупреждения || {1} предупреждений ¦ {1} alerte || {1} alertes ¦ {1} aviso || {1} avisos ¦ {1} 条警告
+{1} worker cannot reach a station or post || {1} workers cannot reach a station or post ¦ {1} работник не может дойти до поста || {1} работника не могут дойти до поста || {1} работников не могут дойти до поста ¦ {1} travailleur ne peut pas atteindre un poste || {1} travailleurs ne peuvent pas atteindre un poste ¦ {1} trabajador no llega a una estación o puesto || {1} trabajadores no llegan a una estación o puesto ¦ {1} 名工人无法到达工作台或岗位
+{1} worker stopped (unpaid wages) || {1} workers stopped (unpaid wages) ¦ {1} работник остановлен (не оплачено) || {1} работника остановлены (не оплачено) || {1} работников остановлены (не оплачено) ¦ {1} travailleur arrêté (impayé) || {1} travailleurs arrêtés (impayé) ¦ {1} trabajador detenido (impagado) || {1} trabajadores detenidos (impagado) ¦ {1} 名工人已停工 (未付工资)
+{1}/{2} residents · {3} ¦ {1}/{2} жит. · {3} ¦ {1}/{2} résidents · {3} ¦ {1}/{2} residentes · {3} ¦ {1}/{2} 名居民 · {3}
+{1}created custom job {2} from preset ¦ {1}создал(а) свою работу {2} из шаблона ¦ {1}a créé le travail personnalisé {2} depuis un modèle ¦ {1}creó el trabajo personalizado {2} desde plantilla ¦ {1}从预设创建了自定义工作 {2}
+{1}local resident life {2} ¦ {1}местная жизнь жителей: {2} ¦ {1}vie locale des résidents : {2} ¦ {1}vida local de residentes: {2} ¦ {1}当地居民生活：{2}
+{1}managed city property opened in {2} ¦ {1}городская собственность открыта в {2} ¦ {1}propriété urbaine ouverte à {2} ¦ {1}propiedad urbana abierta en {2} ¦ {1}已在 {2} 开启城市房产管理
+· Transfer: {1} ¦ · Перевод: {1} ¦ · Transfert : {1} ¦ · Traslado: {1} ¦ · 转移：{1}
+· backpack ¦ · рюкзак ¦ · sac à dos ¦ · mochila ¦ · 背包
+· guard ¦ · страж ¦ · garde ¦ · guardia ¦ · 守卫
+· needs backpack ¦ · нужен рюкзак ¦ · sac requis ¦ · requiere mochila ¦ · 需要背包
+{1}/{2} residents ¦ {1}/{2} жит. ¦ {1}/{2} résidents ¦ {1}/{2} residentes ¦ {1}/{2} 名居民
+in prisoner convoy ¦ в конвое заключённых ¦ en convoi de prisonniers ¦ en convoy de prisioneros ¦ 在囚犯押送队中
+owned buildings ¦ ваши здания ¦ bâtiments possédés ¦ edificios propios ¦ 自有建筑
+marked all boxes in ¦ отметил(а) все ящики в ¦ a marqué tous les coffres dans ¦ marcó todos los cofres en ¦ 已标记以下建筑内的所有箱子：
+marked all town storage boxes as Town stock ¦ отметил(а) все ящики города как городской запас ¦ a marqué tous les coffres en Stock de la ville ¦ marcó todos los cofres como Reservas del pueblo ¦ 已将城镇全部储物箱标记为城镇库存
+reverted boxes in ¦ снял(а) общую метку с ящиков в ¦ a retiré le marquage global dans ¦ revirtió los cofres en ¦ 已还原以下建筑内的箱子：
+reverted town storage boxes to private ¦ вернул(а) все ящики города в личные ¦ a repassé tous les coffres en privé ¦ devolvió los cofres a privados ¦ 已将城镇储物箱还原为私有
+#ignore ¦ ))}
+#ignore ¦ +
+#ignore ¦ +2
+#ignore ¦ +5
+#ignore ¦ ,
+#ignore ¦ , inspW - 198f, 0.90f)}
+#ignore ¦ , missingPeople, missingPeople))} {HexInk}{Esc(FiefdomText.T(
+#ignore ¦ -
+#ignore ¦ -2
+#ignore ¦ -5
+#ignore ¦ Center
+#ignore ¦ Kenshi_PaintedTextFont_Medium
+#ignore ¦ Kenshi_StandardFont_Medium
+#ignore ¦ Left VCenter
+#ignore ¦ Right VCenter
+#ignore ¦ X
+#ignore ¦ ^
+#ignore ¦ animal-cap:-2
+#ignore ¦ animal-cap:2
+#ignore ¦ buy-surplus
+#ignore ¦ cap:-5
+#ignore ¦ cap:5
+#ignore ¦ captain-clear
+#ignore ¦ caravan-arrange
+#ignore ¦ cj-create
+#ignore ¦ cj-delete
+#ignore ¦ cj-new-name:0
+#ignore ¦ cj-open-new
+#ignore ¦ clear-search:policy
+#ignore ¦ clear-search:res
+#ignore ¦ clear-search:work
+#ignore ¦ close
+#ignore ¦ dd:cj-add-duty
+#ignore ¦ dd:cj-baseline
+#ignore ¦ dd:trader-dest
+#ignore ¦ harmed
+#ignore ¦ open
+#ignore ¦ pace
+#ignore ¦ patrol-arrange
+#ignore ¦ patrol-defend
+#ignore ¦ search:news
+#ignore ¦ search:race
+#ignore ¦ search:work
+#ignore ¦ steward-clear
+#ignore ¦ toggle-captain-title
+#ignore ¦ v
+#ignore ¦ work-idle
+#ignore ¦ x
+#ignore ¦ #8EC97A
+#ignore ¦ #DBD1B5
+#ignore ¦ #FFD973
+#ignore ¦ @bed0
+#ignore ¦ Bob
+#ignore ¦ Meitou
+#ignore ¦ Steve
+#ignore ¦ accept:{1}
+#ignore ¦ after
+#ignore ¦ all
+#ignore ¦ animal-caravan-cycle:{1}
+#ignore ¦ animal-off:{1}
+#ignore ¦ attack
+#ignore ¦ attack-faction:{1}
+#ignore ¦ attack:{1}
+#ignore ¦ backdrop
+#ignore ¦ bed-owner:{1}
+#ignore ¦ before
+#ignore ¦ bribe
+#ignore ¦ builder for tab {1}
+#ignore ¦ butcher
+#ignore ¦ button
+#ignore ¦ cage
+#ignore ¦ captain
+#ignore ¦ caravan
+#ignore ¦ caravan-approve:{1}
+#ignore ¦ caravan-cycle:{1}
+#ignore ¦ caravan-return:{1}
+#ignore ¦ caravan-route:{1}
+#ignore ¦ card
+#ignore ¦ cat
+#ignore ¦ caught
+#ignore ¦ chosen
+#ignore ¦ confirm
+#ignore ¦ crime
+#ignore ¦ danger
+#ignore ¦ dd
+#ignore ¦ dd:patrol-road:{1}
+#ignore ¦ dd:transfer-prisoner:{1}
+#ignore ¦ dd:transfer-slave:{1}
+#ignore ¦ do
+#ignore ¦ ec-batch-note-{1}
+#ignore ¦ engineer
+#ignore ¦ enslave
+#ignore ¦ evict
+#ignore ¦ execut
+#ignore ¦ exile
+#ignore ¦ f
+#ignore ¦ farmer
+#ignore ¦ fate-faction:{1}
+#ignore ¦ fate:{1}
+#ignore ¦ fine
+#ignore ¦ guard
+#ignore ¦ guard-off:{1}
+#ignore ¦ handler
+#ignore ¦ hire
+#ignore ¦ inn
+#ignore ¦ insp-caravan-{1}
+#ignore ¦ insp-patrol-{1}
+#ignore ¦ jailor
+#ignore ¦ jump-tab:{1}
+#ignore ¦ kill
+#ignore ¦ law
+#ignore ¦ left
+#ignore ¦ loot
+#ignore ¦ m
+#ignore ¦ medic
+#ignore ¦ moved in
+#ignore ¦ muster
+#ignore ¦ news
+#ignore ¦ note
+#ignore ¦ notice
+#ignore ¦ off
+#ignore ¦ opt:{1}
+#ignore ¦ paid
+#ignore ¦ patrol
+#ignore ¦ patrol-cycle:{1}
+#ignore ¦ patrol-road:{1}
+#ignore ¦ people-hours-{1}
+#ignore ¦ policy
+#ignore ¦ policy-how-{1}
+#ignore ¦ porter
+#ignore ¦ post
+#ignore ¦ prisoner-sentence:{1}
+#ignore ¦ race
+#ignore ¦ race-row-{1}
+#ignore ¦ race-{1}
+#ignore ¦ race:{1}
+#ignore ¦ raid
+#ignore ¦ refuse:{1}
+#ignore ¦ replace
+#ignore ¦ res
+#ignore ¦ runaways
+#ignore ¦ s
+#ignore ¦ search
+#ignore ¦ sells
+#ignore ¦ set-hours:{1}
+#ignore ¦ settler
+#ignore ¦ shop
+#ignore ¦ show:{1}
+#ignore ¦ skim
+#ignore ¦ slave
+#ignore ¦ small
+#ignore ¦ steward
+#ignore ¦ stock
+#ignore ¦ surplus
+#ignore ¦ tab-id:{1}
+#ignore ¦ take-off:{1}
+#ignore ¦ text
+#ignore ¦ thief
+#ignore ¦ transfer-prisoner:{1}
+#ignore ¦ transfer-slave:{1}
+#ignore ¦ tw:{1}
+#ignore ¦ visitor
+#ignore ¦ wage
+#ignore ¦ warden
+#ignore ¦ work
+#ignore ¦ worker
