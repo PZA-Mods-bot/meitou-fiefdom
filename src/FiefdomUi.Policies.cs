@@ -34,7 +34,7 @@ sealed partial class FiefdomUi
         void AddTogglePolicyRow(string rowId, string lblId, string btnId, string title, string desc, string btnText, bool chosen,
             string arg, float btnW = 76f, bool enabled = true)
         {
-            var descLines = WrapText(desc, CharsFor(rowInnerW - 16f, 0.85f)).ToList();
+            var descLines = WrapText(desc, CharsFor(rowInnerW - 44f, 0.85f)).ToList();
             float rh = 28f + Math.Max(1, descLines.Count) * 16f + 4f;
             var row = new UiNode(keys.Node(rowId))
             {
@@ -54,7 +54,7 @@ sealed partial class FiefdomUi
             {
                 row.Children.Add(new UiNode(keys.Node($"{lblId}-d{di}"), UiNodeKind.Label)
                 {
-                    Placement = P(new UiLength(-22f, 1f), 16f, 8f, 26f + di * 16f), Style = keys.Note,
+                    Placement = P(new UiLength(-12f, 1f), 16f, 8f, 26f + di * 16f), Style = keys.Note,
                     Text = Esc(descLines[di]),
                 });
             }
@@ -65,9 +65,10 @@ sealed partial class FiefdomUi
         {
             bool hasCap = !town.CaptainId.IsNone;
             float capBtnsW = hasCap ? 174f : 104f;
+            var capNoteLines = WrapText("Musters guards and turrets toward raids; right-click any character to appoint too.", CharsFor(rowInnerW - 44f, 0.85f)).ToList();
             var capRow = new UiNode(keys.Node("pol-rcap"))
             {
-                Placement = P(UiLength.Fill, 48f), Style = rowIdx++ % 2 == 0 ? keys.RowEven : keys.RowOdd,
+                Placement = P(UiLength.Fill, 28f + Math.Max(1, capNoteLines.Count) * 16f + 4f), Style = rowIdx++ % 2 == 0 ? keys.RowEven : keys.RowOdd,
             };
             string capFull = FiefdomText.T($"Guard captain: {town.Captain}");
             string capFit = FitText(capFull, Math.Max(80f, rowInnerW - capBtnsW - 16f), 0.90f);
@@ -90,11 +91,14 @@ sealed partial class FiefdomUi
                     Text = "Remove", Action = keys.Do, Argument = "captain-clear",
                 });
             }
-            capRow.Children.Add(new UiNode(keys.Node("pol-cap-note"), UiNodeKind.Label)
+            for (int ci = 0; ci < capNoteLines.Count; ci++)
             {
-                Placement = P(new UiLength(-22f, 1f), 16f, 8f, 26f), Style = keys.Note,
-                Text = FitText("Musters guards and turrets toward raids; right-click any character to appoint too.", rowInnerW - 16f, 0.85f),
-            });
+                capRow.Children.Add(new UiNode(keys.Node(ci == 0 ? "pol-cap-note" : $"pol-cap-note-{ci}"), UiNodeKind.Label)
+                {
+                    Placement = P(new UiLength(-12f, 1f), 16f, 8f, 26f + ci * 16f), Style = keys.Note,
+                    Text = Esc(capNoteLines[ci]),
+                });
+            }
             pscroll.Children.Add(capRow);
         }
 
@@ -124,7 +128,7 @@ sealed partial class FiefdomUi
         string suTip = s_targetedCharName.Length > 0
             ? FiefdomText.T($"Copy clothing worn by {s_targetedCharName}")
             : "Click or select any character wearing the clothing you want to copy";
-        var suLines = WrapText(suDesc, CharsFor(rowInnerW - 16f, 0.85f)).ToList();
+        var suLines = WrapText(suDesc, CharsFor(rowInnerW - 44f, 0.85f)).ToList();
         var r2 = new UiNode(keys.Node("pol-r2"))
         {
             Placement = P(UiLength.Fill, 28f + Math.Max(1, suLines.Count) * 16f + 4f),
@@ -153,7 +157,7 @@ sealed partial class FiefdomUi
         {
             r2.Children.Add(new UiNode(keys.Node($"policy-slave-uniform-d{si}"), UiNodeKind.Label)
             {
-                Placement = P(new UiLength(-22f, 1f), 16f, 8f, 26f + si * 16f), Style = keys.Note,
+                Placement = P(new UiLength(-12f, 1f), 16f, 8f, 26f + si * 16f), Style = keys.Note,
                 Text = hasSlaveUni ? $"{HexInk}{Esc(suLines[si])}" : Esc(suLines[si]),
             });
         }
@@ -271,13 +275,13 @@ sealed partial class FiefdomUi
         string polHowText = s_policyFactions
             ? "Guards attack marked factions on sight inside town (costs relations). Once down they are caged, enslaved, or executed; your own sentence always wins."
             : "Guards attack marked races or sexes on sight inside town (costs relations). Once down they are caged, enslaved, or executed; your own sentence always wins.";
-        var polHowLines = WrapText(polHowText, CharsFor(rInnerW - 8f, 0.85f)).ToList();
+        var polHowLines = WrapText(polHowText, CharsFor(rInnerW - 60f, 0.85f)).ToList();
         float howY = barY + barH + 5f;
         for (int hi = 0; hi < polHowLines.Count; hi++)
         {
             rightCard.Children.Add(new UiNode(keys.Node(hi == 0 ? "policy-how" : $"policy-how-{hi}"), UiNodeKind.Label)
             {
-                Placement = P(rInnerW - 4f, 16f, 8f, howY + hi * 16f), Style = keys.Note, Text = polHowLines[hi],
+                Placement = P(rInnerW - 10f, 16f, 8f, howY + hi * 16f), Style = keys.Note, Text = Esc(polHowLines[hi]),
             });
         }
 

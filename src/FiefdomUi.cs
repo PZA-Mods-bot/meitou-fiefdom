@@ -106,8 +106,6 @@ sealed partial class FiefdomUi : IUiExtension
             if (value is null)
             {
                 CloseDropdown();
-                s_targetedCharId = CharacterId.None;
-                s_targetedCharName = "";
             }
         }
     }
@@ -123,12 +121,6 @@ sealed partial class FiefdomUi : IUiExtension
     /// </summary>
     internal static void SyncTargetedCharacter(WorldSnapshot snapshot)
     {
-        if (s_openWindow is null)
-        {
-            s_targetedCharId = CharacterId.None;
-            s_targetedCharName = "";
-            return;
-        }
         CharacterId picked = CharacterId.None;
         string pickedName = "";
         CharacterId firstSel = CharacterId.None;
@@ -140,6 +132,7 @@ sealed partial class FiefdomUi : IUiExtension
         for (int i = 0; i < chars.Count; i++)
         {
             var c = chars[i];
+            if (!c.Inspected && !c.FirstSelected && !c.Selected) continue;
             if (c.Body is not { Dead: false }) continue;
             if (SettlerData.AnimalCharacterRecords.Contains(c.RecordId)) continue;
             if (c.Inspected)
