@@ -308,6 +308,12 @@ public sealed class TownState
     public string OverflowPrisonerTown { get; set; } = "";
 
     /// <summary>
+    /// Whether built-in local resident life (circular meal purchases at staffed food counters and off-shift evening public seating) runs in this
+    /// town (default true; saved in format 43).
+    /// </summary>
+    public bool LocalResidentLife { get; set; } = true;
+
+    /// <summary>
     /// Adds a fixed line to the news, dropping the oldest past <see cref="NewsLines"/>. Stored in English and translated when shown
     /// (<see cref="FiefdomText.ShowNews"/>).
     /// </summary>
@@ -422,6 +428,7 @@ public sealed class TownState
         w.Write(InnPriceOverride ?? -1);
         w.Write(CiviliansJoinFights);
         w.Write(OverflowPrisonerTown);
+        w.Write(LocalResidentLife);
     }
 
     /// <summary>
@@ -521,6 +528,8 @@ public sealed class TownState
         }
         if (version >= 42)
             town.OverflowPrisonerTown = r.ReadString();
+        if (version >= 43)
+            town.LocalResidentLife = r.ReadBoolean();
         return town;
     }
 
@@ -575,6 +584,7 @@ public sealed class TownState
         h.Add((InnPriceOverride ?? -1) + 103);
         h.Add(CiviliansJoinFights ? 105 : 104);
         h.Add(Meitou.Simulation.Rng.StableHash(OverflowPrisonerTown) + 106);
+        h.Add(LocalResidentLife ? 108 : 107);
     }
 }
 

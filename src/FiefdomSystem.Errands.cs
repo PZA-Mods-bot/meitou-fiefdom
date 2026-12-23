@@ -97,6 +97,10 @@ public sealed partial class FiefdomSystem
             return;
         }
 
+        if (!cid.IsNone && table.TryResolveNext(cid, out int acceptSlot)
+            && table.Cold(acceptSlot) is { Running.Row: (TaskType)VisitorSitRow })
+            TaskStart.End(world, acceptSlot, TaskEnd.Stopped);
+
         _errands[cmd.Character] = new Errand
         {
             Site = cmd.Site,
@@ -153,6 +157,9 @@ public sealed partial class FiefdomSystem
                 (ended ??= []).Add((lid, "no seat"));
                 continue;
             }
+            if (cold.Running is { Row: (TaskType)VisitorSitRow } otherSit && SeatIn(world, otherSit.Site) != errand.Site)
+                TaskStart.End(world, slot, TaskEnd.Stopped);
+
             var band = CurrentPriorityBand(world, r!.Town, lid, cid, slot, cold, allowYieldRoutineForCleanup: false,
                 ignoreBand: ResidentPriorityBand.LocalLifeAndErrands);
             string waiting = cold.InCombat ? "fighting" : cold.Medical is { Incapacitated: true } ? "down"
@@ -160,7 +167,7 @@ public sealed partial class FiefdomSystem
                 : table.Next[slot].Task == (byte)CharacterTask.Sleep || cold.InSomething == HeldState.Bed ? "asleep"
                 : PlayerOrders.Holds(world, slot) ? "on an order"
                 : !BandCanStart(band, ResidentPriorityBand.LocalLifeAndErrands) ? $"busy ({band})"
-                : cold.Running is { Row: (TaskType)VisitorSitRow } ? "walking to a seat"
+                : IsErrandSeatWalk(cold.Running?.Row, SeatIn(world, cold.Running?.Site), errand.Site) ? "walking to a seat"
                 : cold.Running is not null ? $"busy ({cold.Running.Row})" : "";
             if (waiting.Length == 0)
             {
@@ -193,6 +200,13 @@ public sealed partial class FiefdomSystem
         if (ended is not null)
             foreach (var (lid, why) in ended) EndErrand(world, lid, why);
     }
+
+    /// <summary>
+    /// True only when the resident's running <see cref="VisitorSitRow"/> targets a seat inside <paramref name="errandSite"/> (never a seat in
+    /// another building started by evening public seating).
+    /// </summary>
+    internal static bool IsErrandSeatWalk(TaskType? runningRow, string? runningSeatBuilding, string errandSite) =>
+        runningRow == (TaskType)VisitorSitRow && string.Equals(runningSeatBuilding, errandSite, StringComparison.Ordinal);
 
     /// <summary>
     /// The building a seat stands in, or "" for none.

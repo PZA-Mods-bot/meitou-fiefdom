@@ -48,6 +48,7 @@ public sealed partial class FiefdomSystem
         _merchantWalkRetry.Clear();
         _rounds.Clear();
         ClearRunnersRuntime();
+        ClearLocalLifeRuntime();
         _idleSince.Clear();
         ClearUnloadRuntime();
         _cosmeticWalking.Clear();

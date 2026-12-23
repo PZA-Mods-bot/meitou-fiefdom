@@ -1327,7 +1327,8 @@ public sealed partial class FiefdomSystem
         }
 
         if (world.Characters.Next[slot].Task == (byte)CharacterTask.Sleep
-            || cold.Running is { Row: TaskType.UseBed or TaskType.GoHomeAndGoToBed or TaskType.GoHomeAndGoToBedSecure })
+            || cold.Running is { Row: TaskType.UseBed or TaskType.GoHomeAndGoToBed or TaskType.GoHomeAndGoToBedSecure }
+            || (cold.Running is { Row: (TaskType)VisitorSitRow } && !OnErrand(id)))
         {
             TaskStart.End(world, slot, TaskEnd.Stopped);
             woke = true;

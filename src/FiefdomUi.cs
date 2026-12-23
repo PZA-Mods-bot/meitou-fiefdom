@@ -1209,6 +1209,9 @@ sealed partial class FiefdomUi : IUiExtension
             case "civ-fights" when town is not null:
                 Send(new SetCiviliansJoinFights(town.Number, !town.CiviliansJoinFights) { Tick = 0 });
                 break;
+            case "toggle-local-life" when town is not null:
+                Send(new SetLocalResidentLife(town.Number, !town.LocalResidentLife) { Tick = 0 });
+                break;
             case "toggle-map-hide":
                 FiefdomSettings.SetHideSettlersOnMap(!FiefdomSettings.Current.HideSettlersOnMap);
                 break;

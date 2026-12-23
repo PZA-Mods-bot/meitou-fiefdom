@@ -76,56 +76,78 @@ sealed partial class FiefdomUi
         visCard.Children.Add(vscroll);
         parent.Children.Add(visCard);
 
-        // Right column: Multiplayer Permissions + Town Status / Danger Zone
+        // Right column: scrollable stack of Town Life + Multiplayer Permissions + Town Status / Danger Zone
+        var rightScroll = new UiNode(keys.Node("setg-right-scroll"), UiNodeKind.ScrollView)
+        {
+            Placement = P(rightW, h, rightX, 0f), Flow = UiFlow.Column, Gap = Px(8f), ScrollBar = true, ScrollStep = Px(28f),
+        };
+        float cardW = Math.Max(180f, rightW - 14f);
+        float rightInnerW = Math.Max(140f, cardW - 16f);
+
+        bool canManage = FiefdomSystem.LocalViewer.CanManage(town);
+        var lifeDesc = WrapText("Lets hungry residents buy meals from staffed town food counters with their earned wages and gather at public seating during evening off-shift hours (18:00 to 23:00). Yields immediately to companion mod errands, shifts, and musters.", CharsFor(rightInnerW, 0.85f)).ToList();
+        float lifeH = Math.Max(112f, 30f + lifeDesc.Count * 16f + 38f);
+        var lifeCard = MakeCard(keys, "setg-life", "TOWN LIFE", Esc(town.SettlementTier), 0f, 0f, cardW, lifeH);
+        for (int i = 0; i < lifeDesc.Count; i++)
+        {
+            lifeCard.Children.Add(new UiNode(keys.Node($"setg-life-d-{i}"), UiNodeKind.Label)
+            {
+                Placement = P(rightInnerW, 16f, 8f, 28f + i * 16f), Style = keys.Note, Text = Esc(lifeDesc[i]),
+            });
+        }
+        lifeCard.Children.Add(new UiNode(keys.Node("setg-local-life-btn"), UiNodeKind.Button)
+        {
+            Placement = P(178f, 24f, 8f, lifeH - 32f), Style = town.LocalResidentLife ? keys.SmallChosen : keys.Small,
+            Text = town.LocalResidentLife ? "Local life: On" : "Local life: Off",
+            Enabled = canManage, Action = canManage ? keys.Do : "", Argument = canManage ? "toggle-local-life" : "",
+        });
+        rightScroll.Children.Add(lifeCard);
+
         bool mpShown = FiefdomSystem.LocalViewer.IsMultiplayer;
-        float mpInnerW = rightW - 16f;
-        var mpDesc = mpShown
-            ? WrapText("Owner and Leaders can always manage every town. Turn this on to let regular faction Members edit jobs, policies, and storage in this town.", CharsFor(mpInnerW, 0.85f)).ToList()
-            : [];
-        float mpH = mpShown ? Math.Max(140f, 30f + mpDesc.Count * 17f + 42f) : 0f;
         if (mpShown)
         {
             bool leads = FiefdomSystem.LocalViewer.LeadsFaction;
-            var mpCard = MakeCard(keys, "setg-mp", "MULTIPLAYER PERMISSIONS", leads ? "Leader" : "Member", rightX, 0f, rightW, mpH);
+            var mpDesc = WrapText("Owner and Leaders can always manage every town. Turn this on to let regular faction Members edit jobs, policies, and storage in this town.", CharsFor(rightInnerW, 0.85f)).ToList();
+            float mpH = Math.Max(112f, 30f + mpDesc.Count * 16f + 38f);
+            var mpCard = MakeCard(keys, "setg-mp", "MULTIPLAYER PERMISSIONS", leads ? "Leader" : "Member", 0f, 0f, cardW, mpH);
             for (int i = 0; i < mpDesc.Count; i++)
             {
                 mpCard.Children.Add(new UiNode(keys.Node($"setg-mp-d-{i}"), UiNodeKind.Label)
                 {
-                    Placement = P(mpInnerW, 17f, 8f, 30f + i * 17f), Style = keys.Note, Text = Esc(mpDesc[i]),
+                    Placement = P(rightInnerW, 16f, 8f, 28f + i * 16f), Style = keys.Note, Text = Esc(mpDesc[i]),
                 });
             }
             mpCard.Children.Add(new UiNode(keys.Node("policy-allow-members"), UiNodeKind.Button)
             {
-                Placement = P(160f, 24f, 8f, mpH - 34f), Style = town.AllowMembersManage ? keys.SmallChosen : keys.Small,
+                Placement = P(160f, 24f, 8f, mpH - 32f), Style = town.AllowMembersManage ? keys.SmallChosen : keys.Small,
                 Text = town.AllowMembersManage ? "Members: Allowed" : (leads ? "Leaders only" : "Locked"),
                 Enabled = leads, Action = leads ? keys.Do : "", Argument = leads ? "allow-members" : "",
             });
-            parent.Children.Add(mpCard);
+            rightScroll.Children.Add(mpCard);
         }
 
-        float dzY = mpShown ? mpH + 8f : 0f;
-        float dzH = Math.Max(140f, h - dzY);
-        var dzCard = MakeCard(keys, "setg-danger", "TOWN STATUS", Esc(town.Name), rightX, dzY, rightW, dzH);
-        float dzInnerW = rightW - 16f;
-        var dzLines = WrapText("Turning off Fiefdom for this outpost stops settler arrivals, shifts, wages, and town management here. Your saved rules, storage marks, and settings are kept if you turn it back on later.", CharsFor(dzInnerW, 0.85f)).ToList();
+        var dzLines = WrapText("Turning off Fiefdom for this outpost stops settler arrivals, shifts, wages, and town management here. Your saved rules, storage marks, and settings are kept if you turn it back on later.", CharsFor(rightInnerW, 0.85f)).ToList();
+        float dzH = Math.Max(112f, 30f + dzLines.Count * 16f + 38f);
+        var dzCard = MakeCard(keys, "setg-danger", "TOWN STATUS", Esc(town.Name), 0f, 0f, cardW, dzH);
         for (int i = 0; i < dzLines.Count; i++)
         {
             dzCard.Children.Add(new UiNode(keys.Node($"setg-dz-d-{i}"), UiNodeKind.Label)
             {
-                Placement = P(dzInnerW, 17f, 8f, 30f + i * 17f), Style = keys.Note, Text = Esc(dzLines[i]),
+                Placement = P(rightInnerW, 16f, 8f, 28f + i * 16f), Style = keys.Note, Text = Esc(dzLines[i]),
             });
         }
         bool canStop = FiefdomSystem.LocalViewer.LeadsFaction;
         dzCard.Children.Add(new UiNode(keys.Node("window-stop"), UiNodeKind.Button)
         {
-            Placement = P(176f, 26f, 8f, 36f + dzLines.Count * 17f + 10f), Style = keys.Danger,
+            Placement = P(176f, 24f, 8f, dzH - 32f), Style = keys.Danger,
             Text = "Stop being a town...",
             Tooltip = canStop ? "Turn off Fiefdom management for this outpost (asks confirmation first)." : "Only faction Owner or Leaders may stop a town.",
             Enabled = canStop,
             Action = canStop ? keys.Do : "",
             Argument = canStop ? "ask-stop-town" : "",
         });
-        parent.Children.Add(dzCard);
+        rightScroll.Children.Add(dzCard);
+        parent.Children.Add(rightScroll);
     }
 
     #endregion

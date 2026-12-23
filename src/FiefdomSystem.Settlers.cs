@@ -823,6 +823,7 @@ public sealed partial class FiefdomSystem
         StepJobUniforms(world);
         StepLife(world);
         StepErrands(world);
+        StepLocalResidentLife(world);
         StepWorkerUnload(world);
         StepIdleLife(world);
         StepResidentCaptivity(world);

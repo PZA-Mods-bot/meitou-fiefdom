@@ -370,6 +370,7 @@ public sealed partial class FiefdomSystem
             case SetEnslavePolicy c: return TownManageableBySeat(world, c.Town, seat);
             case SetAutoCageHostiles c: return TownManageableBySeat(world, c.Town, seat);
             case SetCiviliansJoinFights c: return TownManageableBySeat(world, c.Town, seat);
+            case SetLocalResidentLife c: return TownManageableBySeat(world, c.Town, seat);
             case SetTownEconomy c: return TownManageableBySeat(world, c.Town, seat);
             case SetTownPolicy c: return TownManageableBySeat(world, c.Town, seat);
             case FreeTownSlave c: return TownManageableBySeat(world, c.Town, seat);

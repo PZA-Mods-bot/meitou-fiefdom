@@ -239,6 +239,12 @@ public sealed record TownView(
 
     /// <summary>Number of active outgoing or incoming prisoner/slave transfer convoys involving this town.</summary>
     public int ActivePrisonerConvoys { get; init; }
+
+    /// <summary>Whether built-in local resident life (circular meal purchases and evening public seating) is enabled in this town.</summary>
+    public bool LocalResidentLife { get; init; } = true;
+
+    /// <summary>Settlement growth tier label (Hamlet, Village, Town, Trade Hub).</summary>
+    public string SettlementTier { get; init; } = "Hamlet";
 }
 
 /// <summary>
@@ -754,6 +760,8 @@ public sealed partial class FiefdomSystem
             OverflowPrisonerTown = state.OverflowPrisonerTown,
             OverflowPrisonerTownName = overflowName,
             ActivePrisonerConvoys = activeConvoys,
+            LocalResidentLife = state.LocalResidentLife,
+            SettlementTier = SettlementTierOf(world, town, state.Key),
         };
     }
 

@@ -117,8 +117,12 @@ public sealed partial class FiefdomSystem
             stockedShops++;
             draw += ShopTierOf(SellsAt(site.Id)).DrawWeight;
         }
-        if (HasOpenInn(world, town) && KeyOf(town) is { } key)
-            draw = Math.Max(0.0, draw + InnVisitorDrawDelta(world, town, TownOf(key)));
+        bool hasInn = HasOpenInn(world, town);
+        string? townKey = KeyOf(town);
+        if (hasInn && townKey is not null)
+            draw = Math.Max(0.0, draw + InnVisitorDrawDelta(world, town, TownOf(townKey)));
+        if ((stockedShops > 0 || hasInn) && townKey is not null)
+            draw += SettlementTierVisitorBonus(SettlementTierOfCounts(townKey, stockedShops, hasInn));
         return draw;
     }
 
@@ -583,12 +587,13 @@ public sealed partial class FiefdomSystem
         var list = new List<(BuildSite Site, bool Indoors)>();
         foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
         {
+            if (!SeatRecords.Contains(site.Record) || _cosmeticPosts.Contains(site.Id)) continue;
             if (site.Parent is { } parentId)
             {
                 if (world.Buildings.Find(parentId) is not { Complete: true, Destroyed: false, Ruined: false, Public: true }) continue;
                 list.Add((site, true));
             }
-            else
+            else if (site.Public)
             {
                 list.Add((site, false));
             }
@@ -612,8 +617,10 @@ public sealed partial class FiefdomSystem
             if (!table.TryResolveNext(id, out int slot) || !table.Next[slot].Alive) continue;
             if (table.Cold(slot) is not { } cold) continue;
             if (cold.Running is { Row: (TaskType)VisitorSitRow } && table.Next[slot].Task == (byte)CharacterTask.Operate) continue;
-            if (cold.InCombat || table.Next[slot].Task == (byte)CharacterTask.Sleep || cold.InSomething == HeldState.Bed || PlayerOrders.Holds(world, slot)) continue;
-            if (!AiSystem.Holds(in table.Next[slot], cold)) continue;
+            if (cold.InCombat || cold.Medical is { Incapacitated: true } || !cold.Carrying.IsNone || cold.OrderQueue.Count > 0
+                || cold.Ai is { Behaviour: AiBehaviour.Shop }
+                || table.Next[slot].Task == (byte)CharacterTask.Sleep || cold.InSomething == HeldState.Bed || PlayerOrders.Holds(world, slot)) continue;
+            if (table.Next[slot].Task != (byte)CharacterTask.Idle && !AiSystem.Holds(in table.Next[slot], cold)) continue;
 
             seats ??= PublicSeats(world, town);
             if (seats.Count == 0) return;

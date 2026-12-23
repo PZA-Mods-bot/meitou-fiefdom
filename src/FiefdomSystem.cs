@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// The save data's format number. Each format adds to the one before and older ones still load; FEATURES.md "How it is built" lists what
     /// each adds.
     /// </summary>
-    internal const int SaveVersion = 42;
+    internal const int SaveVersion = 43;
 
     /// <summary>
     /// How often, in ticks, simulation pruning runs and the view is rebuilt while the Town window is open (or in multiplayer).
@@ -241,6 +241,9 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
                     break;
                 case SetCiviliansJoinFights cj:
                     ApplySetCiviliansJoinFights(world, cj);
+                    break;
+                case SetLocalResidentLife lrl:
+                    ApplySetLocalResidentLife(world, lrl);
                     break;
                 case SetTownEconomy ec:
                     ApplySetTownEconomy(world, ec, command);
@@ -845,6 +848,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         w.Write(_pendingDismiss.Count);
         foreach (ulong pid in _pendingDismiss) w.Write(pid);
         WritePrisonerConvoys(w);
+        WriteLocalLife(w);
     }
 
     /// <summary>
@@ -910,6 +914,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         ClearBedState();
         ClearCustomJobState();
         ClearPrisonerConvoyState();
+        ClearLocalLifeState();
         _errands.Clear();
         _caravanTradedAt.Clear();
         _caravansFromOldSave = false;
@@ -1068,6 +1073,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             for (int n = r.ReadInt32(); n > 0; n--) _pendingDismiss.Add(r.ReadUInt64());
         if (version >= 42)
             ReadPrisonerConvoys(r);
+        if (version >= 43)
+            ReadLocalLife(r);
         _dirty = true;
     }
 
@@ -1274,6 +1281,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         HashCaravanTrade(ref hasher);
         HashErrands(ref hasher);
         HashPrisonerConvoys(ref hasher);
+        HashLocalLife(ref hasher);
     }
 
     #endregion

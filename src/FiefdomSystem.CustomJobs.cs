@@ -1689,7 +1689,8 @@ public sealed partial class FiefdomSystem
                 DropRow(world, slot, cold, UnloadRow);
 
             // Arbiter already verified no higher-priority band or active haul/service round is running.
-            bool onIdleRest = cold.Running is { Row: (TaskType)IdleRestRow or (TaskType)RestRow };
+            bool onIdleRest = cold.Running is { Row: (TaskType)IdleRestRow or (TaskType)RestRow }
+                || (cold.Running is { Row: (TaskType)VisitorSitRow } && !OnErrand(id));
 
             bool hasJobs = cold.Jobs.Count > 0 && (cold.Orders & CharacterOrders.Jobs) != 0;
             bool spaceBlocked = hasJobs && NeedsWorkRoom(world, cold, inv);

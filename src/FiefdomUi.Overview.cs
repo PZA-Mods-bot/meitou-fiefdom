@@ -174,7 +174,8 @@ sealed partial class FiefdomUi
         // Left column bottom: Town Summary card
         float sumY = y + healthCardH + 8f;
         float sumH = Math.Max(140f, h - sumY);
-        var summary = MakeCard(keys, "ov-summary", "TOWN SUMMARY", town.Region, 0f, sumY, leftW, sumH);
+        string summaryRight = string.IsNullOrEmpty(town.SettlementTier) ? town.Region : $"{town.SettlementTier} · {town.Region}";
+        var summary = MakeCard(keys, "ov-summary", "TOWN SUMMARY", summaryRight, 0f, sumY, leftW, sumH);
         var sumScroll = new UiNode(keys.Node("ov-sum-scroll"), UiNodeKind.ScrollView)
         {
             Placement = P(leftW - 10f, sumH - 34f, 5f, 28f), Flow = UiFlow.Column, Gap = Px(2f), ScrollBar = true, ScrollStep = Px(24f),
