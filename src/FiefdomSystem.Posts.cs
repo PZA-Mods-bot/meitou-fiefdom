@@ -857,7 +857,7 @@ public sealed partial class FiefdomSystem
             AddWorker a => a.Town, RemoveWorker r => r.Town, SetLineHours h => h.Town, SetLinePlaces l => l.Town, PutIdleToWork p => p.Town, _ => -1,
         };
         if (number < 0) return false;
-        if (world.Buildings.FindTown(number) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
+        if (FindTownByNumber(world, number) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
 
         switch (command)
         {
@@ -1354,7 +1354,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     IEnumerable<WorkPost> WorkPosts(World world, int town)
     {
-        var townObj = world.Buildings.FindTown(town);
+        var townObj = FindTownByNumber(world, town);
         var widx = GetWorldIndex(world);
         var bucket = widx.ForTown(town);
         if (townObj is not null)
@@ -1628,7 +1628,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void Assign(World world, AssignPost assign)
     {
-        if (world.Buildings.FindTown(assign.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        if (FindTownByNumber(world, assign.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
         ulong id = ResidentLasting(world, assign.Character);
         if (id == 0 || _residents[id].Town != key || PostAt(world, town.Number, assign.Site, assign.Offer) is not { } post) return;
         if (!EligibleForLine(world, key, LineOf(post), id)) return;
@@ -1919,7 +1919,7 @@ public sealed partial class FiefdomSystem
         if (scope == CoverScope.OwnPostOnly) return;
         bool jack = scope == CoverScope.AnyMachine;
         // A line the player closed is covered by nobody either.
-        string? limitKey = _linePlaces.Count > 0 && world.Buildings.FindTown(town) is { } coverTown ? KeyOf(coverTown) : null;
+        string? limitKey = _linePlaces.Count > 0 && FindTownByNumber(world, town) is { } coverTown ? KeyOf(coverTown) : null;
         var peers = new List<WorkPost>();
         var jackMachines = jack ? new List<WorkPost>() : null;
         bool ownIsMine = post.Kind == PostKind.Machine && world.Machines.Find(post.Site.Id) is { Data.Function: MachineData.MineFunction or MachineData.NaturalMineFunction };
@@ -1983,7 +1983,7 @@ public sealed partial class FiefdomSystem
                 foreach (var (sm, ssite) in GetWorldIndex(world).ForTown(town).CompleteMachines)
                 {
                     if (sm.Closed || !sm.Data.IsStorageBuilding || sm.Storage is null) continue;
-                    if (!IsTownStock(ssite) || IsArmory(ssite)) continue;
+                    if (!IsTownStock(world, ssite) || IsArmory(ssite)) continue;
                     storageSites.Add(ssite.Id);
                 }
                 storageSites.Sort(StringComparer.Ordinal);

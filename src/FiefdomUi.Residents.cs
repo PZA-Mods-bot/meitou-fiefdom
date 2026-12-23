@@ -12,12 +12,14 @@ sealed partial class FiefdomUi
 
     static void BuildResidentsTab(UiNode parent, float w, float h, Keys keys, TownView town)
     {
-        bool showSlaves = town.Slaves.Count > 0 || town.EnslavePrisoners;
+        bool showAnimals = !town.IsCityProperty;
+        bool showSlaves = !town.IsCityProperty && (town.Slaves.Count > 0 || town.EnslavePrisoners);
         if (!showSlaves && s_resSubTab == 3) s_resSubTab = 0;
-        bool showPrisoners = town.Prisoners.Count > 0;
+        bool showPrisoners = !town.IsCityProperty && town.Prisoners.Count > 0;
         if (!showPrisoners && s_resSubTab == 4) s_resSubTab = 0;
-        bool showLaw = town.Crimes.Count > 0;
+        bool showLaw = !town.IsCityProperty && town.Crimes.Count > 0;
         if (!showLaw && s_resSubTab == 5) s_resSubTab = 0;
+        if (town.IsCityProperty && s_resSubTab >= 2) s_resSubTab = 0;
 
         // Top sub-tabs + People search/filter (drops search/filter to row 2 whenever sub-tabs would collide with it)
         const float barH = 26f;
@@ -25,7 +27,7 @@ sealed partial class FiefdomUi
         [
             ("res-sub-0", FiefdomText.T($"People ({town.People.Count})"), 0, true),
             ("res-sub-1", FiefdomText.T($"Homes ({town.Homes.Count})"), 1, true),
-            ("res-sub-2", FiefdomText.T($"Animals ({town.Animals.Count}/{town.AnimalCap})"), 2, true),
+            ("res-sub-2", FiefdomText.T($"Animals ({town.Animals.Count}/{town.AnimalCap})"), 2, showAnimals),
             ("res-sub-3", FiefdomText.T($"Slaves ({town.Slaves.Count})"), 3, showSlaves),
             ("res-sub-4", FiefdomText.T($"Prisoners ({town.Prisoners.Count})"), 4, showPrisoners),
             ("res-sub-5", FiefdomText.T($"Law ({town.Crimes.Count})"), 5, showLaw),

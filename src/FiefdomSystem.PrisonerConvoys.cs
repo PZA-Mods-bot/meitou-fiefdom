@@ -290,7 +290,7 @@ public sealed partial class FiefdomSystem
         }
 
         if (destKey == originKey) return;
-        if (FindTown(world, destKey) is not { } destTown || destTown.Owner != originTown.Owner) return;
+        if (FindTown(world, destKey) is not { } destTown || IsCityProperty(destTown) || destTown.Owner != originTown.Owner) return;
         if (IsCaptiveInTransit(lid)) return;
 
         bool isSlave = _slaves.TryGetValue(lid, out var srec) && srec.Town == originKey;
@@ -415,6 +415,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         foreach (var (town, state) in LiveTowns(world))
         {
+            if (IsCityProperty(town)) continue;
             if (state.OverflowPrisonerTown.Length == 0 || state.OverflowPrisonerTown == state.Key) continue;
             if (FindTown(world, state.OverflowPrisonerTown) is not { } destTown || destTown.Owner != town.Owner) continue;
             int freeAtDest = CountFreeTransferCages(world, destTown, state.OverflowPrisonerTown);

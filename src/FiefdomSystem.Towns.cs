@@ -176,7 +176,7 @@ public sealed partial class FiefdomSystem
         foreach (var (siteId, _) in _shops)
         {
             if (world.Buildings.Find(siteId) is not { Complete: true, Destroyed: false } site || TownOf(world, site) != town.Number) continue;
-            if (where.Length > 0 && site.Id != where && site.Parent != where) continue;
+            if (where.Length > 0 && site.Id != where && ResolveCanonicalParentKey(world, site) != where) continue;
             var merchantSquad = ShopSquadOf(world, siteId);
             if (merchantSquad?.Shop?.Stock is not { Items.Count: > 0 } stock || merchantSquad.Id == buyerSquad.Id) continue;
 

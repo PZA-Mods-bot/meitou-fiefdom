@@ -138,7 +138,7 @@ public sealed partial class FiefdomSystem
         foreach (var (m, site) in GetWorldIndex(world).ForTown(town).CompleteMachines)
         {
             if (!m.Data.IsStorage || m.Closed || m.Storage is not { } stock) continue;
-            if (!IsTownStock(site) || IsArmory(site)) continue;
+            if (!IsTownStock(world, site) || IsArmory(site)) continue;
             if (_butcherBoxSkip.TryGetValue((butcherId, site.Id), out long skipUntil) && skipUntil > world.Tick) continue;
 
             bool specialized = m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != FcsRecordType.Item;
@@ -195,7 +195,8 @@ public sealed partial class FiefdomSystem
 
         var table = world.Characters;
         var live = new Dictionary<string, (PlayerTown Town, TownState State)>(StringComparer.Ordinal);
-        foreach (var (town, state) in LiveTowns(world)) live[state.Key] = (town, state);
+        foreach (var (town, state) in LiveTowns(world))
+            if (!IsCityProperty(town)) live[state.Key] = (town, state);
 
         _butcherStepScratch.Clear();
         _butcherActiveScratch.Clear();
@@ -371,7 +372,7 @@ public sealed partial class FiefdomSystem
             {
                 if (world.Buildings.Find(boxId) is not { Complete: true, Destroyed: false } site
                     || world.Machines.Find(boxId) is not { Closed: false, Storage: { } stock } box
-                    || !IsTownStock(site) || IsArmory(site))
+                    || !IsTownStock(world, site) || IsArmory(site))
                 {
                     round.StashBox = NextButcherStashBox(world, town.Number, id, inv, round);
                     round.WalkStarted = 0;

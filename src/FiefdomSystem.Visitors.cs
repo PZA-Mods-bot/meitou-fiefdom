@@ -99,9 +99,9 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Whether a counter of the town sells to its visitors: its building is complete, public and in the town, or it stands outdoors in the town.
     /// </summary>
-    static bool SellsToVisitors(World world, PlayerTown town, BuildSite counter) => counter.Parent is { } parent
-        ? world.Buildings.Find(parent) is { Complete: true, Public: true } building && TownOf(world, building) == town.Number
-        : TownOf(world, counter) == town.Number;
+    bool SellsToVisitors(World world, PlayerTown town, BuildSite counter) => counter.Parent is not null
+        ? FindParentSiteOrShell(world, counter) is { Complete: true, Public: true } building && TownOf(world, building) == town.Number
+        : !IsCityProperty(town) && TownOf(world, counter) == town.Number;
 
     /// <summary>
     /// Effective visitor draw of <paramref name="town"/>: weighted sum of stocked merchant shops (Specialty 1.25, Mixed 1.0, Overstretched 0.5),
@@ -400,6 +400,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     bool HasOpenInn(World world, PlayerTown town)
     {
+        if (IsCityProperty(town)) return false;
         foreach (var (id, rules) in _rules)
         {
             if ((rules & BuildingRule.Guests) == 0) continue;
@@ -588,12 +589,12 @@ public sealed partial class FiefdomSystem
         foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
         {
             if (!SeatRecords.Contains(site.Record) || _cosmeticPosts.Contains(site.Id)) continue;
-            if (site.Parent is { } parentId)
+            if (site.Parent is not null)
             {
-                if (world.Buildings.Find(parentId) is not { Complete: true, Destroyed: false, Ruined: false, Public: true }) continue;
+                if (FindParentSiteOrShell(world, site) is not { Complete: true, Destroyed: false, Ruined: false, Public: true }) continue;
                 list.Add((site, true));
             }
-            else if (site.Public)
+            else if (site.Public && !IsCityProperty(town))
             {
                 list.Add((site, false));
             }

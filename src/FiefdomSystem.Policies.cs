@@ -138,7 +138,9 @@ public sealed partial class FiefdomSystem
             return true;
         }
         if (command is not SetTownPolicy set) return false;
-        if (world.Buildings.FindTown(set.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
+        var town = set.Kind == PolicyKind.LineSexRule ? FindTownByNumber(world, set.Town) : world.Buildings.FindTown(set.Town);
+        if (town is null || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
+        if (IsCityProperty(town) && set.Kind != PolicyKind.LineSexRule) return true;
         var state = TownOf(key);
         string actor = ActorPrefix(world, command);
         switch (set.Kind)
@@ -284,6 +286,7 @@ public sealed partial class FiefdomSystem
         var table = world.Characters;
         foreach (var (town, state) in LiveTowns(world))
         {
+            if (IsCityProperty(town)) continue;
             if (state.Loot == LootRule.Off || _mustered.ContainsKey(state.Key)
                 || _lastFight.TryGetValue(state.Key, out long last) && world.Tick - last < FightOverTicks) continue;
             for (int s = 0; s < table.HighWater; s++)
@@ -514,6 +517,7 @@ public sealed partial class FiefdomSystem
 
         foreach (var (town, state) in LiveTowns(world))
         {
+            if (IsCityProperty(town)) continue;
             bool quiet = !_mustered.ContainsKey(state.Key)
                 && !(_lastFight.TryGetValue(state.Key, out long last) && world.Tick - last < FightOverTicks);
             bool fates = (state.RaceFates.Count > 0 || state.FactionFates.Count > 0) && AutoCagingAllowed(state);

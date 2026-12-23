@@ -265,7 +265,8 @@ public sealed partial class FiefdomSystem : IChooserOwner
     {
         if (_ai is null || _player is null || _trade is null) return null;
 
-        string homeId = counter.Parent is { } parent && BedsIn(world, parent) > 0 ? parent : fallbackHome;
+        string? parentKey = FindParentSiteOrShell(world, counter)?.Id;
+        string homeId = parentKey is not null && BedsIn(world, parentKey) > 0 ? parentKey : fallbackHome;
         var squad = ShopSquadOf(world, counter.Id);
         if (squad is null)
         {
@@ -509,7 +510,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
         foreach (var (m, site) in GetWorldIndex(world).ForTown(town).CompleteMachines)
         {
             if (!m.Data.IsStorage || m.Storage is not { } stock) continue;
-            if (IsTownStock(site)) yield return (site, stock);
+            if (IsTownStock(world, site)) yield return (site, stock);
         }
     }
 
@@ -544,7 +545,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
         }
 
         // Reserve 2 quivers of ammo per armed crossbow defender / turret gunner in this town so merchants and traders never sell the last bolts.
-        if (world.Buildings.FindTown(town) is { } ammoTown && KeyOf(ammoTown) is { } ammoKey)
+        if (FindTownByNumber(world, town) is { } ammoTown && KeyOf(ammoTown) is { } ammoKey)
         {
             var table = world.Characters;
             foreach (var (rid, res) in _residents)
@@ -812,7 +813,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
 
                     long cost = unitWholesale * units;
                     squad.Money -= cost;
-                    if (world.Buildings.FindTown(town) is { } shopTown) AddTownMoney(world, shopTown, cost);
+                    if (FindTownByNumber(world, town) is { } shopTown) AddTownMoney(world, shopTown, cost);
                     else world.Player.Money += cost;
                     Carry(id, item.Record, units);
                     taken += units;

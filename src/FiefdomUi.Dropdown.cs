@@ -324,9 +324,13 @@ sealed partial class FiefdomUi
                         .ThenBy(t => t.Number))
                     {
                         int blockers = tv.HealthAlerts.Count(a => a.Severity == HealthSeverity.Blocker);
-                        string subLbl = blockers > 0
-                            ? FiefdomText.T($"{tv.Residents}/{tv.Cap} residents · {blockers} blocker{(blockers == 1 ? "" : "s")}")
-                            : FiefdomText.T($"{tv.Residents}/{tv.Cap} residents · {tv.Region}");
+                        string subLbl = tv.IsCityProperty
+                            ? (blockers > 0
+                                ? FiefdomText.T($"City property · {tv.Residents} resident{(tv.Residents == 1 ? "" : "s")} · {blockers} blocker{(blockers == 1 ? "" : "s")}")
+                                : FiefdomText.T($"City property · {tv.Residents} resident{(tv.Residents == 1 ? "" : "s")} · {tv.Region}"))
+                            : (blockers > 0
+                                ? FiefdomText.T($"{tv.Residents}/{tv.Cap} residents · {blockers} blocker{(blockers == 1 ? "" : "s")}")
+                                : FiefdomText.T($"{tv.Residents}/{tv.Cap} residents · {tv.Region}"));
                         list.Add(new DropdownOption(
                             tv.Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
                             tv.Name, subLbl, Selected: s_window?.Town == tv.Number, Alert: blockers > 0));
@@ -724,6 +728,7 @@ sealed partial class FiefdomUi
                     var list = new List<DropdownOption>();
                     foreach (var k in CustomDuty.AllTownWide)
                     {
+                        if (tv.IsCityProperty && !FiefdomSystem.IsAllowedCityCustomDuty(k)) continue;
                         bool has = cj.Duties.Any(d => d.Kind == k);
                         list.Add(new DropdownOption($"tw:{(int)k}", CustomDuty.TownWideLabel(k), has ? "Already added" : "", Group: "Town-wide duties", Selected: has));
                     }

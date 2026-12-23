@@ -93,12 +93,27 @@ public sealed partial class FiefdomSystem
             return _worldIndex;
 
         var idx = new TownWorldIndex();
+        var cityRt = EnsureCityPropertyRuntime(world);
         var townOwners = new Dictionary<int, int>();
         foreach (var pt in world.Buildings.Towns)
         {
             if (!IsHumanFaction(world, pt.Owner)) continue;
             townOwners[pt.Number] = pt.Owner;
             idx.ByTown[pt.Number] = new TownSiteBucket();
+        }
+        foreach (var (cityTown, _) in cityRt.ActiveList)
+        {
+            townOwners[cityTown.Number] = cityTown.Owner;
+            idx.ByTown[cityTown.Number] = new TownSiteBucket();
+        }
+        foreach (var shell in cityRt.ShellsByKey.Values)
+        {
+            idx.AllHumanSites.Add(shell);
+            if (cityRt.SiteToTown.TryGetValue(shell.Id, out int cityNum) && idx.ByTown.TryGetValue(cityNum, out var cBucket))
+            {
+                cBucket.AllOwnedSites.Add(shell);
+                cBucket.CompleteSites.Add(shell);
+            }
         }
 
         foreach (var site in world.Buildings.All)
@@ -108,20 +123,28 @@ public sealed partial class FiefdomSystem
                 if (!idx.CompleteChildrenByParent.TryGetValue(site.Parent, out var children))
                     idx.CompleteChildrenByParent[site.Parent] = children = [];
                 children.Add(site);
+
+                if (cityRt.FurnitureCanonicalHost.TryGetValue(site.Id, out string? canonHost)
+                    && !string.Equals(canonHost, site.Parent, StringComparison.Ordinal))
+                {
+                    if (!idx.CompleteChildrenByParent.TryGetValue(canonHost, out var hostChildren))
+                        idx.CompleteChildrenByParent[canonHost] = hostChildren = [];
+                    hostChildren.Add(site);
+                }
             }
 
             if (!IsHumanFaction(world, site.Owner)) continue;
             idx.AllHumanSites.Add(site);
 
             int townNum = TownOf(world, site);
-            if (townNum <= 0 || !townOwners.TryGetValue(townNum, out int townOwner) || site.Owner != townOwner) continue;
+            if (townNum == 0 || !townOwners.TryGetValue(townNum, out int townOwner) || site.Owner != townOwner) continue;
 
             var bucket = idx.ByTown[townNum];
             bucket.AllOwnedSites.Add(site);
             if (!site.Complete || site.Destroyed) continue;
 
             bucket.CompleteSites.Add(site);
-            if (GateRecords.Contains(site.Record)) bucket.CompleteGates.Add(site);
+            if (townNum > 0 && GateRecords.Contains(site.Record)) bucket.CompleteGates.Add(site);
             if (CounterRecords.Contains(site.Record)) bucket.CompleteCounters.Add(site);
         }
 
@@ -139,7 +162,7 @@ public sealed partial class FiefdomSystem
                 idx.HumanStorageMachines.Add((m, site));
 
             int townNum = TownOf(world, site);
-            if (townNum > 0 && townOwners.TryGetValue(townNum, out int townOwner) && site.Owner == townOwner)
+            if (townNum != 0 && townOwners.TryGetValue(townNum, out int townOwner) && site.Owner == townOwner)
                 idx.ByTown[townNum].CompleteMachines.Add((m, site));
         }
 

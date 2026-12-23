@@ -82,6 +82,19 @@ sealed partial class FiefdomUi : IUiExtension
     /// Set and read on the interface's thread.
     /// </summary>
     static Window? s_openWindow;
+    static Vector2? s_winPos;
+    static Vector2? s_dragOrigin;
+    static float s_lastWinW = 1140f, s_lastWinH = 720f;
+    static Vector2 s_lastWinDefault = new(100f, 80f);
+
+    internal static Vector2 ClampWindowPos(Vector2 pos, float winW, float winH, float viewW, float viewH)
+    {
+        float minX = -(winW - 96f);
+        float maxX = Math.Max(minX, viewW - 96f);
+        float maxY = Math.Max(0f, viewH - 48f);
+        return new Vector2(Math.Clamp(pos.X, minX, maxX), Math.Clamp(pos.Y, 0f, maxY));
+    }
+
     static Window? s_window
     {
         get => s_openWindow;
@@ -248,7 +261,7 @@ sealed partial class FiefdomUi : IUiExtension
             Input: RegStyle("input", new UiStyle { Skin = "Kenshi_EditBox", Background = new(0.05f, 0.045f, 0.04f, 0.95f), Text = Ink, FontName = "Kenshi_StandardFont_Medium", TextScale = 0.88f }),
             Backdrop: RegStyle("backdrop", new UiStyle()),
             GoldAccent: RegStyle("gold-accent", new UiStyle { Background = Lit }),
-            Do: registration.RegisterAction("do", c => Do(c.Argument)),
+            Do: registration.RegisterAction("do", HandleDo),
             TextAction: registration.RegisterAction("text", c => OnText(c.Argument, c.Text)),
             Node: registration.Key);
         FiefdomWindow.Styles = new FiefdomStyles
@@ -290,9 +303,22 @@ sealed partial class FiefdomUi : IUiExtension
     /// </summary>
     static IEnumerable<UiTownLine> TownLines(UiTownContext context)
     {
-        if (!context.Owned) return [];
-
         int town = context.Town.Number;
+        if (!context.Owned)
+        {
+            if (town >= 0) return [];
+            var ownCity = FiefdomSystem.View.Details.Values.FirstOrDefault(t =>
+                t.IsCityProperty && t.CitySiteIndex == -town - 1 && FiefdomSystem.LocalViewer.OwnsFaction(t.OwnerFaction));
+            if (ownCity is null)
+            {
+                if (!FiefdomSystem.LocalViewer.LeadsFaction) return [];
+                const string makeCityTip = "Manage your owned buildings in this settlement as a scoped Fiefdom property (residents, work posts, shops, storage, and porters; no guards, settlers, or town laws).";
+                return [new UiTownLine(FiefdomText.T("Fiefdom"), FiefdomText.T("Make city property"), FiefdomText.T(makeCityTip), () => context.Enqueue(new SetCityProperty(town, true) { Tick = context.Tick }))];
+            }
+            const string openCityTip = "Open the Fiefdom window for your owned buildings in this settlement.";
+            return [new UiTownLine(FiefdomText.T("Fiefdom"), FiefdomText.T("Property window"), FiefdomText.T(openCityTip), () => Open(ownCity.Number))];
+        }
+
         if (!FiefdomSystem.View.Towns.Contains(town))
         {
             if (!FiefdomSystem.LocalViewer.LeadsFaction) return [];
@@ -342,8 +368,10 @@ sealed partial class FiefdomUi : IUiExtension
     {
         var building = context.Building;
         var view = FiefdomSystem.View;
-        if (!building.Owned || building.SiteId is not { } site || !view.SiteTown.TryGetValue(site, out int townNum)) return [];
-        if (view.Details.TryGetValue(townNum, out var townDetail)
+        string? site = building.SiteId ?? building.Instance;
+        if (!building.Owned || string.IsNullOrEmpty(site) || !view.SiteTown.TryGetValue(site, out int townNum)) return [];
+        bool isCity = view.Details.TryGetValue(townNum, out var townDetail) && townDetail.IsCityProperty;
+        if (townDetail is not null
             && (!FiefdomSystem.LocalViewer.OwnsFaction(townDetail.OwnerFaction) || !FiefdomSystem.LocalViewer.CanManage(townDetail)))
             return [];
 
@@ -367,14 +395,20 @@ sealed partial class FiefdomUi : IUiExtension
         bool home = (rules & BuildingRule.Residents) != 0, guards = (rules & BuildingRule.Guards) != 0,
             guests = (rules & BuildingRule.Guests) != 0, stock = (rules & BuildingRule.TownStock) != 0;
         var living = guests ? Living.Guests : guards ? Living.Guards : home ? Living.Residents : Living.Nobody;
-        var next = (Living)(((int)living + 1) % 4);
-        string tip = living switch
-        {
-            Living.Residents => "Settlers live here, one per bed (robots need no bed). Press to switch to Guards (residents automatically move to other homes with room).",
-            Living.Guards => "The town's guards live here, one per bed. Press to make it a guest inn (guards automatically move to another guardhouse or home with room).",
-            Living.Guests => "Visiting travellers rent beds here for the night when the building is open to the public. Press to house nobody.",
-            _ => "Nobody the town places lives here. Press to let settlers move in, one per bed.",
-        };
+        var next = isCity
+            ? (living == Living.Residents ? Living.Nobody : Living.Residents)
+            : (Living)(((int)living + 1) % 4);
+        string tip = isCity
+            ? (living == Living.Residents
+                ? "Residents live here, one per bed (robots need no bed). Press to house nobody (guardhouses and guest inns are unavailable in city properties)."
+                : "Nobody lives here. Press to let residents move in, one per bed (guardhouses and guest inns are unavailable in city properties).")
+            : living switch
+            {
+                Living.Residents => "Settlers live here, one per bed (robots need no bed). Press to switch to Guards (residents automatically move to other homes with room).",
+                Living.Guards => "The town's guards live here, one per bed. Press to make it a guest inn (guards automatically move to another guardhouse or home with room).",
+                Living.Guests => "Visiting travellers rent beds here for the night when the building is open to the public. Press to house nobody.",
+                _ => "Nobody the town places lives here. Press to let settlers move in, one per bed.",
+            };
         string livingLabel = living switch
         {
             Living.Residents => "Residents",
@@ -555,9 +589,16 @@ sealed partial class FiefdomUi : IUiExtension
 
             int town = area.Town;
             var id = target.Id;
+            var detail = view.Details.GetValueOrDefault(town);
+            if (detail is { IsCityProperty: true })
+            {
+                if (!target.Animal && view.Settleable.Contains(id))
+                    rows.Add(new UiMenuVerb("Settle in town", () => Send(new SettleMember(town, id) { Tick = 0 })));
+                break;
+            }
             if (view.Settleable.Contains(id))
                 rows.Add(new UiMenuVerb("Settle in town", () => Send(new SettleMember(town, id) { Tick = 0 })));
-            bool steward = view.Details.TryGetValue(town, out var detail) && detail.StewardId == id;
+            bool steward = detail is not null && detail.StewardId == id;
             if (steward)
                 rows.Add(new UiMenuVerb("Stop being steward", () => Send(new AppointSteward(town, CharacterId.None) { Tick = 0 })));
             else if (!target.Animal && view.Residents.TryGetValue(id, out int livesIn) && livesIn == town)
@@ -584,7 +625,13 @@ sealed partial class FiefdomUi : IUiExtension
         if (s_confirm is not { } confirm) return new UiNode(keys.Node("confirm-backdrop")) { Visible = false };
 
         var sheet = new Sheet(keys, 480);
-        if (confirm.Kind == ConfirmKind.StopTown)
+        if (confirm.Kind == ConfirmKind.StopTown && confirm.TownNumber < 0)
+        {
+            sheet.Title("confirm-title", FiefdomText.T($"Stop managing city property in {confirm.Town}?"));
+            sheet.Line("confirm-text", "Wages, shifts, and jobs inside your owned buildings stop here. Saved building rules and storage marks stay if you turn it back on later.", note: true);
+            sheet.Buttons(("confirm-yes", "Stop city property", "evict", false), ("confirm-no", "Cancel", "cancel-evict", false));
+        }
+        else if (confirm.Kind == ConfirmKind.StopTown)
         {
             sheet.Title("confirm-title", FiefdomText.T($"Stop {confirm.Town} being a Fiefdom town?"));
             sheet.Line("confirm-text", "Settler arrivals, wages, shifts, and town jobs stop here. Your saved building rules and storage marks stay if you turn it back on later.", note: true);
@@ -652,6 +699,35 @@ sealed partial class FiefdomUi : IUiExtension
     }
 
     /// <summary>
+    /// Routes button presses and window-header drag events.
+    /// </summary>
+    static void HandleDo(UiActionContext context)
+    {
+        if (context.Argument == "win-drag")
+        {
+            var view = LayoutView(context.Frame);
+            switch (context.Kind)
+            {
+                case UiEventKind.Press:
+                    CloseDropdown();
+                    s_dragOrigin = s_winPos ?? s_lastWinDefault;
+                    break;
+                case UiEventKind.Drag:
+                    var origin = s_dragOrigin ?? s_winPos ?? s_lastWinDefault;
+                    var moved = origin + (context.Position - context.Start) / G;
+                    s_winPos = ClampWindowPos(moved, s_lastWinW, s_lastWinH, view.Width, view.Height);
+                    break;
+                case UiEventKind.Release:
+                    s_dragOrigin = null;
+                    break;
+            }
+            return;
+        }
+        if (context.Kind == UiEventKind.Press)
+            Do(context.Argument);
+    }
+
+    /// <summary>
     /// The window's, the notice's and the question's buttons, by their argument.
     /// </summary>
     static void Do(string argument)
@@ -699,7 +775,10 @@ sealed partial class FiefdomUi : IUiExtension
             case "stop" when window is not null:
                 s_window = null;
                 ClearTitleUiState();
-                Send(new SetTown(window.Town, false) { Tick = 0 });
+                if (window.Town < 0)
+                    Send(new SetCityProperty(window.Town, false) { Tick = 0 });
+                else
+                    Send(new SetTown(window.Town, false) { Tick = 0 });
                 break;
             case "open" when town is not null:
                 Send(new SetOpen(town.Number, !town.Open) { Tick = 0 });
@@ -759,7 +838,10 @@ sealed partial class FiefdomUi : IUiExtension
                 {
                     s_window = null;
                     ClearTitleUiState();
-                    Send(new SetTown(confirm.TownNumber, false) { Tick = 0 });
+                    if (confirm.TownNumber < 0)
+                        Send(new SetCityProperty(confirm.TownNumber, false) { Tick = 0 });
+                    else
+                        Send(new SetTown(confirm.TownNumber, false) { Tick = 0 });
                 }
                 else if (confirm.Kind == ConfirmKind.BatchTownStock)
                 {
@@ -1593,29 +1675,53 @@ sealed partial class FiefdomUi : IUiExtension
         var view = LayoutView(frame);
         float winW = Math.Min(Math.Clamp(view.Width - 40f, 700f, 1140f), Math.Max(320f, view.Width - 16f));
         float winH = Math.Min(Math.Clamp(view.Height - 40f, 500f, 720f), Math.Max(240f, view.Height - 16f));
-        float winX = Math.Max(8f, (view.Width - winW) / 2f);
-        float winY = Math.Max(8f, (view.Height - winH) / 2f);
+        float defX = Math.Max(8f, (view.Width - winW) / 2f);
+        float defY = Math.Max(8f, (view.Height - winH) / 2f);
+        s_lastWinW = winW;
+        s_lastWinH = winH;
+        s_lastWinDefault = new Vector2(defX, defY);
+        var pos = s_winPos is { } saved ? ClampWindowPos(saved, winW, winH, view.Width, view.Height) : s_lastWinDefault;
+        if (s_winPos.HasValue) s_winPos = pos;
+        float winX = pos.X;
+        float winY = pos.Y;
 
         var panel = new UiNode(keys.Node("window")) { Placement = P(winW, winH, winX, winY), Style = keys.Panel };
 
-        // Header strip (title, live status pills, close button)
+        // Draggable header strip (title, live status pills); interactive buttons sit on panel above header so clicking them never starts a drag.
         const float pad = 10f, headerH = 36f;
         float headerW = winW - pad * 2;
-        var header = new UiNode(keys.Node("win-header")) { Placement = P(headerW, headerH, pad, 8f), Style = keys.HeaderBar };
+        var header = new UiNode(keys.Node("win-header"))
+        {
+            Placement = P(headerW, headerH, pad, 8f),
+            Style = keys.HeaderBar,
+            Action = keys.Do,
+            Argument = "win-drag",
+            Pointer = UiPointerEvents.Drag | UiPointerEvents.Release,
+            Tooltip = "Drag to move window",
+        };
 
         long net = town.Budget.NetPerDay;
         string netHex = net >= 0 ? HexGood : HexBad;
         string netSign = net >= 0 ? "+" : "";
         string openHex = town.Open ? HexGood : HexBad;
         string idleHex = town.Unposted.Count > 0 ? HexGold : HexDim;
-        (string Id, string Text, float W, bool Essential)[] pills =
-        [
-            ("pill-res", FiefdomText.T($"Residents {HexBright}{town.Residents}/{town.Cap}"), 112f, true),
-            ("pill-beds", FiefdomText.T($"Beds {HexBright}{town.FreeBeds} free"), 92f, false),
-            ("pill-idle", FiefdomText.T($"Idle {idleHex}{town.Unposted.Count}"), 62f, false),
-            ("pill-net", FiefdomText.T($"Net {netHex}{netSign}{FiefdomView.FormatNum(net)}/d"), 124f, true),
-            ("pill-open", FiefdomText.T($"Settlers {openHex}{(town.Open ? "Open" : "Closed")}"), 104f, true),
-        ];
+        (string Id, string Text, float W, bool Essential)[] pills = town.IsCityProperty
+            ?
+            [
+                ("pill-res", FiefdomText.T($"Residents {HexBright}{town.Residents}"), 104f, true),
+                ("pill-beds", FiefdomText.T($"Beds {HexBright}{town.FreeBeds} free"), 92f, false),
+                ("pill-idle", FiefdomText.T($"Idle {idleHex}{town.Unposted.Count}"), 62f, false),
+                ("pill-net", FiefdomText.T($"Net {netHex}{netSign}{FiefdomView.FormatNum(net)}/d"), 124f, true),
+                ("pill-city", $"{HexGold}{FiefdomText.T("City Property")}", 104f, true),
+            ]
+            :
+            [
+                ("pill-res", FiefdomText.T($"Residents {HexBright}{town.Residents}/{town.Cap}"), 112f, true),
+                ("pill-beds", FiefdomText.T($"Beds {HexBright}{town.FreeBeds} free"), 92f, false),
+                ("pill-idle", FiefdomText.T($"Idle {idleHex}{town.Unposted.Count}"), 62f, false),
+                ("pill-net", FiefdomText.T($"Net {netHex}{netSign}{FiefdomView.FormatNum(net)}/d"), 124f, true),
+                ("pill-open", FiefdomText.T($"Settlers {openHex}{(town.Open ? "Open" : "Closed")}"), 104f, true),
+            ];
         bool compactHeader = headerW < 800f;
         float pillRight = 34f; // leave space for X close button
         for (int p = pills.Length - 1; p >= 0; p--)
@@ -1641,17 +1747,18 @@ sealed partial class FiefdomUi : IUiExtension
         bool canManage = FiefdomSystem.LocalViewer.CanManage(town);
         string readOnly = FiefdomText.T("(Read-only)");
         string fullTitle = canManage ? FiefdomText.T($"Fiefdom: {town.Name}") : FiefdomText.T($"Fiefdom: {town.Name}") + " " + readOnly;
+        UiNode? switcherBtn = null;
         if (showSwitcher)
         {
             float switchW = Math.Clamp(titleW, 140f, 340f);
             string swLabel = FiefdomText.T($"{town.Name} ({ownedTowns.Count} towns) v");
-            header.Children.Add(new UiNode(keys.Node("window-town-switch"), UiNodeKind.Button)
+            switcherBtn = new UiNode(keys.Node("window-town-switch"), UiNodeKind.Button)
             {
-                Placement = P(switchW, 24f, 8f, 6f), Style = keys.SmallChosen,
+                Placement = P(switchW, 24f, pad + 8f, 14f), Style = keys.SmallChosen,
                 Text = Esc(FitText(swLabel, switchW - 12f, SmallButtonScale)),
                 Tooltip = Esc(fullTitle + " - click to switch between your Fiefdom towns"),
                 Action = keys.Do, Argument = "dd:switch-town",
-            });
+            };
         }
         else
         {
@@ -1666,11 +1773,12 @@ sealed partial class FiefdomUi : IUiExtension
             });
         }
 
-        header.Children.Add(new UiNode(keys.Node("window-close"), UiNodeKind.Button)
-        {
-            Placement = P(24f, 24f, Right: 5f, Top: 6f), Style = keys.Small, Text = "X", Action = keys.Do, Argument = "close",
-        });
         panel.Children.Add(header);
+        if (switcherBtn is not null) panel.Children.Add(switcherBtn);
+        panel.Children.Add(new UiNode(keys.Node("window-close"), UiNodeKind.Button)
+        {
+            Placement = P(24f, 24f, Right: pad + 5f, Top: 14f), Style = keys.Small, Text = "X", Action = keys.Do, Argument = "close",
+        });
 
         // Body container (made before the tab buttons for the window hooks, which get it; it joins the panel after them either way)
         const float bodyY = TabY + TabH + 8f;
@@ -1682,14 +1790,25 @@ sealed partial class FiefdomUi : IUiExtension
         // built again without it.
         if (FiefdomWindow.HasHooks) return BuildShapedWindow(frame, keys, fiefdom, window, town, panel, body, winW, bodyW, bodyH) ?? BuildWindow(frame, keys);
 
-        // Seven top-level tabs
-        int tab = Array.IndexOf(TabIds, s_tabId);
-        if (tab < 0)
+        // Seven top-level tabs (five on a scoped City Property: Settlers and Law & Defense are omitted)
+        var shownTabIds = new List<string>(TabIds.Length);
+        var shownTabNames = new List<string>(Tabs.Length);
+        for (int i = 0; i < TabIds.Length; i++)
         {
-            tab = 0;
-            s_tabId = TabIds[0];
+            if (town.IsCityProperty && TabIds[i] is FiefdomWindow.SettlersTab or FiefdomWindow.PoliciesTab) continue;
+            shownTabIds.Add(TabIds[i]);
+            shownTabNames.Add(Tabs[i]);
         }
-        for (int i = 0; i < Tabs.Length; i++) AddTabButton(panel, keys, winW, i, Tabs.Length, Tabs[i], i == tab, $"tab:{i}");
+        int shownIdx = shownTabIds.IndexOf(s_tabId);
+        if (shownIdx < 0)
+        {
+            shownIdx = 0;
+            s_tabId = FiefdomWindow.OverviewTab;
+        }
+        int tab = Array.IndexOf(TabIds, s_tabId);
+        if (tab < 0) tab = 0;
+        for (int i = 0; i < shownTabIds.Count; i++)
+            AddTabButton(panel, keys, winW, i, shownTabIds.Count, shownTabNames[i], i == shownIdx, $"tab-id:{shownTabIds[i]}");
 
         BuildOwnTab(tab, body, bodyW, bodyH, keys, fiefdom, window, town);
         panel.Children.Add(body);
@@ -1758,11 +1877,12 @@ sealed partial class FiefdomUi : IUiExtension
     }
 
     /// <summary>
-    /// The window's root: the clear backdrop that closes the window on a click outside it, holding <paramref name="panel"/>.
+    /// The window's root: a transparent pass-through popup-layer container (preserving the <c>window-backdrop</c> hook id) so clicks inside the
+    /// window always sit above every game panel and HUD bar while clicks outside pass through to the world after moving the window aside.
     /// </summary>
     static UiNode WindowRoot(Keys keys, UiNode panel)
     {
-        var root = new UiNode(keys.Node("window-backdrop")) { Style = keys.Backdrop, Action = keys.Do, Argument = "close" };
+        var root = new UiNode(keys.Node("window-backdrop")) { Pickable = false, Layer = UiOverlayLayer.Popup };
         root.Children.Add(panel);
         return root;
     }
@@ -1777,9 +1897,15 @@ sealed partial class FiefdomUi : IUiExtension
     {
         var hooks = FiefdomWindow.Hooks;
         int shapeFrame = FiefdomWindow.NextFrame();
+        if (town.IsCityProperty && s_tabId is FiefdomWindow.SettlersTab or FiefdomWindow.PoliciesTab)
+            s_tabId = FiefdomWindow.OverviewTab;
         var context = new FiefdomWindowContext(frame, town, body, bodyW, bodyH, s_tabId);
         var tabs = new List<FiefdomWindowTab>(Tabs.Length + 2);
-        for (int i = 0; i < Tabs.Length; i++) tabs.Add(new FiefdomWindowTab(TabIds[i], Tabs[i]));
+        for (int i = 0; i < Tabs.Length; i++)
+        {
+            if (town.IsCityProperty && TabIds[i] is FiefdomWindow.SettlersTab or FiefdomWindow.PoliciesTab) continue;
+            tabs.Add(new FiefdomWindowTab(TabIds[i], Tabs[i]));
+        }
 
         foreach (var (id, hook) in hooks)
         {
@@ -2072,7 +2198,7 @@ sealed partial class FiefdomUi : IUiExtension
         {
             float h = _y + Pad / 2;
             var panel = At(new Vector2((view.Width - width) / 2, Math.Max(10, (view.Height - h) / 2)), id);
-            var root = new UiNode(keys.Node(id + "-backdrop")) { Style = keys.Backdrop, Action = action, Argument = argument };
+            var root = new UiNode(keys.Node(id + "-backdrop")) { Style = keys.Backdrop, Action = action, Argument = argument, Layer = UiOverlayLayer.Popup };
             root.Children.Add(panel);
             return root;
         }

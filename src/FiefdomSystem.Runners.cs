@@ -226,7 +226,7 @@ public sealed partial class FiefdomSystem
         switch (command)
         {
             case AddWorker add when add.Line.StartsWith(RunnerLine, StringComparison.Ordinal):
-                if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
+                if (FindTownByNumber(world, add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
                 if (id == 0 || _residents[id].Town != key || _runners.ContainsKey(id) || (add.Character.IsNone && IsGuard(id))
                     || !EligibleForLine(world, key, add.Line, id)
@@ -244,7 +244,7 @@ public sealed partial class FiefdomSystem
                 _dirty = true;
                 return true;
             case RemoveWorker remove when remove.Line.StartsWith(RunnerLine, StringComparison.Ordinal):
-                if (world.Buildings.FindTown(remove.Town) is not { } rt || KeyOf(rt) is not { } rkey) return true;
+                if (FindTownByNumber(world, remove.Town) is not { } rt || KeyOf(rt) is not { } rkey) return true;
                 var last = _runners.Where(r => r.Value == rkey).Select(r => r.Key).DefaultIfEmpty(0UL).Last();
                 if (last != 0) StopRunner(world, last);
                 return true;
@@ -432,7 +432,7 @@ public sealed partial class FiefdomSystem
         {
             if (excludeBox is not null && site.Id == excludeBox) continue;
             if (!m.Data.IsStorage || m.Closed || m.Storage is not { } stock) continue;
-            if (!IsTownStock(site)) continue;
+            if (!IsTownStock(world, site)) continue;
             if (IsArmory(site)) continue;   // a guardhouse's armory holds the guard uniform only
 
             bool specialized = m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != Meitou.Data.Fcs.FcsRecordType.Item;
@@ -743,7 +743,7 @@ public sealed partial class FiefdomSystem
                     if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(world, slot);
                     continue;
                 }
-                if (!supplyRest && ArmoryNeed(world, town, TownOf(key), inv) is { } need)
+                if (!supplyRest && !IsCityProperty(town) && ArmoryNeed(world, town, TownOf(key), inv) is { } need)
                 {
                     if (isCustom) CancelLowerRankedDutyRounds(world, id, slot, cold, CustomDutyKind.TidyItems);
                     round = new Round { SupplyBox = need.From, SupplyRecord = need.Record, TidyBox = need.To, TidyRecord = need.Record, PlannedUnits = need.Count, LastActiveTick = world.Tick };
@@ -752,7 +752,7 @@ public sealed partial class FiefdomSystem
                     if (!WakeForDuty(world, c, slot, cold, id)) DecisionSystem.Request(world, slot);
                     continue;
                 }
-                if (FindGroundItem(world, town, key, table.Next[slot].Position, inv, claimedGround) is { } pick)
+                if (!IsCityProperty(town) && FindGroundItem(world, town, key, table.Next[slot].Position, inv, claimedGround) is { } pick)
                 {
                     if (isCustom) CancelLowerRankedDutyRounds(world, id, slot, cold, CustomDutyKind.TidyItems);
                     round = new Round { GroundId = pick.GroundId, TidyBox = pick.BoxId, LastActiveTick = world.Tick };

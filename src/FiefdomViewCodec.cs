@@ -12,7 +12,7 @@ public sealed class FiefdomViewCodec
 {
     public const string ExtraName = "view";
     public const string ExtraKey = FiefdomSystem.ModId + ":" + ExtraName;
-    const byte WireVersion = 9;
+    const byte WireVersion = 10;
 
     readonly object _encodeLock = new();
     FiefdomView? _lastEncodedView;
@@ -398,6 +398,7 @@ public sealed class FiefdomViewCodec
         foreach (var st in t.SisterTowns) { w.Write(st.Key); w.Write(st.Name); w.Write(st.Distance); w.Write(st.FreeCages); }
         w.Write(t.OverflowPrisonerTown); w.Write(t.OverflowPrisonerTownName); w.Write(t.ActivePrisonerConvoys);
         w.Write(t.LocalResidentLife); w.Write(t.SettlementTier);
+        w.Write(t.IsCityProperty); w.Write(t.CitySiteIndex);
     }
 
     static TownView ReadTownView(BinaryReader r)
@@ -469,6 +470,7 @@ public sealed class FiefdomViewCodec
             sisterTowns.Add(new SisterTownOption(r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadInt32()));
         string overflowTown = r.ReadString(); string overflowTownName = r.ReadString(); int activeConvoys = r.ReadInt32();
         bool localResidentLife = r.ReadBoolean(); string settlementTier = r.ReadString();
+        bool isCityProperty = r.ReadBoolean(); int citySiteIndex = r.ReadInt32();
 
         return new TownView(number, name, region, open, cap, pace, allowHarmed, harms, races, steward, stewardNote, pull, pullReasons, nextGroup,
             residents, beds, freeBeds, homes, groups, news, stewardId, posts, unposted, lines, people, lastPaid, lastUnpaid, policies, captain,
@@ -494,6 +496,8 @@ public sealed class FiefdomViewCodec
             ActivePrisonerConvoys = activeConvoys,
             LocalResidentLife = localResidentLife,
             SettlementTier = settlementTier,
+            IsCityProperty = isCityProperty,
+            CitySiteIndex = citySiteIndex,
         };
     }
 

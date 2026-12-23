@@ -54,7 +54,7 @@ public sealed partial class FiefdomSystem
 
     void ApplyBatchSetTownStock(World world, BatchSetTownStock command)
     {
-        if (world.Buildings.FindTown(command.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        if (FindTownByNumber(world, command.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
         var state = TownOf(key);
 
         if (!string.IsNullOrEmpty(command.BuildingSite))
@@ -79,7 +79,7 @@ public sealed partial class FiefdomSystem
             if (!StorageRecords.Contains(site.Record) || IsArmory(site)) continue;
             if (command.TownStock)
             {
-                if (!IsTownStock(site))
+                if (!IsTownStock(world, site))
                 {
                     _marks[site.Id] = StorageMark.TownStock;
                     changed++;
@@ -113,7 +113,8 @@ public sealed partial class FiefdomSystem
 
     void ApplyCustomJobPresetCommand(World world, ApplyCustomJobPreset command)
     {
-        if (world.Buildings.FindTown(command.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        if (FindTownByNumber(world, command.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        bool isCity = IsCityProperty(town);
         string cleanName = (command.Name ?? "").Trim();
         if (cleanName.Length == 0) cleanName = "Custom Job";
         if (cleanName.Length > 36) cleanName = cleanName[..36].Trim();
@@ -125,8 +126,8 @@ public sealed partial class FiefdomSystem
             Town = key,
             Name = cleanName,
             Capacity = Math.Clamp(command.Capacity, 0, 50),
-            GuardClass = command.GuardClass,
-            StewardFills = command.StewardFills,
+            GuardClass = !isCity && command.GuardClass,
+            StewardFills = !isCity && command.StewardFills,
         };
         var seen = new HashSet<CustomDutyKind>();
         if (command.Duties is not null)
@@ -134,6 +135,7 @@ public sealed partial class FiefdomSystem
             foreach (var kind in command.Duties)
             {
                 if (Array.IndexOf(CustomDuty.AllTownWide, kind) < 0 || !seen.Add(kind)) continue;
+                if (isCity && !IsAllowedCityCustomDuty(kind)) continue;
                 def.Duties.Add(new CustomDuty(kind));
             }
         }
@@ -223,8 +225,8 @@ public sealed partial class FiefdomSystem
         foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
         {
             if (!StorageRecords.Contains(site.Record) || IsArmory(site)) continue;
-            bool isStock = IsTownStock(site);
-            if (site.Parent is { Length: > 0 } parent && world.Buildings.Find(parent) is { } outer && RuleRecords.Contains(outer.Record))
+            bool isStock = IsTownStock(world, site);
+            if (ResolveCanonicalParentKey(world, site) is { Length: > 0 } parent && FindParentSiteOrShell(world, site) is { } outer && RuleRecords.Contains(outer.Record))
             {
                 var cur = counts.TryGetValue(parent, out var existing)
                     ? existing

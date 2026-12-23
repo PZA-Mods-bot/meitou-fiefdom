@@ -15,8 +15,9 @@ sealed class TownStores
 {
     /// <summary>
     /// A mod squad's town when its home or guardhouse is gone: no box of the player's matches it.
+    /// Uses <see cref="int.MinValue"/> so negative City Property town numbers (<c>-1, -2, ...</c>) never collide.
     /// </summary>
-    public const int NoTown = -1;
+    public const int NoTown = int.MinValue;
 
     /// <summary>
     /// None: no Fiefdom squads or town slaves, so every storage is allowed.
@@ -367,7 +368,7 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     /// Fiefdom town now (one switched off keeps its marks, and its people stay out of the player's kept boxes); <see cref="TownStores.NoTown"/>
     /// when the building is gone.
     /// </summary>
-    static Dictionary<int, int> SquadTowns(World world)
+    Dictionary<int, int> SquadTowns(World world)
     {
         var towns = new Dictionary<int, int>();
         foreach (var squad in world.Squads.All)
@@ -386,7 +387,7 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
             }
             if (SiteOfTag(tag) is not { } id) continue;
 
-            towns[squad.Id] = world.Buildings.Find(id) is { } site && TownOf(world, site) is > 0 and var town ? town : TownStores.NoTown;
+            towns[squad.Id] = FindSiteOrShell(world, id) is { } site && TownOf(world, site) is not 0 and var town ? town : TownStores.NoTown;
         }
         return towns;
     }
@@ -418,7 +419,7 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
 
         foreach (var (m, site) in GetWorldIndex(world).HumanStorageMachines)
         {
-            boxes[site.Id] = IsTownStock(site) || customHaulSites.Contains(site.Id) ? TownOf(world, site) : 0;
+            boxes[site.Id] = IsTownStock(world, site) || customHaulSites.Contains(site.Id) ? TownOf(world, site) : 0;
             if (!IsArmory(site) && (m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != FcsRecordType.Item))
                 specialized.Add(site.Id);
         }
@@ -428,9 +429,10 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     /// <summary>
     /// Whether a box is town stock: marked so, or standing in a building whose boxes are all town stock.
     /// </summary>
-    bool IsTownStock(BuildSite box) =>
+    bool IsTownStock(World world, BuildSite box) =>
         _marks.GetValueOrDefault(box.Id) == StorageMark.TownStock
-        || box.Parent is { } parent && (_rules.GetValueOrDefault(parent) & BuildingRule.TownStock) != 0;
+        || (box.Parent is { } parent && (_rules.GetValueOrDefault(parent) & BuildingRule.TownStock) != 0)
+        || (ResolveCanonicalParentKey(world, box) is { } canon && (_rules.GetValueOrDefault(canon) & BuildingRule.TownStock) != 0);
 
     /// <summary>
     /// Tells each Fiefdom town that has townspeople but no town stock box that its people take nothing from the player's kept boxes, unless its

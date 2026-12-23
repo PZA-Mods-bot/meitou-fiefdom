@@ -301,7 +301,7 @@ public sealed partial class FiefdomSystem
     bool ApplyCaravanRouteCommand(World world, SimCommand command)
     {
         if (command is not SetCaravanRoute route) return false;
-        if (world.Buildings.FindTown(route.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
+        if (FindTownByNumber(world, route.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
         if (FindCaravan(key, route.Number) is not { } caravan) return true;
 
         string dest = (route.Destination ?? "").Trim();
@@ -383,7 +383,7 @@ public sealed partial class FiefdomSystem
         switch (command)
         {
             case SetTraderDestination dest:
-                if (world.Buildings.FindTown(dest.Town) is not { } dt || !IsFiefdom(world, dt) || KeyOf(dt) is not { } dkey) return true;
+                if (FindTownByNumber(world, dest.Town) is not { } dt || !IsFiefdom(world, dt) || KeyOf(dt) is not { } dkey) return true;
                 string cleanDest = (dest.Destination ?? "").Trim();
                 if (IsPlayerTownDestination(cleanDest, out string targetTownKey))
                 {
@@ -398,7 +398,7 @@ public sealed partial class FiefdomSystem
                 return true;
 
             case SetTraderGoods tg:
-                if (world.Buildings.FindTown(tg.Town) is not { } gt || !IsFiefdom(world, gt) || KeyOf(gt) is not { } gkey) return true;
+                if (FindTownByNumber(world, tg.Town) is not { } gt || !IsFiefdom(world, gt) || KeyOf(gt) is not { } gkey) return true;
                 var gstate = TownOf(gkey);
                 if (tg.On) gstate.TraderGoods |= tg.Kind;
                 else gstate.TraderGoods &= ~tg.Kind;
@@ -406,7 +406,7 @@ public sealed partial class FiefdomSystem
                 return true;
 
             case AddWorker add when add.Line.StartsWith(TraderLine, StringComparison.Ordinal):
-                if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
+                if (FindTownByNumber(world, add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
                 if (id == 0 || _residents[id].Town != key || _traders.ContainsKey(id) || (add.Character.IsNone && IsGuard(id))
                     || !EligibleForLine(world, key, add.Line, id)
@@ -427,7 +427,7 @@ public sealed partial class FiefdomSystem
                 return true;
 
             case RemoveWorker remove when remove.Line.StartsWith(TraderLine, StringComparison.Ordinal):
-                if (world.Buildings.FindTown(remove.Town) is not { } rt || KeyOf(rt) is not { } rkey) return true;
+                if (FindTownByNumber(world, remove.Town) is not { } rt || KeyOf(rt) is not { } rkey) return true;
                 var last = _traders.Where(t => t.Value == rkey).Select(t => t.Key).DefaultIfEmpty(0UL).Last();
                 if (last != 0) StopTrader(world, last);
                 return true;
@@ -437,7 +437,7 @@ public sealed partial class FiefdomSystem
                 return true;
 
             case AddWorker add when add.Line.StartsWith(CaravanGuardLine, StringComparison.Ordinal):
-                if (world.Buildings.FindTown(add.Town) is not { } ctown || !IsFiefdom(world, ctown) || KeyOf(ctown) is not { } ckey) return true;
+                if (FindTownByNumber(world, add.Town) is not { } ctown || !IsFiefdom(world, ctown) || KeyOf(ctown) is not { } ckey) return true;
                 ulong cgid = add.Character.IsNone ? FirstEligibleIdle(world, ckey, add.Line) : ResidentLasting(world, add.Character);
                 if (cgid == 0 || _residents[cgid].Town != ckey || _caravanGuards.ContainsKey(cgid) || (add.Character.IsNone && IsGuard(cgid))
                     || !EligibleForLine(world, ckey, add.Line, cgid)) return true;
@@ -455,7 +455,7 @@ public sealed partial class FiefdomSystem
                 return true;
 
             case RemoveWorker remove when remove.Line.StartsWith(CaravanGuardLine, StringComparison.Ordinal):
-                if (world.Buildings.FindTown(remove.Town) is not { } crt || KeyOf(crt) is not { } crkey) return true;
+                if (FindTownByNumber(world, remove.Town) is not { } crt || KeyOf(crt) is not { } crkey) return true;
                 var clast = _caravanGuards.Where(g => g.Value == crkey).Select(g => g.Key).DefaultIfEmpty(0UL).Last();
                 if (clast != 0) StopCaravanGuard(world, clast);
                 return true;
@@ -2101,7 +2101,7 @@ public sealed partial class FiefdomSystem
 
         if (world.Buildings.Find(boxId) is not { Complete: true, Destroyed: false } boxSite
             || world.Machines.Find(boxId) is not { Closed: false, Storage: { } stock } boxMachine
-            || !IsTownStock(boxSite) || IsArmory(boxSite))
+            || !IsTownStock(world, boxSite) || IsArmory(boxSite))
         {
             trip.SkippedBoxes.Add(boxId);
             trip.UnloadBox = null;
@@ -2182,7 +2182,7 @@ public sealed partial class FiefdomSystem
         {
             if (skipped.Contains(site.Id)) continue;
             if (!m.Data.IsStorage || m.Closed || m.Storage is not { } stock) continue;
-            if (!IsTownStock(site) || IsArmory(site)) continue;
+            if (!IsTownStock(world, site) || IsArmory(site)) continue;
 
             bool specialized = m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != Meitou.Data.Fcs.FcsRecordType.Item;
             if (specialized)

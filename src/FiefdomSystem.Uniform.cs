@@ -165,6 +165,9 @@ public sealed partial class FiefdomSystem
     void ApplySetJobUniform(World world, PlayerTown town, TownState state, string jobKey, CharacterId from, bool clear, double now)
     {
         if (string.IsNullOrEmpty(jobKey)) return;
+        if (IsCityProperty(town) && jobKey is GuardUniformKey or GateGuardUniformKey or SlaveUniformKey
+            or JailorTitleKey or HandlerTitleKey or PatrolLeaderTitleKey or RoadGuardTitleKey or StewardTitleKey)
+            return;
         if (jobKey == GuardUniformKey)
         {
             if (clear)
@@ -721,7 +724,7 @@ public sealed partial class FiefdomSystem
     {
         if (!state.JobUniforms.TryGetValue(SlaveUniformKey, out var slaveEntries) || slaveEntries.Count == 0) return;
         if (cold.Inventory is not { } inv) return;
-        if (world.Buildings.FindTown(townNumber) is not { } town) return;
+        if (FindTownByNumber(world, townNumber) is not { } town) return;
 
         var allArmories = new HashSet<string>(Guardhouses(world, town).SelectMany(h => ArmoriesOf(world, h.Site)).Select(a => a.Id), StringComparer.Ordinal);
         var townBoxes = TownStock(world, townNumber)

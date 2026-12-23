@@ -446,13 +446,21 @@ sealed partial class FiefdomUi
         into.Children.Add(nameRow);
 
         string capText = cj.Capacity == 0 ? "Limit: None" : FiefdomText.T($"Limit: {cj.Capacity}");
-        string guardText = cj.EffectiveGuardClass && !cj.GuardClass ? "Guard: Duty"
-            : cj.GuardClass ? "Guard: Yes" : "Guard: No";
-        string stewardText = cj.StewardFills ? "Steward: Yes" : "Steward: No";
-        into.Children.Add(MakeButtonRow(keys, "cj-opt-row", 22f, inspW,
-            ("cj-cap-btn", capText, "cj-cap", false),
-            ("cj-guard-btn", guardText, "cj-guard", cj.EffectiveGuardClass),
-            ("cj-steward-btn", stewardText, "cj-steward", cj.StewardFills)));
+        if (town.IsCityProperty)
+        {
+            into.Children.Add(MakeButtonRow(keys, "cj-opt-row", 22f, inspW,
+                ("cj-cap-btn", capText, "cj-cap", false)));
+        }
+        else
+        {
+            string guardText = cj.EffectiveGuardClass && !cj.GuardClass ? "Guard: Duty"
+                : cj.GuardClass ? "Guard: Yes" : "Guard: No";
+            string stewardText = cj.StewardFills ? "Steward: Yes" : "Steward: No";
+            into.Children.Add(MakeButtonRow(keys, "cj-opt-row", 22f, inspW,
+                ("cj-cap-btn", capText, "cj-cap", false),
+                ("cj-guard-btn", guardText, "cj-guard", cj.EffectiveGuardClass),
+                ("cj-steward-btn", stewardText, "cj-steward", cj.StewardFills)));
+        }
 
         AddWrappedLines(into, keys, "cj-wage-note",
             FiefdomText.T($"Wage: {FiefdomView.FormatNum(cj.DailyWageEstimate)} cats/day (automatic from role and shift)"), inspW, keys.Note, 0.85f, 17f);

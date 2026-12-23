@@ -149,7 +149,7 @@ public sealed partial class FiefdomSystem
 
     void ApplySetLocalResidentLife(World world, SetLocalResidentLife command)
     {
-        if (world.Buildings.FindTown(command.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key)
+        if (FindTownByNumber(world, command.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key)
             return;
         var state = TownOf(key);
         if (state.LocalResidentLife == command.On) return;
@@ -196,8 +196,8 @@ public sealed partial class FiefdomSystem
             bool seatInvalid = cold.Running.Site is { Length: > 0 } curSeat
                 && (_cosmeticPosts.Contains(curSeat)
                     || world.Buildings.Find(curSeat) is not { Complete: true, Destroyed: false } curSite
-                    || (curSite.Parent is { } cp
-                        ? world.Buildings.Find(cp) is not { Complete: true, Destroyed: false, Ruined: false, Public: true }
+                    || (curSite.Parent is not null
+                        ? FindParentSiteOrShell(world, curSite) is not { Complete: true, Destroyed: false, Ruined: false, Public: true }
                         : !curSite.Public));
             bool hungry = !IsRobot(cold) && cold.Medical is { } m && m.Fed <= 0 && m.Hunger < LocalMealBuyHunger;
             bool shouldYield = sitTown is null
@@ -317,7 +317,7 @@ public sealed partial class FiefdomSystem
         foreach (var (m, site) in GetWorldIndex(world).ForTown(townNumber).CompleteMachines)
         {
             if (!m.Data.IsStorage || m.Closed || m.Storage is not { } stock) continue;
-            if (!IsTownStock(site) || IsArmory(site)) continue;
+            if (!IsTownStock(world, site) || IsArmory(site)) continue;
             foreach (var it in stock.Items)
                 if (IsEdibleMealItem(it)) return true;
         }

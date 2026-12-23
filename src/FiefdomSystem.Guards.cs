@@ -190,7 +190,8 @@ public sealed partial class FiefdomSystem
     {
         if (OwnedInTown(world, command.Site) is not { } site || !RuleRecords.Contains(site.Record)) return;
         int townNumber = TownOf(world, site);
-        if (world.Buildings.FindTown(townNumber) is not { } town || KeyOf(town) is not { } townKey) return;
+        if (FindTownByNumber(world, townNumber) is not { } town || KeyOf(town) is not { } townKey) return;
+        if (IsCityProperty(town) && !IsAllowedCityLiving(command.Living)) return;
 
         var rules = _rules.GetValueOrDefault(site.Id);
         bool wasGuards = (rules & BuildingRule.Guards) != 0;
@@ -506,7 +507,7 @@ public sealed partial class FiefdomSystem
         {
             var bedsToClear = new List<string>();
             foreach (string bedSiteId in _bedOwners.Keys)
-                if (world.Buildings.Find(bedSiteId) is { Parent: var p } && p == site.Id) bedsToClear.Add(bedSiteId);
+                if (world.Buildings.Find(bedSiteId) is { } bedSite && ResolveCanonicalParentKey(world, bedSite) == site.Id) bedsToClear.Add(bedSiteId);
             foreach (string bedSiteId in bedsToClear)
             {
                 _bedOwners.Remove(bedSiteId);
@@ -552,7 +553,7 @@ public sealed partial class FiefdomSystem
         if (!string.IsNullOrEmpty(bedFixtureId))
         {
             if (world.Fixtures.Find(bedFixtureId) is { Kind: Meitou.Simulation.Locks.FixtureKind.Bed } bed
-                && world.Buildings.Find(bed.Building) is { Parent: var p } && p == buildingId)
+                && world.Buildings.Find(bed.Building) is { } bedSite && ResolveCanonicalParentKey(world, bedSite) == buildingId)
             {
                 if (WakeForDuty(world, cid, slot, cold, id))
                 {
@@ -1446,6 +1447,7 @@ public sealed partial class FiefdomSystem
 
         foreach (var (town, state) in LiveTowns(world))
         {
+            if (IsCityProperty(town)) continue;
             if (_mustered.ContainsKey(state.Key)) continue;
             var bedCache = new Dictionary<string, List<Fixture>>(StringComparer.Ordinal);
             bool? activeFight = null;
@@ -1632,7 +1634,7 @@ public sealed partial class FiefdomSystem
     {
         foreach (var lent in _lent.Values.ToList())
         {
-            bool ok = world.Buildings.Find(lent.HomeSite) is { Complete: true, Destroyed: false, Ruined: false }
+            bool ok = FindSiteOrShell(world, lent.HomeSite) is { Complete: true, Destroyed: false, Ruined: false }
                 && (lent.Role == LendRole.Guards
                     ? (_rules.GetValueOrDefault(lent.HomeSite) & (BuildingRule.Guards | BuildingRule.Residents)) != 0
                     : (_rules.GetValueOrDefault(lent.HomeSite) & BuildingRule.Residents) != 0);
@@ -1953,6 +1955,7 @@ public sealed partial class FiefdomSystem
         var claimed = new HashSet<CharacterId>(_corpseJobs.Values.Select(j => j.Corpse));
         foreach (var (town, state) in LiveTowns(world))
         {
+            if (IsCityProperty(town)) continue;
             if (_mustered.ContainsKey(state.Key)) continue;
 
             var centre = Centre(town);

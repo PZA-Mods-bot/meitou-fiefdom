@@ -87,6 +87,8 @@ public sealed partial class FiefdomSystem
     {
         foreach (var town in world.Buildings.Towns)
             if (KeyOf(town) == townKey) return town.Owner;
+        if (s_byWorld.TryGetValue(world, out var sys) && sys._cityProperties.TryGetValue(townKey, out var cp))
+            return cp.OwnerFaction;
         return world.Player.Faction;
     }
 
@@ -259,6 +261,9 @@ public sealed partial class FiefdomSystem
             case SetTown st:
                 return TownOwnedBySeat(world, st.Town, seat) && leads;
 
+            case SetCityProperty cp:
+                return CanToggleCityProperty(world, cp, seat);
+
             case SetRule sr:
                 return SiteManageableBySeat(world, sr.Site, seat);
             case SetMark sm:
@@ -405,12 +410,12 @@ public sealed partial class FiefdomSystem
         }
     }
 
-    static bool TownOwnedBySeat(World world, int townNumber, MpBridge.SeatInfo seat) =>
-        world.Buildings.FindTown(townNumber) is { } town && town.Owner == seat.FactionIndex;
+    bool TownOwnedBySeat(World world, int townNumber, MpBridge.SeatInfo seat) =>
+        FindTownByNumber(world, townNumber) is { } town && town.Owner == seat.FactionIndex;
 
     bool TownManageableBySeat(World world, int townNumber, MpBridge.SeatInfo seat)
     {
-        if (world.Buildings.FindTown(townNumber) is not { } town || !IsFiefdom(world, town)) return false;
+        if (FindTownByNumber(world, townNumber) is not { } town || !IsFiefdom(world, town)) return false;
         if (town.Owner != seat.FactionIndex) return false;
         if (seat.Leads) return true;
         return KeyOf(town) is { } key && _towns.TryGetValue(key, out var state) && state.AllowMembersManage;
@@ -418,14 +423,14 @@ public sealed partial class FiefdomSystem
 
     bool TownKeyManageableBySeat(World world, string townKey, MpBridge.SeatInfo seat)
     {
-        foreach (var town in world.Buildings.Towns)
-            if (KeyOf(town) == townKey) return TownManageableBySeat(world, town.Number, seat);
+        if (FindTown(world, townKey) is { } town)
+            return TownManageableBySeat(world, town.Number, seat);
         return false;
     }
 
     bool SiteManageableBySeat(World world, string siteId, MpBridge.SeatInfo seat)
     {
-        if (world.Buildings.Find(siteId) is not { } site || site.Owner != seat.FactionIndex) return false;
+        if (FindSiteOrShell(world, siteId) is not { } site || site.Owner != seat.FactionIndex) return false;
         return TownManageableBySeat(world, TownOf(world, site), seat);
     }
 
@@ -452,9 +457,8 @@ public sealed partial class FiefdomSystem
 
     bool AnyOwnedTownAllowsMembers(World world, int factionIndex)
     {
-        foreach (var town in world.Buildings.Towns)
-            if (town.Owner == factionIndex && IsFiefdom(world, town) && KeyOf(town) is { } key
-                && _towns.TryGetValue(key, out var state) && state.AllowMembersManage)
+        foreach (var (town, state) in LiveTowns(world))
+            if (town.Owner == factionIndex && state.AllowMembersManage)
                 return true;
         return false;
     }
@@ -464,7 +468,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void ApplySetAllowMembersManage(World world, SetAllowMembersManage command)
     {
-        if (world.Buildings.FindTown(command.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        if (FindTownByNumber(world, command.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
         var state = TownOf(key);
         if (state.AllowMembersManage == command.Allow) return;
         state.AllowMembersManage = command.Allow;

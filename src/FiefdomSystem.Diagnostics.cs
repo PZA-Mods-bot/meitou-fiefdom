@@ -263,7 +263,7 @@ public sealed partial class FiefdomSystem
 
         foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
         {
-            if (!StorageRecords.Contains(site.Record) || !IsTownStock(site)) continue;
+            if (!StorageRecords.Contains(site.Record) || !IsTownStock(world, site)) continue;
             if (world.Machines.Find(site.Id) is not { Closed: false, Storage: { } stock } m) continue;
             stockBoxCount++;
             townStockBoxes.Add((m, stock));
@@ -402,7 +402,7 @@ public sealed partial class FiefdomSystem
         {
             if (h.Town != state.Key || h.Site.Length == 0) continue;
             staffedSites.Add(h.Site);
-            if (world.Buildings.Find(h.Site) is { Parent: { Length: > 0 } parent })
+            if (world.Buildings.Find(h.Site) is { } hSite && ResolveCanonicalParentKey(world, hSite) is { Length: > 0 } parent)
                 activeWorkBuildings.Add(parent);
         }
         foreach (var (cid, jid) in _customJobHolders)
@@ -413,7 +413,7 @@ public sealed partial class FiefdomSystem
                 if (d.Kind is CustomDutyKind.OperateMachine or CustomDutyKind.ManTurret && d.Site.Length > 0)
                 {
                     staffedSites.Add(d.Site);
-                    if (world.Buildings.Find(d.Site) is { Parent: { Length: > 0 } parent })
+                    if (world.Buildings.Find(d.Site) is { } dSite && ResolveCanonicalParentKey(world, dSite) is { Length: > 0 } parent)
                         activeWorkBuildings.Add(parent);
                 }
             }
@@ -426,10 +426,10 @@ public sealed partial class FiefdomSystem
         {
             foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
             {
-                if (!StorageRecords.Contains(site.Record) || IsTownStock(site)) continue;
-                if (site.Parent is not { Length: > 0 } parent || !activeWorkBuildings.Contains(parent)) continue;
+                if (!StorageRecords.Contains(site.Record) || IsTownStock(world, site)) continue;
+                if (ResolveCanonicalParentKey(world, site) is not { Length: > 0 } parent || !activeWorkBuildings.Contains(parent)) continue;
                 privateWorkshopBoxes++;
-                if (world.Buildings.Find(parent) is { } parentSite)
+                if (FindParentSiteOrShell(world, site) is { } parentSite)
                     privateWorkshopBuildingNames.Add(EngineHooks.SiteDisplayName(parentSite));
             }
         }
@@ -492,7 +492,7 @@ public sealed partial class FiefdomSystem
             Jailors: jailors,
             UnsentencedPrisoners: unsentenced,
             HasSteward: StewardHere(world, town, state) is not null,
-            OpenRecruitment: state.Open,
+            OpenRecruitment: !IsCityProperty(town) && state.Open,
             Cap: state.Cap,
             HomesCount: homesCount,
             FreeBeds: freeBeds,

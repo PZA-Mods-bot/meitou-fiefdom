@@ -126,7 +126,10 @@ sealed partial class FiefdomUi
             rightScroll.Children.Add(mpCard);
         }
 
-        var dzLines = WrapText("Turning off Fiefdom for this outpost stops settler arrivals, shifts, wages, and town management here. Your saved rules, storage marks, and settings are kept if you turn it back on later.", CharsFor(rightInnerW, 0.85f)).ToList();
+        string dzBody = town.IsCityProperty
+            ? "Turning off Fiefdom for this city property stops wages, shifts, and jobs inside your owned buildings here. Saved building rules and storage marks stay if you turn it back on later."
+            : "Turning off Fiefdom for this outpost stops settler arrivals, shifts, wages, and town management here. Your saved rules, storage marks, and settings are kept if you turn it back on later.";
+        var dzLines = WrapText(dzBody, CharsFor(rightInnerW, 0.85f)).ToList();
         float dzH = Math.Max(112f, 30f + dzLines.Count * 16f + 38f);
         var dzCard = MakeCard(keys, "setg-danger", "TOWN STATUS", Esc(town.Name), 0f, 0f, cardW, dzH);
         for (int i = 0; i < dzLines.Count; i++)
@@ -140,8 +143,10 @@ sealed partial class FiefdomUi
         dzCard.Children.Add(new UiNode(keys.Node("window-stop"), UiNodeKind.Button)
         {
             Placement = P(176f, 24f, 8f, dzH - 32f), Style = keys.Danger,
-            Text = "Stop being a town...",
-            Tooltip = canStop ? "Turn off Fiefdom management for this outpost (asks confirmation first)." : "Only faction Owner or Leaders may stop a town.",
+            Text = town.IsCityProperty ? "Stop city property..." : "Stop being a town...",
+            Tooltip = town.IsCityProperty
+                ? (canStop ? "Turn off Fiefdom management for your owned buildings in this settlement (asks confirmation first)." : "Only faction Owner or Leaders may stop a city property.")
+                : (canStop ? "Turn off Fiefdom management for this outpost (asks confirmation first)." : "Only faction Owner or Leaders may stop a town."),
             Enabled = canStop,
             Action = canStop ? keys.Do : "",
             Argument = canStop ? "ask-stop-town" : "",

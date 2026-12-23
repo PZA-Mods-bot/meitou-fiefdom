@@ -166,7 +166,7 @@ public sealed partial class FiefdomSystem
             {
                 towns = [];
                 foreach (var (town, state) in LiveTowns(world))
-                    if (ActiveMerchantShops(world, town).Any()) towns.Add((town, state));
+                    if (!IsCityProperty(town) && ActiveMerchantShops(world, town).Any()) towns.Add((town, state));
             }
             if (towns.Count == 0) return;
 

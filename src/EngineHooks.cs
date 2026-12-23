@@ -32,6 +32,39 @@ public static class EngineHooks
     internal static bool SupportsInteriorOpenerFilter { get; private set; }
 
     /// <summary>
+    /// Compiled zero-reflection delegate for <c>FixtureRegistry.CustomNameOf(string)</c> on 0.28+ builds (null on 0.27.0).
+    /// </summary>
+    static readonly Func<Meitou.Simulation.Locks.FixtureRegistry, string, string?>? s_fixtureCustomName = BindFixtureCustomName();
+
+    static Func<Meitou.Simulation.Locks.FixtureRegistry, string, string?>? BindFixtureCustomName()
+    {
+        try
+        {
+            var method = typeof(Meitou.Simulation.Locks.FixtureRegistry).GetMethod(
+                "CustomNameOf",
+                BindingFlags.Public | BindingFlags.Instance,
+                null,
+                [typeof(string)],
+                null);
+            if (method is null || method.ReturnType != typeof(string)) return null;
+            var reg = Expression.Parameter(typeof(Meitou.Simulation.Locks.FixtureRegistry), "fixtures");
+            var key = Expression.Parameter(typeof(string), "buildingKey");
+            var call = Expression.Call(reg, method, key);
+            return Expression.Lambda<Func<Meitou.Simulation.Locks.FixtureRegistry, string, string?>>(call, reg, key).Compile();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Custom player-given name for a level building key via <c>FixtureRegistry.CustomNameOf</c> when available, else null.
+    /// </summary>
+    internal static string? FixtureCustomName(Meitou.Simulation.Locks.FixtureRegistry fixtures, string buildingKey) =>
+        s_fixtureCustomName?.Invoke(fixtures, buildingKey);
+
+    /// <summary>
     /// Clears per-frame interior-refusal tracking once the previous frame's name-tag pass has consumed it.
     /// </summary>
     internal static void BeginFrame()

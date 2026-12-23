@@ -179,7 +179,8 @@ public sealed partial class FiefdomSystem
 
     void ApplySetTownEconomy(World world, SetTownEconomy cmd, SimCommand? source = null)
     {
-        if (world.Buildings.FindTown(cmd.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        if (FindTownByNumber(world, cmd.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        if (IsCityProperty(town) && cmd.Field != TownEconomyField.WorkerWage) return;
         var state = TownOf(key);
         string actor = source is not null ? ActorPrefix(world, source) : "";
 

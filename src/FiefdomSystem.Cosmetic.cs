@@ -49,12 +49,13 @@ public sealed partial class FiefdomSystem
     /// Whether <paramref name="site"/> is eligible to be marked as a cosmetic work post (complete player furniture in a Fiefdom town, not a
     /// machine, turret, counter, storage box, bed, or cage).
     /// </summary>
-    static bool CanBeCosmeticPost(World world, BuildSite site)
+    bool CanBeCosmeticPost(World world, BuildSite site)
     {
         if (!site.Complete || !IsHumanFaction(world, site.Owner)) return false;
         if (!CosmeticRecords.Contains(site.Record)) return false;
         if (world.Machines.Find(site.Id) is not null) return false;
         if (world.Fixtures.Find(site.Id) is { Kind: FixtureKind.Bed or FixtureKind.Cage }) return false;
+        if (TownOf(world, site) < 0 && string.IsNullOrEmpty(site.Parent)) return false;
         return true;
     }
 
@@ -65,7 +66,8 @@ public sealed partial class FiefdomSystem
     {
         if (world.Buildings.Find(command.Site) is not { } site || !CanBeCosmeticPost(world, site)) return;
         int townNumber = TownOf(world, site);
-        if (townNumber < 0 || world.Buildings.FindTown(townNumber) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        if (townNumber == 0 || FindTownByNumber(world, townNumber) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        if (IsCityProperty(town) && string.IsNullOrEmpty(site.Parent)) return;
 
         if (command.On)
         {

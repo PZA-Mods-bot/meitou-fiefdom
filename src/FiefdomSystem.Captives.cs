@@ -42,7 +42,7 @@ public sealed partial class FiefdomSystem
     /// How long a walk of <paramref name="distance"/> may take before the haul is given up: a minute plus four ticks a unit (a slow carrying
     /// walk), so a captive lying past the town's edge is reached in time.
     /// </summary>
-    static string TownName(World world, string key) => FindTown(world, key)?.Name ?? key;
+    string TownName(World world, string key) => FindTown(world, key)?.Name ?? key;
 
     static long WalkTicks(float distance) => 1800 + (long)(distance * 4);
 
@@ -368,6 +368,7 @@ public sealed partial class FiefdomSystem
         var live = LiveTowns(world);
         foreach (var (town, state) in live)
         {
+            if (IsCityProperty(town)) continue;
             int playerFaction = town.Owner;
             var centre = Centre(town);
             float r2 = town.Radius * town.Radius;

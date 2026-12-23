@@ -1099,9 +1099,11 @@ public sealed partial class FiefdomSystem
             }
             else
             {
-                var rule = _rules.GetValueOrDefault(site.Parent);
+                string? canonParent = ResolveCanonicalParentKey(world, site);
+                if (string.IsNullOrEmpty(canonParent)) continue;
+                var rule = _rules.GetValueOrDefault(canonParent);
                 if ((rule & (BuildingRule.Residents | BuildingRule.Guards)) == 0) continue;
-                if (site.Parent == r.Home) isPreferred = true;
+                if (canonParent == r.Home) isPreferred = true;
             }
 
             if (isPreferred)

@@ -149,6 +149,7 @@ public sealed partial class FiefdomSystem
 
         foreach (var (town, state) in LiveTowns(world))
         {
+            if (IsCityProperty(town)) continue;
             _crimeStockScratch.Clear();
             foreach (var box in TownStock(world, town.Number)) _crimeStockScratch.Add(box);
 

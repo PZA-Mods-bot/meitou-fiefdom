@@ -49,6 +49,7 @@ public sealed partial class FiefdomSystem
         _rounds.Clear();
         ClearRunnersRuntime();
         ClearLocalLifeRuntime();
+        ClearCityPropertyRuntime();
         _idleSince.Clear();
         ClearUnloadRuntime();
         _cosmeticWalking.Clear();

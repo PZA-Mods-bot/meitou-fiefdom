@@ -54,7 +54,7 @@ public sealed partial class FiefdomSystem : ITradeObserver
         if (sale.Kind != TradeSaleKind.Shopping || sale.Buyback || sale.Price <= 0 || string.IsNullOrEmpty(sale.Site)) return;
         if (world.Buildings.Find(sale.Site) is not { } site) return;
         int townNumber = TownOf(world, site);
-        if (townNumber < 0 || world.Buildings.FindTown(townNumber) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
+        if (townNumber == 0 || FindTownByNumber(world, townNumber) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return;
         if (FiefdomApi.HasTownEventListeners && world.Machines.Find(sale.Site) is { Data.Function: ShopCounterFunction })
         {
             var buyer = world.Characters.TryResolveNext(sale.Buyer.Character, out int bslot) ? world.Characters.Cold(bslot) : null;
@@ -154,7 +154,7 @@ public sealed partial class FiefdomSystem : ITradeObserver
         string counterId = tag[ShopTag.Length..];
         if (world.Buildings.Find(counterId) is not { } counter) return false;
         int townNumber = TownOf(world, counter);
-        if (townNumber < 0 || world.Buildings.FindTown(townNumber) is not { } town || !IsFiefdom(world, town)
+        if (townNumber == 0 || FindTownByNumber(world, townNumber) is not { } town || !IsFiefdom(world, town)
             || KeyOf(town) is not { } townKey) return false;
 
         CharacterCold? ccold = !customer.IsNone && table.TryResolveNext(customer, out int cslot) ? table.Cold(cslot) : null;

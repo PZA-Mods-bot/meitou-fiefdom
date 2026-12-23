@@ -344,7 +344,7 @@ public sealed partial class FiefdomSystem
         {
             case SetGuardCaravan set:
             {
-                if (world.Buildings.FindTown(set.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
+                if (FindTownByNumber(world, set.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 ulong id = ResidentLasting(world, set.Guard);
                 if (id == 0 || !_caravanGuards.TryGetValue(id, out var guardTown) || guardTown != key) return true;
                 var from = CaravanOfGuard(id);
@@ -415,14 +415,14 @@ public sealed partial class FiefdomSystem
             }
             case ArrangeCaravans arrange:
             {
-                if (world.Buildings.FindTown(arrange.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
+                if (FindTownByNumber(world, arrange.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 Arrange(world, town, key, unpin: true);
                 TownOf(key).Tell(world.GameHours, "caravan guards and animals rearranged evenly over the caravans at home");
                 return true;
             }
             case SetCaravanApproved approve:
             {
-                if (world.Buildings.FindTown(approve.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
+                if (FindTownByNumber(world, approve.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 if (FindCaravan(key, approve.Number) is not { } caravan || caravan.Approved == approve.On) return true;
                 if (approve.On && caravan.Leader == 0) return true;
                 caravan.Approved = approve.On;

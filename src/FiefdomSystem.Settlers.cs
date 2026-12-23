@@ -334,9 +334,11 @@ public sealed partial class FiefdomSystem
             FillTownStock c => c.Town,
             FillTownShops c => c.Town,
             RestockTownShops c => c.Town,
-            _ => -1,
+            _ => TownStores.NoTown,
         };
-        if (world.Buildings.FindTown(number) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return null;
+        if (FindTownByNumber(world, number) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return null;
+        if (IsCityProperty(town) && command is not (SettleMember or SetJobUniform or LogMinds or TakePosts or FillTownStock or FillTownShops or RestockTownShops))
+            return null;
         return (town, TownOf(key));
     }
 
@@ -806,6 +808,7 @@ public sealed partial class FiefdomSystem
         foreach (var group in _groups.Values.ToList()) StepGroup(world, group);
         foreach (var (town, state) in LiveTowns(world))
         {
+            if (IsCityProperty(town)) continue;
             Arrivals(world, town, state);
             Visits(world, town, state);
             CaravanVisits(world, town, state);
@@ -2321,7 +2324,7 @@ public sealed partial class FiefdomSystem
         var homes = new List<Home>();
         foreach (var (id, rules) in _rules)
         {
-            if ((rules & BuildingRule.Residents) == 0 || world.Buildings.Find(id) is not { Complete: true, Destroyed: false, Ruined: false } site) continue;
+            if ((rules & BuildingRule.Residents) == 0 || FindSiteOrShell(world, id) is not { Complete: true, Destroyed: false, Ruined: false } site) continue;
             if (site.Owner != town.Owner || TownOf(world, site) != town.Number) continue;
             int bedCount = 0;
             foreach (var child in widx.ChildrenOf(id))
@@ -2473,7 +2476,7 @@ public sealed partial class FiefdomSystem
         foreach (var (townItem, _) in LiveTowns(world))
         foreach (var (m, site) in GetWorldIndex(world).ForTown(townItem.Number).CompleteMachines)
         {
-            string mark = m.Storage is not null ? (IsTownStock(site) ? "TownStock" : "Keep") : "Machine";
+            string mark = m.Storage is not null ? (IsTownStock(world, site) ? "TownStock" : "Keep") : "Machine";
             var parts = new List<string>();
             if (m.Storage is { } st)
                 parts.Add($"storage=[{string.Join(", ", st.Items.Select(i => $"{i.Name} x{i.Quantity}"))}]");

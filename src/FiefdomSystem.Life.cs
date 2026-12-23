@@ -223,6 +223,7 @@ public sealed partial class FiefdomSystem
         _liveTownKeys.Clear();
         foreach (var (town, state) in LiveTowns(world))
         {
+            if (IsCityProperty(town)) continue;
             _liveTownKeys.Add(state.Key);
             var centre = Centre(town);
             bool captain = _aggro is not null && CaptainHere(world, town, state) is not null;

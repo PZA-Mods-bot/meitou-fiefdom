@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// The save data's format number. Each format adds to the one before and older ones still load; FEATURES.md "How it is built" lists what
     /// each adds.
     /// </summary>
-    internal const int SaveVersion = 43;
+    internal const int SaveVersion = 44;
 
     /// <summary>
     /// How often, in ticks, simulation pruning runs and the view is rebuilt while the Town window is open (or in multiplayer).
@@ -233,6 +233,9 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
                 case SetTown t:
                     Apply(world, t);
                     break;
+                case SetCityProperty cp:
+                    ApplySetCityProperty(world, cp);
+                    break;
                 case SetAllowMembersManage am:
                     ApplySetAllowMembersManage(world, am);
                     break;
@@ -375,29 +378,33 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     }
 
     /// <summary>
-    /// The player's building <paramref name="id"/> when it stands in one of the player's Fiefdom towns; null otherwise.
+    /// The player's building <paramref name="id"/> (or bought city building shell) when it stands in one of the player's Fiefdom towns or active
+    /// City Properties; null otherwise.
     /// </summary>
-    static BuildSite? OwnedInTown(World world, string id)
+    BuildSite? OwnedInTown(World world, string id)
     {
-        if (world.Buildings.Find(id) is not { } site) return null;
-        if (world.Buildings.FindTown(TownOf(world, site)) is not { } town || !IsFiefdom(world, town)) return null;
+        if (FindSiteOrShell(world, id) is not { } site) return null;
+        if (FindTownByNumber(world, TownOf(world, site)) is not { } town || !IsFiefdom(world, town)) return null;
         return site.Owner == town.Owner ? site : null;
     }
 
     /// <summary>
-    /// The player town a building belongs to: its own, else the building it stands in; 0 for none.
+    /// The player town or active City Property a building belongs to: its own outpost, its parent's outpost, or an active City Property owning the
+    /// building or its host house; 0 for none.
     /// </summary>
-    static int TownOf(World world, BuildSite site)
+    int TownOf(World world, BuildSite site)
     {
         if (site.Town > 0) return site.Town;
-        if (site.Parent is { } parent && world.Buildings.Find(parent) is { } outer) return outer.Town;
+        if (site.Parent is { } parent && world.Buildings.Find(parent) is { Town: > 0 } outer) return outer.Town;
+        if (_cityProperties.Count > 0 && EnsureCityPropertyRuntime(world).SiteToTown.TryGetValue(site.Id, out int cityNum))
+            return cityNum;
         return 0;
     }
 
     /// <summary>
-    /// Whether outpost <paramref name="number"/> is one of the player's and a Fiefdom town.
+    /// Whether outpost or City Property <paramref name="number"/> is one of the player's and managed by Fiefdom.
     /// </summary>
-    static bool IsFiefdom(World world, int number) => world.Buildings.FindTown(number) is { } town && IsFiefdom(world, town);
+    bool IsFiefdom(World world, int number) => FindTownByNumber(world, number) is { } town && IsFiefdom(world, town);
 
     /// <summary>
     /// Whether the outpost is the player's and a Fiefdom town.
@@ -437,23 +444,31 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     }
 
     /// <summary>
-    /// The player's Fiefdom towns now, with their states, in town number order.
+    /// The player's Fiefdom towns and active City Properties now, with their states, in deterministic order (outposts by town number, then active
+    /// City Properties by persisted key).
     /// </summary>
     List<(PlayerTown Town, TownState State)> LiveTowns(World world)
     {
         var list = new List<(PlayerTown, TownState)>();
         foreach (var town in world.Buildings.Towns)
             if (IsFiefdom(world, town) && KeyOf(town) is { } key) list.Add((town, TownOf(key)));
+        if (_cityProperties.Count > 0)
+        {
+            foreach (var (cityTown, entry) in EnsureCityPropertyRuntime(world).ActiveList)
+                list.Add((cityTown, TownOf(entry.Key)));
+        }
         return list;
     }
 
     /// <summary>
-    /// The Fiefdom town with <paramref name="key"/> now, or null when no outpost carries it as a town.
+    /// The Fiefdom town or active City Property with <paramref name="key"/> now, or null when none carries it.
     /// </summary>
-    static PlayerTown? FindTown(World world, string key)
+    PlayerTown? FindTown(World world, string key)
     {
         foreach (var town in world.Buildings.Towns)
             if (IsFiefdom(world, town) && KeyOf(town) == key) return town;
+        if (_cityProperties.Count > 0 && EnsureCityPropertyRuntime(world).ByKey.TryGetValue(key, out var cityTown))
+            return cityTown;
         return null;
     }
 
@@ -561,13 +576,21 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// </summary>
     void Forget(World world)
     {
-        foreach (string id in _rules.Keys.Where(id => world.Buildings.Find(id) is null).ToList()) _rules.Remove(id);
+        foreach (string id in _rules.Keys.Where(id => FindSiteOrShell(world, id) is null && !IsInactiveCityBuildingKey(world, id)).ToList()) _rules.Remove(id);
         foreach (string id in _marks.Keys.Where(id => world.Buildings.Find(id) is null).ToList()) _marks.Remove(id);
         foreach (string id in _shops.Keys.Where(id => world.Buildings.Find(id) is null).ToList()) _shops.Remove(id);
         foreach (string id in _sells.Keys.Where(id => world.Buildings.Find(id) is null).ToList()) _sells.Remove(id);
         foreach (string id in _cosmeticPosts.Where(id => world.Buildings.Find(id) is null).ToList()) _cosmeticPosts.Remove(id);
         PruneBeds(world);
         PruneCustomJobs(world);
+    }
+
+    bool IsInactiveCityBuildingKey(World world, string buildingId)
+    {
+        if (_cityProperties.Count == 0) return false;
+        foreach (var entry in _cityProperties.Values)
+            if (world.Fixtures.OwnsBuilding(buildingId, entry.OwnerFaction)) return true;
+        return false;
     }
 
     /// <summary>
@@ -849,6 +872,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         foreach (ulong pid in _pendingDismiss) w.Write(pid);
         WritePrisonerConvoys(w);
         WriteLocalLife(w);
+        WriteCityProperties(w);
     }
 
     /// <summary>
@@ -915,6 +939,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         ClearCustomJobState();
         ClearPrisonerConvoyState();
         ClearLocalLifeState();
+        ClearCityPropertyState();
         _errands.Clear();
         _caravanTradedAt.Clear();
         _caravansFromOldSave = false;
@@ -1075,6 +1100,8 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
             ReadPrisonerConvoys(r);
         if (version >= 43)
             ReadLocalLife(r);
+        if (version >= 44)
+            ReadCityProperties(r);
         _dirty = true;
     }
 
@@ -1282,6 +1309,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         HashErrands(ref hasher);
         HashPrisonerConvoys(ref hasher);
         HashLocalLife(ref hasher);
+        HashCityProperties(ref hasher);
     }
 
     #endregion

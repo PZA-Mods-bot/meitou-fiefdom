@@ -754,7 +754,7 @@ public sealed partial class FiefdomSystem
             {
                 if (m.Data.IsStorage)
                 {
-                    if (m.Closed || m.Storage is not { } st || !IsTownStock(b) || IsArmory(b)) continue;
+                    if (m.Closed || m.Storage is not { } st || !IsTownStock(world, b) || IsArmory(b)) continue;
                     foreach (var it in st.Items)
                         if (it.Section == Carried && it.Contents is null && it.Quantity > 0 && it.Record == mat.Item)
                             return true;

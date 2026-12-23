@@ -89,7 +89,7 @@ public sealed partial class FiefdomSystem
             || table.Cold(slot) is not { Medical.Incapacitated: false, InCombat: false, IsImprisoned: false }) refused = "unable";
         else if (!InTown(table.Next[slot].Position, town)) refused = "away";
         else if (AtWorkBySchedule(world, cmd.Character, r.Town)) refused = "at work";
-        else if (world.Buildings.Find(cmd.Site) is not { Complete: true, Destroyed: false } site || TownOf(world, site) != town.Number) refused = "no building";
+        else if (FindSiteOrShell(world, cmd.Site) is not { Complete: true, Destroyed: false } site || TownOf(world, site) != town.Number) refused = "no building";
         if (refused.Length > 0)
         {
             Log($"{r.Name}: errand to {cmd.Site} ({cmd.Reason}) refused: {refused}");
@@ -132,7 +132,7 @@ public sealed partial class FiefdomSystem
             else if (cid.IsNone || !table.TryResolveNext(cid, out slot) || !table.Next[slot].Alive || table.Cold(slot) is not { IsImprisoned: false })
                 why = "gone";
             else if (AtWorkBySchedule(world, lid, r.Town)) why = "at work";
-            else if (world.Buildings.Find(errand.Site) is not { Complete: true, Destroyed: false }) why = "no building";
+            else if (FindSiteOrShell(world, errand.Site) is not { Complete: true, Destroyed: false }) why = "no building";
             if (why.Length > 0)
             {
                 (ended ??= []).Add((lid, why));
@@ -211,8 +211,8 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// The building a seat stands in, or "" for none.
     /// </summary>
-    static string SeatIn(World world, string? seat) =>
-        seat is { Length: > 0 } && world.Buildings.Find(seat) is { Parent: { } parent } ? parent : "";
+    string SeatIn(World world, string? seat) =>
+        seat is { Length: > 0 } && world.Buildings.Find(seat) is { } site && ResolveCanonicalParentKey(world, site) is { Length: > 0 } parent ? parent : "";
 
     /// <summary>
     /// Ends a resident's errand: stands them up when seated for it and reports how long they sat.

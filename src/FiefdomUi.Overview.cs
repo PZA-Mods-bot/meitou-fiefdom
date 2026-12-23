@@ -174,7 +174,9 @@ sealed partial class FiefdomUi
         // Left column bottom: Town Summary card
         float sumY = y + healthCardH + 8f;
         float sumH = Math.Max(140f, h - sumY);
-        string summaryRight = string.IsNullOrEmpty(town.SettlementTier) ? town.Region : $"{town.SettlementTier} · {town.Region}";
+        string summaryRight = town.IsCityProperty
+            ? FiefdomText.T($"City Property · {town.Region}")
+            : string.IsNullOrEmpty(town.SettlementTier) ? town.Region : $"{town.SettlementTier} · {town.Region}";
         var summary = MakeCard(keys, "ov-summary", "TOWN SUMMARY", summaryRight, 0f, sumY, leftW, sumH);
         var sumScroll = new UiNode(keys.Node("ov-sum-scroll"), UiNodeKind.ScrollView)
         {
@@ -196,8 +198,15 @@ sealed partial class FiefdomUi
         AddSumKv("ov-s-bld", "Buildings", FiefdomText.T($"{counts.Buildings} ({counts.Homes} homes, {counts.Storehouses} storehouses)"));
         AddSumKv("ov-s-posts", "Work posts", FiefdomText.T($"{filledPlaces} of {totalPlaces} places filled"));
         AddSumKv("ov-s-boxes", "Storage boxes", FiefdomText.T($"{counts.TownStock} town stock, {Math.Max(0, counts.Boxes - counts.TownStock)} private"));
-        AddSumKv("ov-s-steward", "Steward", Esc(FitText(town.Steward, 174f, 0.90f)));
-        AddSumKv("ov-s-captain", "Guard captain", Esc(FitText(town.Captain, 174f, 0.90f)));
+        if (town.IsCityProperty)
+        {
+            AddSumKv("ov-s-scope", "Scope", "Owned buildings only");
+        }
+        else
+        {
+            AddSumKv("ov-s-steward", "Steward", Esc(FitText(town.Steward, 174f, 0.90f)));
+            AddSumKv("ov-s-captain", "Guard captain", Esc(FitText(town.Captain, 174f, 0.90f)));
+        }
         long net = town.Budget.NetPerDay;
         string netSign = net >= 0 ? "+" : "";
         AddSumKv("ov-s-net", "Daily net estimate", FiefdomText.T($"{(net >= 0 ? HexGood : HexBad)}{netSign}{FiefdomView.FormatNum(net)} cats/day"));
