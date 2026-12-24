@@ -2571,8 +2571,8 @@ public sealed partial class FiefdomSystem
                 foreach (string rec in trip.Manifest) wanted[rec] = wanted.GetValueOrDefault(rec) + 1;
 
                 if (inv.Backpack?.Contents is { } bag)
-                    SellFromInventory(bag, mainOnly: false, wanted, bonusFactor, ref proceeds, ref soldUnits, market, shopTerms);
-                SellFromInventory(inv, mainOnly: true, wanted, bonusFactor, ref proceeds, ref soldUnits, market, shopTerms);
+                    SellFromInventory(world, state.Key, trip.DestinationId, bag, mainOnly: false, wanted, bonusFactor, ref proceeds, ref soldUnits, market, shopTerms);
+                SellFromInventory(world, state.Key, trip.DestinationId, inv, mainOnly: true, wanted, bonusFactor, ref proceeds, ref soldUnits, market, shopTerms);
             }
 
             // Also sell any extra player-packed trade goods in the trader's backpack matching TraderGoods (excluding personal weapons/armour,
@@ -2620,7 +2620,7 @@ public sealed partial class FiefdomSystem
                     }
                     if (sell <= 0) continue;
                     float shopMult = ShopPriceMultiplier(market, shopTerms, item);
-                    proceeds += (long)Math.Round(PriceOf(item) * sell * bonusFactor * shopMult);
+                    proceeds += AskCaravanSale(world, state.Key, trip.DestinationId, item.Record, sell, (long)Math.Round(PriceOf(item) * sell * bonusFactor * shopMult));
                     soldUnits += sell;
                     if (sell >= item.Quantity) extraBag.Items.RemoveAt(i);
                     else item.Quantity -= sell;
