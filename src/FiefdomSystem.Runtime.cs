@@ -121,6 +121,7 @@ public sealed partial class FiefdomSystem
         _treating.Clear();
         _treatRetry.Clear();
         _bedHealing.Clear();
+        _bedHealFightCache.Clear();
         _bedHealingReloadPending = true;
         _bedRedirected.Clear();
         _unfit.Clear();

@@ -2233,6 +2233,15 @@ public sealed partial class FiefdomSystem
         }
         if (!hasGate && !hasPatrol && !def.EffectiveGuardClass) return;
 
+        if (!_mustered.ContainsKey(res.Town) && !IsCityProperty(town) && !StoppedUnpaid(id, PayOf(id).Unpaid)
+            && _bedHealing.ContainsKey(id) && !TooHurtToMuster(cold))
+        {
+            if (!_customFightCache.TryGetValue(res.Town, out bool inFight))
+                _customFightCache[res.Town] = inFight = TownInActiveFight(world, town, TownOf(res.Town));
+            if (inFight)
+                WakeForDuty(world, c, slot, cold, id, clearPatrolWalk: true, allowWakeHealing: true);
+        }
+
         bool busy = !CanStartAssignedDuty(world, res.Town, id, c, slot, cold, allowWakeFromBedOrder: true);
 
         if (!on && def.EffectiveGuardClass)
@@ -2243,7 +2252,7 @@ public sealed partial class FiefdomSystem
                 if (!_customFightCache.TryGetValue(res.Town, out bool inFight))
                     _customFightCache[res.Town] = inFight = TownInActiveFight(world, town, TownOf(res.Town));
                 if (inFight)
-                    WakeForDuty(world, c, slot, cold, id, clearPatrolWalk: true);
+                    WakeForDuty(world, c, slot, cold, id, clearPatrolWalk: true, allowWakeHealing: true);
                 else if (world.Tick % 120 == 0)
                     SendGuardOffShift(world, c, slot, id, cold, res.Home, _customBedCache);
             }

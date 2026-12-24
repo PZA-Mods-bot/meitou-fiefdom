@@ -259,7 +259,7 @@ public sealed partial class FiefdomSystem
         string homeId, Dictionary<string, List<Fixture>> bedCache, ref bool? activeFight)
     {
         if (activeFight ??= TownInActiveFight(world, town, state))
-            WakeForDuty(world, c, slot, cold, id, clearPatrolWalk: true);
+            WakeForDuty(world, c, slot, cold, id, clearPatrolWalk: true, allowWakeHealing: true);
         else
             SendGuardOffShift(world, c, slot, id, cold, homeId, bedCache);
     }

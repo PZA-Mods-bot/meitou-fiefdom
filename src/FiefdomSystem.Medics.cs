@@ -900,6 +900,7 @@ public sealed partial class FiefdomSystem
     /// Runtime-only; cleared on load (a one-time post-load scan re-registers injured sleepers and robots in repair beds).
     /// </summary>
     readonly Dictionary<ulong, string> _bedHealing = [];
+    readonly Dictionary<string, bool> _bedHealFightCache = new(StringComparer.Ordinal);
     bool _bedHealingReloadPending = true;
 
     /// <summary>
@@ -964,11 +965,15 @@ public sealed partial class FiefdomSystem
 
         // 2. Send injured in-town townspeople to an appropriate free town bed (regular bed for organics, powered repair bed for IsRobot).
         var claimedBeds = new HashSet<string>(_bedHealing.Values, StringComparer.Ordinal);
+        _bedHealFightCache.Clear();
         foreach (var (id, r) in _residents)
         {
             if (_bedHealing.ContainsKey(id)) continue;
             if (FindTown(world, r.Town) is not { } town) continue;
             if (_mustered.ContainsKey(r.Town)) continue;
+            if (!_bedHealFightCache.TryGetValue(r.Town, out bool townFighting))
+                _bedHealFightCache[r.Town] = townFighting = !IsCityProperty(town) && TownInActiveFight(world, town, TownOf(r.Town));
+            if (townFighting) continue;
 
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
@@ -1053,6 +1058,48 @@ public sealed partial class FiefdomSystem
                 if (p.IsRobotic(race)) continue;
                 if ((p.MaxHp - (p.Flesh - p.Stun)) > 0.5f) return true;
             }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a single intact body part's injuries are severe enough to keep a healing guard in bed during a raid muster or town fight:
+    /// any collapsed limb (<paramref name="isDown"/>), any vital part below 50% of its unworn maximum, or any leg below 40% of its unworn maximum.
+    /// Light scratches (such as 80-90% health while topping off in bed) return false so combat-fit guards wake up to defend the town.
+    /// </summary>
+    internal static bool TooHurtToMusterPart(bool isVital, bool isLeg, bool isDown, float flesh, float stun, float maxHp, float wear)
+    {
+        float fullMax = maxHp + wear;
+        if (!(fullMax > 0.5f)) return false;
+        if (isDown) return true;
+        float frac = (flesh - stun) / fullMax;
+        if (isVital && frac < 0.50f) return true;
+        if (isLeg && frac < 0.40f) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> is too badly wounded to be woken from medical bed healing for a raid muster or active town fight.
+    /// Keeps unconscious, crawling, leg-crippled, severely blood-depleted, or heavily damaged guards safely in bed, while letting lightly
+    /// wounded guards (e.g. 80-90% health) wake up and fight. Missing/crushed permanent arm stumps are ignored so one-armed veterans still
+    /// muster, while missing/crushed leg stumps always keep the guard in bed (even before the first medical tick after load).
+    /// </summary>
+    internal static bool TooHurtToMuster(CharacterCold cold)
+    {
+        if (cold.Race is not { } race || cold.Medical is not { Dead: false, Incapacitated: false } med) return true;
+        if (med.Crawling || med.LegsMessedUp) return true;
+        if (!IsRobot(cold) && race.MinBlood > 0f && med.Blood < MathF.Min(20f, race.MinBlood * 0.40f)) return true;
+        var parts = med.Parts;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            var p = parts[i];
+            if (p.Limb is LimbState.Stump or LimbState.Crushed)
+            {
+                if (p.IsLeg) return true;
+                continue;
+            }
+            if (TooHurtToMusterPart(p.IsVital, p.IsLeg, p.IsDown, p.Flesh, p.Stun, p.MaxHp, p.Wear))
+                return true;
         }
         return false;
     }

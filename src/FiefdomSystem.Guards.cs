@@ -560,9 +560,8 @@ public sealed partial class FiefdomSystem
             if (world.Fixtures.Find(bedFixtureId) is { Kind: Meitou.Simulation.Locks.FixtureKind.Bed } bed
                 && world.Buildings.Find(bed.Building) is { } bedSite && ResolveCanonicalParentKey(world, bedSite) == buildingId)
             {
-                if (WakeForDuty(world, cid, slot, cold, id))
+                if (WakeForDuty(world, cid, slot, cold, id, forceWakeHealing: true))
                 {
-                    _bedHealing.Remove(id);
                     _bedRedirected.Remove(id);
                 }
             }
@@ -1330,12 +1329,20 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Wakes an on-shift townsperson or guard out of an off-shift sleep order (<see cref="TaskType.UseBed"/>), an off-shift walk-home leg, or a
     /// committed AI bedtime goal (<see cref="TaskType.GoHomeAndGoToBed"/>) so their shift jobs can run. Leaves medical bed healing
-    /// (<see cref="_bedHealing"/>) and unrelated orders untouched. Returns true when anything was cleared.
+    /// (<see cref="_bedHealing"/>) untouched unless <paramref name="forceWakeHealing"/> is set, or <paramref name="allowWakeHealing"/> is set
+    /// (raid muster / active town fight) and the character is combat-fit (<see cref="TooHurtToMuster"/> is false). Returns true when anything was cleared.
     /// </summary>
-    bool WakeForDuty(World world, CharacterId c, int slot, CharacterCold cold, ulong id, bool clearPatrolWalk = false)
+    bool WakeForDuty(World world, CharacterId c, int slot, CharacterCold cold, ulong id, bool clearPatrolWalk = false,
+        bool allowWakeHealing = false, bool forceWakeHealing = false)
     {
-        if (_bedHealing.ContainsKey(id) || cold.InCombat || cold.Medical is { Incapacitated: true } || cold.IsImprisoned || !cold.CarriedBy.IsNone)
+        if (cold.InCombat || cold.Medical is { Incapacitated: true } || cold.IsImprisoned || !cold.CarriedBy.IsNone)
             return false;
+        if (_bedHealing.ContainsKey(id))
+        {
+            if (!forceWakeHealing && (!allowWakeHealing || TooHurtToMuster(cold)))
+                return false;
+            _bedHealing.Remove(id);
+        }
 
         bool woke = false;
         if (cold.OrderQueue.Front is { Row: TaskType.UseBed })
@@ -1494,8 +1501,10 @@ public sealed partial class FiefdomSystem
                 var m = world.LastingIds.Find(new LastingId(id));
                 if (m.IsNone || !table.TryResolveNext(m, out int slot) || !table.Next[slot].Alive) continue;
                 if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner) continue;
-                if (!CanStartAssignedDuty(world, state.Key, id, m, slot, cold, allowWakeFromBedOrder: true)
-                    || (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0))
+                bool unpaid = _pay.TryGetValue(id, out var pay) && pay.Unpaid > 0;
+                if (!unpaid && _bedHealing.ContainsKey(id) && !TooHurtToMuster(cold) && (activeFight ??= TownInActiveFight(world, town, state)))
+                    WakeForDuty(world, m, slot, cold, id, clearPatrolWalk: true, allowWakeHealing: true);
+                if (!CanStartAssignedDuty(world, state.Key, id, m, slot, cold, allowWakeFromBedOrder: true) || unpaid)
                 {
                     _patrolWalks.Remove(id);
                     continue;
@@ -1546,8 +1555,10 @@ public sealed partial class FiefdomSystem
                         continue;
                     }
                     if (table.Cold(slot) is not { Medical: { Dead: false, Incapacitated: false } } cold || cold.Faction != town.Owner) continue;
-                    if (!CanStartAssignedDuty(world, state.Key, id, m, slot, cold, allowWakeFromBedOrder: true)
-                        || (_pay.TryGetValue(id, out var pay) && pay.Unpaid > 0))
+                    bool unpaid = _pay.TryGetValue(id, out var pay) && pay.Unpaid > 0;
+                    if (!unpaid && _bedHealing.ContainsKey(id) && !TooHurtToMuster(cold) && (activeFight ??= TownInActiveFight(world, town, state)))
+                        WakeForDuty(world, m, slot, cold, id, clearPatrolWalk: true, allowWakeHealing: true);
+                    if (!CanStartAssignedDuty(world, state.Key, id, m, slot, cold, allowWakeFromBedOrder: true) || unpaid)
                     {
                         _gatePostActive.Remove(id);
                         _patrolWalks.Remove(id);
