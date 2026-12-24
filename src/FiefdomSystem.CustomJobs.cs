@@ -290,6 +290,7 @@ public sealed partial class FiefdomSystem
                 if (p.Site.Id != postSite) continue;
                 if (p.Kind == PostKind.Machine) def.Duties.Add(new CustomDuty(CustomDutyKind.OperateMachine, postSite));
                 else if (p.Kind == PostKind.Turret) def.Duties.Add(new CustomDuty(CustomDutyKind.ManTurret, postSite));
+                else if (p.Kind == PostKind.Furnace) def.Duties.Add(new CustomDuty(CustomDutyKind.Incinerate));
                 else if (p.Kind == PostKind.Cosmetic) def.Duties.Add(new CustomDuty(CustomDutyKind.StandPost, postSite));
                 else if (p.Kind == PostKind.Offer) def.Duties.Add(new CustomDuty(CustomDutyKind.ModOffer, postSite, p.Offer));
                 return;
@@ -397,7 +398,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     static readonly CustomDutyKind[] s_rowDuties =
     [
-        CustomDutyKind.BeastHandler, CustomDutyKind.DeliverMeals, CustomDutyKind.Butcher, CustomDutyKind.Jailor, CustomDutyKind.GuardGate,
+        CustomDutyKind.BeastHandler, CustomDutyKind.DeliverMeals, CustomDutyKind.Butcher, CustomDutyKind.Incinerate, CustomDutyKind.Jailor, CustomDutyKind.GuardGate,
         CustomDutyKind.StewardDuties, CustomDutyKind.StandPost,
     ];
 
@@ -424,6 +425,9 @@ public sealed partial class FiefdomSystem
                 break;
             case CustomDutyKind.Butcher:
                 CancelButcherRound(world, rid, slot, cold, dropRow: true);
+                break;
+            case CustomDutyKind.Incinerate:
+                CancelIncinerateRound(world, rid, slot, cold, dropRow: true);
                 break;
             case CustomDutyKind.Jailor:
                 if (_jailorRounds.TryGetValue(rid, out var jr))
@@ -466,8 +470,12 @@ public sealed partial class FiefdomSystem
 
         _customJobs.Remove(cmd.JobId);
         _lineHours.Remove(def.Town + "#" + CustomJobLine + def.Id);
+        _linePlaces.Remove(def.Town + "#" + CustomJobLine + def.Id);
         if (_towns.TryGetValue(def.Town, out var state))
+        {
             state.JobUniforms.Remove(CustomJobLine + def.Id);
+            state.HiddenLines.Remove(CustomJobLine + def.Id);
+        }
         _lineSexRules.Remove(def.Town + "#" + CustomJobLine + def.Id);
         _titles.Remove(CustomJobLine + def.Id);
         RebuildTitles(world);
@@ -750,7 +758,10 @@ public sealed partial class FiefdomSystem
                         case CustomDutyKind.OperateMachine:
                             if (world.Buildings.Find(d.Site) is { Complete: true, Destroyed: false }
                                 || (ProductionSystem.IsNatural(d.Site) && world.Machines.Find(d.Site) is not null))
-                                _wanted.Add((new GivenJob(TaskType.OperateMachinery, d.Site), TaskType.OperateMachinery));
+                            {
+                                if (world.Machines.Find(d.Site) is { } om && IsAssignableWorkMachine(om.Data))
+                                    _wanted.Add((new GivenJob(TaskType.OperateMachinery, d.Site), TaskType.OperateMachinery));
+                            }
                             break;
                         case CustomDutyKind.ManTurret:
                             if (world.Buildings.Find(d.Site) is { Complete: true, Destroyed: false })
@@ -819,6 +830,7 @@ public sealed partial class FiefdomSystem
     {
         CustomDutyKind.DeliverMeals or CustomDutyKind.TidyItems => RunnerRow,
         CustomDutyKind.Butcher => ButcherRow,
+        CustomDutyKind.Incinerate => IncinerateRow,
         CustomDutyKind.Jailor => JailorRow,
         CustomDutyKind.BeastHandler => BeastHandlerRow,
         CustomDutyKind.StewardDuties => StewardRow,
@@ -872,7 +884,7 @@ public sealed partial class FiefdomSystem
         var sites = new List<string>();
         foreach (var (m, site) in GetWorldIndex(world).ForTown(town.Number).CompleteMachines)
         {
-            if (m.Storage is null) continue;
+            if (m.Storage is null || !CanQueueAutoHaulOn(m, site)) continue;
             if (m.Data.IsFurnace || (m.Data.IsStorageBuilding && IsTownStock(world, site) && !IsArmory(site)))
                 sites.Add(site.Id);
         }
@@ -881,7 +893,11 @@ public sealed partial class FiefdomSystem
         if (n == 0) return;
         int off = workerOffset > 0 ? workerOffset % n : 0;
         for (int i = 0; i < n; i++)
-            AddWantedUnique(new GivenJob(TaskType.OperateStorage, sites[(off + i) % n]), TaskType.OperateStorage);
+        {
+            string siteId = sites[(off + i) % n];
+            _autoHauledSites.Add(siteId);
+            AddWantedUnique(new GivenJob(TaskType.OperateStorage, siteId), TaskType.OperateStorage);
+        }
     }
 
     /// <summary>
@@ -907,6 +923,7 @@ public sealed partial class FiefdomSystem
         var autoOutSites = new List<string>();
         foreach (var (m, site) in GetWorldIndex(world).ForTown(town.Number).CompleteMachines)
         {
+            if (!CanQueueAutoHaulOn(m, site)) continue;
             if (IsFillableWorkstation(m))
                 fillSites.Add(site.Id);
             if (m.Data.IsAutomatic && m.Data.IsProducer)
@@ -919,14 +936,22 @@ public sealed partial class FiefdomSystem
         {
             int foff = workerOffset > 0 ? workerOffset % fn : 0;
             for (int i = 0; i < fn; i++)
-                AddWantedUnique(new GivenJob(TaskType.OperateStorage, fillSites[(foff + i) % fn]), TaskType.OperateStorage);
+            {
+                string siteId = fillSites[(foff + i) % fn];
+                _autoHauledSites.Add(siteId);
+                AddWantedUnique(new GivenJob(TaskType.OperateStorage, siteId), TaskType.OperateStorage);
+            }
         }
         int an = autoOutSites.Count;
         if (an > 0)
         {
             int aoff = workerOffset > 0 ? workerOffset % an : 0;
             for (int i = 0; i < an; i++)
-                AddWantedUnique(new GivenJob(TaskType.OperateAutomaticMachinery, autoOutSites[(aoff + i) % an]), TaskType.OperateAutomaticMachinery);
+            {
+                string siteId = autoOutSites[(aoff + i) % an];
+                _autoHauledSites.Add(siteId);
+                AddWantedUnique(new GivenJob(TaskType.OperateAutomaticMachinery, siteId), TaskType.OperateAutomaticMachinery);
+            }
         }
     }
 
@@ -1562,7 +1587,7 @@ public sealed partial class FiefdomSystem
         foreach (var (m, site) in GetWorldIndex(world).ForTown(town).CompleteMachines)
         {
             if (!m.Data.IsStorage || m.Closed || m.Storage is not { } stock) continue;
-            if (!IsTownStock(world, site) || IsArmory(site)) continue;
+            if (!IsTownStock(world, site) || IsArmory(site) || IsDisposalBox(site.Id)) continue;
             if (_unloadBoxSkip.TryGetValue((residentId, site.Id), out long skipUntil) && skipUntil > world.Tick) continue;
 
             bool specialized = m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != FcsRecordType.Item;
@@ -1813,7 +1838,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     static bool IsHigherPriorityThanUnload(TaskType type) => type is
         TaskType.JobMedic or TaskType.JobRepairRobot or TaskType.FindAndRescueIfTheresBeds or TaskType.FindBedAndPutIn
-        or (TaskType)RunnerRow or (TaskType)JailorRow or (TaskType)BeastHandlerRow or (TaskType)ButcherRow or (TaskType)StewardRow;
+        or (TaskType)RunnerRow or (TaskType)JailorRow or (TaskType)BeastHandlerRow or (TaskType)ButcherRow or (TaskType)IncinerateRow or (TaskType)StewardRow;
 
     /// <summary>
     /// Ensures <see cref="UnloadRow"/> sits in <paramref name="cold"/>'s job list ahead of routine work (after urgent/service duties only),
@@ -2261,7 +2286,8 @@ public sealed partial class FiefdomSystem
 
         if (hasGate)
         {
-            if (!on || busy || world.Buildings.Find(gateSiteId) is not { Complete: true, Destroyed: false } gateSite)
+            if (!on || busy || world.Buildings.Find(gateSiteId) is not { Complete: true, Destroyed: false } gateSite
+                || !GateRecords.Contains(gateSite.Record))
             {
                 if (_gatePostActive.Remove(id)) DropGateGuardJob(world, slot, cold);
                 return;
@@ -2276,7 +2302,7 @@ public sealed partial class FiefdomSystem
                 if (cid == id) break;
                 if (HasCustomDuty(cid, CustomDutyKind.GuardGate, gateSiteId)) rank++;
             }
-            if (rank < GuardsPerGate)
+            if (rank < EffectiveGatePlaces(res.Town, gateSiteId))
             {
                 var (spot, outYaw) = (world.Tick % 150 == 0 || !_gatePostActive.TryGetValue(id, out var existing))
                     ? ComputeGateRankPost(world, town, gateSite, rank)
@@ -2367,20 +2393,29 @@ public sealed partial class FiefdomSystem
                 if (!d.NeedsSite) continue;
                 bool missing = d.Kind == CustomDutyKind.OperateMachine && ProductionSystem.IsNatural(d.Site)
                     ? world.Machines.Find(d.Site) is null
-                    : world.Buildings.Find(d.Site) is null;
+                    : world.Buildings.Find(d.Site) is not { } bsite || (d.Kind == CustomDutyKind.GuardGate && !GateRecords.Contains(bsite.Record));
                 if (missing)
                     _customDutyPruneScratch.Add(i);
             }
             if (_customDutyPruneScratch.Count == 0) continue;
 
+            int nonGateCount = 0;
+            int missingCount = 0;
             bool wasGuard = def.EffectiveGuardClass;
             for (int k = _customDutyPruneScratch.Count - 1; k >= 0; k--)
             {
                 var removed = def.Duties[_customDutyPruneScratch[k]];
+                if (removed.Kind == CustomDutyKind.GuardGate && world.Buildings.Find(removed.Site) is { } standingGate && !GateRecords.Contains(standingGate.Record))
+                    nonGateCount++;
+                else
+                    missingCount++;
                 def.Duties.RemoveAt(_customDutyPruneScratch[k]);
                 CleanupRemovedDuty(world, def, removed);
             }
-            TownOf(def.Town).Tell(world.GameHours, $"{def.Name}: removed {_customDutyPruneScratch.Count} dismantled building duty");
+            if (missingCount > 0)
+                TownOf(def.Town).Tell(world.GameHours, $"{def.Name}: removed {missingCount} dismantled building duty");
+            if (nonGateCount > 0)
+                TownOf(def.Town).Tell(world.GameHours, $"{def.Name}: removed {nonGateCount} Guard gate duty on a non-gate structure");
             if (wasGuard != def.EffectiveGuardClass) SyncCustomJobGuardSquads(world, def, def.EffectiveGuardClass);
             _dirty = true;
         }

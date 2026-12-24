@@ -105,10 +105,20 @@ sealed partial class FiefdomUi
             });
         }
 
-        // Row 2: Category pills with counts (scaled cleanly to stay within w)
+        // Row 2: Category pills with counts (scaled cleanly to stay within w) plus hidden-jobs toggle when any are hidden
+        int hiddenCount = 0;
         int[] catCounts = new int[WorkCategoryNames.Length];
-        catCounts[0] = town.Lines.Count;
-        foreach (var line in town.Lines) catCounts[WorkCategoryOf(line)]++;
+        foreach (var line in town.Lines)
+        {
+            if (line.Hidden) hiddenCount++;
+            if (!s_showHiddenWork && line.Hidden) continue;
+            catCounts[0]++;
+            catCounts[WorkCategoryOf(line)]++;
+        }
+        bool showHiddenBtn = hiddenCount > 0 || s_showHiddenWork;
+        string hiddenBtnLbl = FiefdomText.T($"Hidden ({hiddenCount})");
+        float hiddenBtnW = showHiddenBtn ? Math.Max(78f, ButtonW(hiddenBtnLbl, 82f)) : 0f;
+        float catsAvailW = showHiddenBtn ? Math.Max(120f, w - hiddenBtnW - 6f) : w;
         if (s_workCat > 0 && catCounts[s_workCat] == 0) s_workCat = 0;
         var shownCats = new List<(int Idx, string Cap, float RawW)>(WorkCategoryNames.Length);
         float totalCatW = 0f;
@@ -120,7 +130,8 @@ sealed partial class FiefdomUi
             shownCats.Add((c, cap, cw));
             totalCatW += cw + 4f;
         }
-        float catScale = totalCatW - 4f > w && totalCatW > 4f ? (w - 4f * (shownCats.Count - 1)) / Math.Max(1f, totalCatW - 4f * shownCats.Count) : 1f;
+        float catScale = totalCatW - 4f > catsAvailW && totalCatW > 4f
+            ? (catsAvailW - 4f * (shownCats.Count - 1)) / Math.Max(1f, totalCatW - 4f * shownCats.Count) : 1f;
         float cx = 0f;
         const float catY = 30f, catH = 22f;
         foreach (var (c, cap, rawW) in shownCats)
@@ -134,6 +145,17 @@ sealed partial class FiefdomUi
             });
             cx += cw + 4f;
         }
+        if (showHiddenBtn)
+        {
+            parent.Children.Add(new UiNode(keys.Node("work-show-hidden"), UiNodeKind.Button)
+            {
+                Placement = P(hiddenBtnW, catH, Right: 0f, Top: catY),
+                Style = s_showHiddenWork ? keys.SmallChosen : keys.Small,
+                Text = FitText(hiddenBtnLbl, hiddenBtnW - 10f, SmallButtonScale),
+                Tooltip = s_showHiddenWork ? "Hide hidden job lines again" : "Show hidden job lines so you can restore them",
+                Action = keys.Do, Argument = "work-show-hidden",
+            });
+        }
 
         // Filter and sort work lines (retaining their original index in town.Lines for action arguments)
         string q = s_workSearch.Trim();
@@ -141,8 +163,11 @@ sealed partial class FiefdomUi
         for (int i = 0; i < town.Lines.Count; i++)
         {
             var line = town.Lines[i];
+            if (!s_showHiddenWork && line.Hidden) continue;
             if (s_workCat > 0 && WorkCategoryOf(line) != s_workCat) continue;
-            if (s_workFilter == 1 && line.Kind is not (PostKind.CaravanGuard or PostKind.RoadGuard) && line.Holders.Count >= line.Capacity) continue;
+            bool lineUnlimited = (!line.Limited && line.Kind is PostKind.Guard or PostKind.CaravanGuard or PostKind.RoadGuard)
+                || (line.Kind == PostKind.CustomJob && line.Capacity == int.MaxValue);
+            if (s_workFilter == 1 && !lineUnlimited && line.Holders.Count >= line.Capacity) continue;
             if (s_workFilter == 2 && line.Holders.Count == 0) continue;
             if (q.Length > 0
                 && !line.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
@@ -265,7 +290,8 @@ sealed partial class FiefdomUi
                 string awayTag = lineAway > 0
                     ? (lineEnslaved == lineAway ? FiefdomText.T($" · {lineAway} ENSLAVED") : FiefdomText.T($" · {lineAway} MISSING"))
                     : "";
-                string fullRowPlain = $"{FiefdomText.T(line.Name)} · {shortWhere}{wagePlain}{sexPlain}{awayTag}";
+                string hiddenTag = line.Hidden ? " · " + FiefdomText.T("hidden") : "";
+                string fullRowPlain = $"{FiefdomText.T(line.Name)} · {shortWhere}{wagePlain}{sexPlain}{hiddenTag}{awayTag}";
                 float rowLabelW = Math.Max(80f, leftW - 206f);
                 string fitRowPlain = FitText(fullRowPlain, rowLabelW, 0.90f);
                 string labelText;
@@ -315,7 +341,7 @@ sealed partial class FiefdomUi
                     Enabled = line.Holders.Count > 0,
                 });
 
-                bool unlimited = line.Kind is PostKind.Guard or PostKind.CaravanGuard or PostKind.RoadGuard
+                bool unlimited = (!line.Limited && line.Kind is PostKind.Guard or PostKind.CaravanGuard or PostKind.RoadGuard)
                     || (line.Kind == PostKind.CustomJob && line.Capacity == int.MaxValue);
                 string countHex = line.Holders.Count == 0 ? HexDim : (!unlimited && line.Holders.Count >= line.Capacity ? HexGood : HexGold);
                 string countText = unlimited ? $"{countHex}{line.Holders.Count}"
@@ -533,7 +559,7 @@ sealed partial class FiefdomUi
 
     static void BuildWorkInspector(UiNode into, Keys keys, TownView town, WorkLine line, float inspW)
     {
-        bool unlimited = line.Kind is PostKind.Guard or PostKind.CaravanGuard or PostKind.RoadGuard
+        bool unlimited = (!line.Limited && line.Kind is PostKind.Guard or PostKind.CaravanGuard or PostKind.RoadGuard)
             || (line.Kind == PostKind.CustomJob && line.Capacity == int.MaxValue);
         bool isAnimal = line.Kind is PostKind.AnimalRole or PostKind.AnimalOffer;
         bool isGuard = line.Kind is PostKind.Guard or PostKind.GateGuard;
@@ -541,20 +567,31 @@ sealed partial class FiefdomUi
         // Inspector header row
         var head = new UiNode(keys.Node("insp-head")) { Placement = P(UiLength.Fill, 26f), Style = keys.GroupHead };
         string fullHeadPlain = $"{FiefdomText.T(line.Name)} · {FiefdomText.T(line.Where)}";
-        string fitHeadPlain = FitText(fullHeadPlain, inspW - 92f, 0.90f);
+        float hideBtnW = line.Hidden ? 80f : 76f;
+        string fitHeadPlain = FitText(fullHeadPlain, Math.Max(40f, inspW - 92f - hideBtnW - 6f), 0.90f);
         int headDot = fitHeadPlain.IndexOf(" · ", StringComparison.Ordinal);
         string headText = headDot >= 0
             ? $"{HexBright}{Esc(fitHeadPlain[..headDot])} {HexDim}{Esc(fitHeadPlain[(headDot + 1)..])}"
             : $"{HexBright}{Esc(fitHeadPlain)}";
         head.Children.Add(new UiNode(keys.Node("insp-title"), UiNodeKind.Label)
         {
-            Placement = P(new UiLength(-84f, 1f), 24f, 4f, 1f), Style = keys.Text,
+            Placement = P(new UiLength(-84f - hideBtnW - 6f, 1f), 24f, 4f, 1f), Style = keys.Text,
             Text = headText, Tooltip = fitHeadPlain != fullHeadPlain ? fullHeadPlain : "",
         });
         head.Children.Add(new UiNode(keys.Node("insp-cap"), UiNodeKind.Label)
         {
-            Placement = P(78f, 24f, Right: 4f, Top: 1f), Style = keys.RightText,
+            Placement = P(78f, 24f, Right: hideBtnW + 8f, Top: 1f), Style = keys.RightText,
             Text = unlimited ? FiefdomText.T($"{HexGold}{line.Holders.Count} assigned") : $"{HexGold}{line.Holders.Count} / {line.Capacity}",
+        });
+        head.Children.Add(new UiNode(keys.Node("people-hide-line"), UiNodeKind.Button)
+        {
+            Placement = P(hideBtnW, 20f, Right: 2f, Top: 3f),
+            Style = line.Hidden ? keys.SmallChosen : keys.Small,
+            Text = line.Hidden ? "Show job" : "Hide job",
+            Tooltip = line.Hidden
+                ? "Restore this job line to the Work tab and allow automatic staffing again"
+                : "Hide this job line from the Work tab and pause automatic staffing for it",
+            Action = keys.Do, Argument = "hide-line",
         });
         into.Children.Add(head);
 
@@ -562,6 +599,7 @@ sealed partial class FiefdomUi
         if (isGuard)
         {
             into.Children.Add(MakeShiftRow(keys, line.Hours, inspW));
+            if (line.AllPlaces >= 0) into.Children.Add(MakePlacesRow(keys, line, inspW));
             string dutyHow = line.Kind == PostKind.GateGuard
                 ? "Flanks the inside of the gate facing out; sleeps in barracks first, else resident beds."
                 : "Patrols buildings on shift; sleeps in barracks first, else resident beds.";
@@ -583,16 +621,19 @@ sealed partial class FiefdomUi
             into.Children.Add(capRow);
             if (s_editCaptainTitle)
                 AddCompactTitleEditor(into, keys, "people-captain-title", FiefdomSystem.CaptainTitleKey,
-                    town.Captain is "none" or "away" ? "Steve" : town.Captain, "Captain title", inspW);
+                    town.CaptainRawName.Length > 0 ? town.CaptainRawName : (town.Captain is "none" or "away" ? "Steve" : town.Captain), "Captain title", inspW);
         }
         else if (line.Kind == PostKind.CustomJob && line.CustomJob is { } cj)
         {
             into.Children.Add(MakeShiftRow(keys, line.Hours, inspW));
             BuildCustomJobEditor(into, keys, town, cj, inspW);
+            if (cj.Duties.Any(d => d.Kind == CustomDutyKind.Incinerate))
+                AddIncinerateControls(into, keys, town, inspW);
         }
         else if (line.Kind == PostKind.Counter)
         {
             into.Children.Add(MakeShiftRow(keys, line.Hours, inspW));
+            if (line.AllPlaces >= 0) into.Children.Add(MakePlacesRow(keys, line, inspW));
             var tier = FiefdomSystem.ShopTierOf(line.Sells);
             string shopPlain = FiefdomText.T($"Purse: {FiefdomView.FormatNum(line.Purse)}c  |  Stock: {line.StockCount}  |  {tier.Label}");
             if (ColumnsOf(shopPlain) <= CharsFor(inspW, 0.85f))
@@ -611,20 +652,22 @@ sealed partial class FiefdomUi
             var surp = new UiNode(keys.Node("insp-surplus")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
             string surpFull = FiefdomText.T($"Buy town surplus ({FiefdomSettings.Current.MerchantWholesalePercent}% wholesale)");
             string surpFit = FitText(surpFull, inspW - 74f, 0.90f);
+            string surplusTip = FiefdomText.T("When On, this merchant buys extra items from Fiefdom Town stock (after town reserves and Never sell boxes are held back). Unstaffed base game Shop stock containers are separate.");
             surp.Children.Add(new UiNode(keys.Node("insp-surplus-lbl"), UiNodeKind.Label)
             {
                 Placement = P(new UiLength(-72f, 1f), 22f, 0f, 1f), Style = keys.Text,
-                Text = surpFit, Tooltip = surpFit != surpFull ? surpFull : "",
+                Text = surpFit, Tooltip = surpFit != surpFull ? surpFull + "\n" + surplusTip : surplusTip,
             });
             surp.Children.Add(new UiNode(keys.Node("people-buy-surplus"), UiNodeKind.Button)
             {
                 Placement = P(66f, 22f, Right: 0f, Top: 1f), Style = line.BuySurplus ? keys.SmallChosen : keys.Small,
-                Text = line.BuySurplus ? "On" : "Off", Action = keys.Do, Argument = "buy-surplus",
+                Text = line.BuySurplus ? "On" : "Off", Tooltip = surplusTip, Action = keys.Do, Argument = "buy-surplus",
             });
             into.Children.Add(surp);
         }
         else if (line.Kind == PostKind.Trader)
         {
+            if (line.AllPlaces >= 0) into.Children.Add(MakePlacesRow(keys, line, inspW));
             string destName = "Nearest friendly town";
             if (!string.IsNullOrEmpty(town.TraderDestination))
                 destName = town.TradeTowns.FirstOrDefault(t => t.Id == town.TraderDestination)?.Name ?? "Nearest friendly town";
@@ -645,6 +688,23 @@ sealed partial class FiefdomUi
                 Placement = P(UiLength.Fill, 18f), Style = keys.Note, Text = "Surplus goods to export:",
             });
             AddGoodsGrid(into, keys, "people-tgoods", "trader-goods", town.TraderGoods, inspW);
+            var qRow = new UiNode(keys.Node("insp-trader-qcap")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+            float halfQW = MathF.Floor((inspW - 6f) * 0.5f);
+            qRow.Children.Add(new UiNode(keys.Node("trader-wep-grade"), UiNodeKind.Button)
+            {
+                Placement = P(halfQW, 22f, 0f, 1f), Style = town.TraderMaxWeaponGrade < 5 ? keys.SmallChosen : keys.Small,
+                Text = FitText(FiefdomText.T($"Max weapon: {FiefdomSystem.GradeBucketLabel(town.TraderMaxWeaponGrade)} v"), halfQW - 8f, SmallButtonScale),
+                Tooltip = "Maximum weapon/crossbow quality NPC caravan traders may export from Town Stock",
+                Action = keys.Do, Argument = "dd:trader-wep-grade",
+            });
+            qRow.Children.Add(new UiNode(keys.Node("trader-arm-grade"), UiNodeKind.Button)
+            {
+                Placement = P(inspW - halfQW - 6f, 22f, halfQW + 6f, 1f), Style = town.TraderMaxArmourGrade < 5 ? keys.SmallChosen : keys.Small,
+                Text = FitText(FiefdomText.T($"Max armor: {FiefdomSystem.GradeBucketLabel(town.TraderMaxArmourGrade)} v"), inspW - halfQW - 14f, SmallButtonScale),
+                Tooltip = "Maximum armor quality NPC caravan traders may export from Town Stock",
+                Action = keys.Do, Argument = "dd:trader-arm-grade",
+            });
+            into.Children.Add(qRow);
             AddWrappedLines(into, keys, "people-trader-caravans",
                 "Each trader leads a caravan of their own. A caravan waits at home until you press Send out; Hold keeps it home once its current run is over.",
                 inspW, keys.Note, 0.85f, 17f);
@@ -676,15 +736,18 @@ sealed partial class FiefdomUi
                 }
                 into.Children.Add(rrow);
             }
+            AddTraderSalesHistorySection(into, keys, town, inspW);
         }
-        else if (line.Kind is PostKind.Machine or PostKind.Turret or PostKind.Offer or PostKind.Custom or PostKind.Cosmetic)
+        else if (line.Kind is PostKind.Machine or PostKind.Turret or PostKind.Offer or PostKind.Custom or PostKind.Cosmetic or PostKind.Furnace)
         {
             into.Children.Add(MakeShiftRow(keys, line.Hours, inspW));
             if (line.AllPlaces >= 0) into.Children.Add(MakePlacesRow(keys, line, inspW));
+            if (line.Kind == PostKind.Furnace) AddIncinerateControls(into, keys, town, inspW);
         }
         else if (line.Kind == PostKind.PatrolLeader)
         {
             into.Children.Add(MakeShiftRow(keys, line.Hours, inspW));
+            if (line.AllPlaces >= 0) into.Children.Add(MakePlacesRow(keys, line, inspW));
             var defendRow = new UiNode(keys.Node("insp-patrol-defend")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
             const string defFull = "Come home to defend the town in a raid";
             string defFit = FitText(defFull, inspW - 74f, 0.90f);
@@ -715,7 +778,7 @@ sealed partial class FiefdomUi
         }
         else
         {
-            if (line.AllPlaces >= 0 && line.Kind is PostKind.Runner or PostKind.Jailor or PostKind.BeastHandler)
+            if (line.AllPlaces >= 0 && line.Kind is PostKind.Runner or PostKind.Jailor or PostKind.BeastHandler or PostKind.CaravanGuard or PostKind.RoadGuard)
                 into.Children.Add(MakePlacesRow(keys, line, inspW));
             int roleDayWage = town.Economy.EffectiveWorkerWage * 2;
             int roadGuardDayWage = town.Economy.EffectivePatrolWage;
@@ -781,7 +844,7 @@ sealed partial class FiefdomUi
             for (int j = 0; j < line.Holders.Count; j++)
             {
                 var h = line.Holders[j];
-                bool canSwap = line.Kind is PostKind.Machine or PostKind.Turret or PostKind.Counter or PostKind.Offer or PostKind.Custom or PostKind.Cosmetic
+                bool canSwap = line.Kind is PostKind.Machine or PostKind.Turret or PostKind.Counter or PostKind.Offer or PostKind.Custom or PostKind.Cosmetic or PostKind.Furnace
                     && line.Hours == Hours.TwoShifts;
                 bool caravanBtn = line.Kind is PostKind.Trader or PostKind.CaravanGuard or PostKind.PatrolLeader or PostKind.RoadGuard || IsCaravanAnimalLine(line);
                 string groupSuffix = line.Kind switch
@@ -904,18 +967,31 @@ sealed partial class FiefdomUi
 
         // Job title editor
         if (!isAnimal && line.TitleKey.Length > 0)
-            AddCompactTitleEditor(into, keys, "people-title-edit", line.TitleKey, line.Holders.Count > 0 ? line.Holders[0].Name : "Bob", "Job title", inspW);
+            AddCompactTitleEditor(into, keys, "people-title-edit", line.TitleKey, line.Holders.Count > 0 ? line.Holders[0].EffectiveRawName : "Bob", "Job title", inspW);
+    }
+
+    internal static int PlacesMinusTarget(WorkLine line)
+    {
+        bool unlimitedDefault = line.Kind is PostKind.Guard or PostKind.CaravanGuard or PostKind.RoadGuard;
+        int target = !line.Limited && unlimitedDefault
+            ? (line.Kind == PostKind.Guard && line.Hours == Hours.TwoShifts
+                ? Math.Max(0, (line.Holders.Count - 1) / 2)
+                : Math.Max(0, line.Holders.Count > 0 ? line.Holders.Count - 1 : 0))
+            : Math.Max(0, line.Places - 1);
+        return line.AllPlaces > 0 ? Math.Min(Math.Max(0, line.AllPlaces - 1), target) : 0;
     }
 
     /// <summary>
-    /// The row that lowers how many may work a line on each shift: its count (or Closed), then fewer, more and all.
+    /// The row that lowers how many may work a line on each shift: its count (or Closed / unlimited), then fewer, more and all.
     /// </summary>
     static UiNode MakePlacesRow(Keys keys, WorkLine line, float rowWidthPx)
     {
+        bool unlimitedDefault = line.Kind is PostKind.Guard or PostKind.CaravanGuard or PostKind.RoadGuard;
         var row = new UiNode(keys.Node("insp-places")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
-        string text = !line.Limited ? FiefdomText.T($"Places a shift: all {line.AllPlaces}")
+        string text = !line.Limited ? (unlimitedDefault ? FiefdomText.T("Places a shift: unlimited") : FiefdomText.T($"Places a shift: all {line.AllPlaces}"))
             : line.Places == 0 ? FiefdomText.T($"Places a shift: {HexBad}closed{HexDim} (of {line.AllPlaces})")
             : FiefdomText.T($"Places a shift: {HexGold}{line.Places}{HexDim} of {line.AllPlaces}");
+        int minusTarget = PlacesMinusTarget(line);
         row.Children.Add(new UiNode(keys.Node("people-places"), UiNodeKind.Label)
         {
             Placement = P(new UiLength(-122f, 1f), 22f, 0f, 1f), Style = keys.Text, Text = text,
@@ -924,7 +1000,7 @@ sealed partial class FiefdomUi
         row.Children.Add(new UiNode(keys.Node("people-places-minus"), UiNodeKind.Button)
         {
             Placement = P(26f, 22f, Right: 92f, Top: 1f), Style = keys.Small, Text = "-", Action = keys.Do,
-            Argument = $"set-places:{Math.Max(0, line.Places - 1)}", Enabled = line.Places > 0,
+            Argument = $"set-places:{minusTarget}", Enabled = !line.Limited || line.Places > 0,
         });
         row.Children.Add(new UiNode(keys.Node("people-places-plus"), UiNodeKind.Button)
         {
@@ -963,6 +1039,150 @@ sealed partial class FiefdomUi
             });
         }
         return row;
+    }
+
+    static void AddTraderSalesHistorySection(UiNode into, Keys keys, TownView town, float inspW)
+    {
+        int total = town.TraderSales.Count;
+        var hdr = new UiNode(keys.Node("sales-hdr-row")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+        string toggleLbl = FiefdomText.T($"Sales history ({total}) {(s_salesOpen ? "^" : "v")}");
+        float clearW = total > 0 && s_salesOpen ? 92f : 0f;
+        hdr.Children.Add(new UiNode(keys.Node("sales-toggle"), UiNodeKind.Button)
+        {
+            Placement = P(new UiLength(clearW > 0 ? -clearW - 4f : 0f, 1f), 22f, 0f, 1f),
+            Style = s_salesOpen ? keys.SmallChosen : keys.Small,
+            Text = FitText(toggleLbl, inspW - clearW - 10f, SmallButtonScale),
+            Action = keys.Do, Argument = "sales-toggle",
+        });
+        if (clearW > 0)
+        {
+            hdr.Children.Add(new UiNode(keys.Node("sales-clear"), UiNodeKind.Button)
+            {
+                Placement = P(clearW, 22f, Right: 0f, Top: 1f), Style = keys.Small,
+                Text = "Clear history", Action = keys.Do, Argument = "sales-clear",
+            });
+        }
+        into.Children.Add(hdr);
+        if (!s_salesOpen) return;
+
+        if (total == 0)
+        {
+            into.Children.Add(new UiNode(keys.Node("sales-empty"), UiNodeKind.Label)
+            {
+                Placement = P(UiLength.Fill, 20f), Style = keys.Note,
+                Text = "No caravan sales recorded yet.",
+            });
+            return;
+        }
+
+        float sClrW = s_salesSearch.Length > 0 ? 24f : 0f;
+        var sRow = new UiNode(keys.Node("sales-search-row")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+        sRow.Children.Add(new UiNode(keys.Node("sales-search-lbl"), UiNodeKind.Label)
+        {
+            Placement = P(52f, 22f, 0f, 1f), Style = keys.Note, Text = "Search:",
+        });
+        sRow.Children.Add(new UiNode(keys.Node("sales-search"), UiNodeKind.TextBox)
+        {
+            Placement = P(new UiLength(-56f - sClrW, 1f), 22f, 54f, 1f), Style = keys.Input,
+            Text = s_salesSearch, MaxLength = 40, Action = keys.TextAction, Argument = "search:sales",
+        });
+        if (sClrW > 0)
+        {
+            sRow.Children.Add(new UiNode(keys.Node("sales-search-clr"), UiNodeKind.Button)
+            {
+                Placement = P(21f, 22f, Right: 0f, Top: 1f), Style = keys.Small,
+                Text = "X", Action = keys.Do, Argument = "clear-search:sales",
+            });
+        }
+        into.Children.Add(sRow);
+
+        string q = s_salesSearch.Trim();
+        var scroll = new UiNode(keys.Node("sales-scroll"), UiNodeKind.ScrollView)
+        {
+            Placement = P(UiLength.Fill, 150f), Flow = UiFlow.Column, Gap = Px(2f), ScrollBar = true, ScrollStep = Px(24f),
+        };
+        int shown = 0;
+        for (int i = town.TraderSales.Count - 1; i >= 0; i--)
+        {
+            var s = town.TraderSales[i];
+            string grade = s.GradeBucket <= 5 ? $" ({FiefdomText.T(FiefdomSystem.GradeBucketLabel(s.GradeBucket))})" : "";
+            string cvTag = s.CaravanNumber > 0 ? FiefdomText.T($"Caravan {s.CaravanNumber}") : s.TraderName;
+            float dispHour = s.Hour >= 23.95f ? 0f : Math.Clamp(s.Hour, 0f, 23.9f);
+            int dispDay = s.Hour >= 23.95f ? s.Day + 1 : s.Day;
+            string lineText = FiefdomText.T($"{s.Quantity}x {s.ItemName}{grade} · {FiefdomView.FormatNum(s.CatsEarned)}c");
+            string subText = FiefdomText.T($"{cvTag} · {s.ShopName}, {s.DestinationName} · D{dispDay} {dispHour:0.0}h");
+            if (q.Length > 0
+                && !lineText.Contains(q, StringComparison.OrdinalIgnoreCase)
+                && !subText.Contains(q, StringComparison.OrdinalIgnoreCase)
+                && !s.TraderName.Contains(q, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var row = new UiNode(keys.Node($"sales-row-{i}"))
+            {
+                Placement = P(UiLength.Fill, 34f), Style = shown % 2 == 0 ? keys.RowEven : keys.RowOdd,
+            };
+            row.Children.Add(new UiNode(keys.Node($"sales-t1-{i}"), UiNodeKind.Label)
+            {
+                Placement = P(new UiLength(-8f, 1f), 17f, 4f, 1f), Style = keys.Text,
+                Text = $"{HexBright}{Esc(FitText(lineText, inspW - 28f, 0.86f))}", Tooltip = lineText,
+            });
+            row.Children.Add(new UiNode(keys.Node($"sales-t2-{i}"), UiNodeKind.Label)
+            {
+                Placement = P(new UiLength(-8f, 1f), 15f, 4f, 18f), Style = keys.Note,
+                Text = $"{HexDim}{Esc(FitText(subText, inspW - 28f, 0.78f))}", Tooltip = subText,
+            });
+            scroll.Children.Add(row);
+            shown++;
+        }
+        if (shown == 0)
+            scroll.Children.Add(new UiNode(keys.Node("sales-no-match"), UiNodeKind.Label)
+            {
+                Placement = P(UiLength.Fill, 22f), Style = keys.Note, Text = "  No matching sales.",
+            });
+        into.Children.Add(scroll);
+    }
+
+    static void AddIncinerateControls(UiNode into, Keys keys, TownView town, float inspW)
+    {
+        into.Children.Add(new UiNode(keys.Node("inc-head"), UiNodeKind.Label)
+        {
+            Placement = P(UiLength.Fill, 18f), Style = keys.CardTitle, Text = "INCINERATOR FILTERS",
+        });
+        AddWrappedLines(into, keys, "inc-tip",
+            "Empties finished Raw Iron first, then burns matching items from disposal boxes or loose ground. Food, kits, ammo, uniforms, and blueprints stay safe.",
+            inspW, keys.Note, 0.83f, 16f);
+        var cats = town.IncinerateCategories;
+        into.Children.Add(MakeButtonRow(keys, "inc-cats", 22f, inspW,
+            ("inc-cat-wep", "Weapons", $"inc-cat:{(int)IncinerateCategory.Weapons}", (cats & IncinerateCategory.Weapons) != 0),
+            ("inc-cat-arm", "Armor", $"inc-cat:{(int)IncinerateCategory.Armour}", (cats & IncinerateCategory.Armour) != 0),
+            ("inc-cat-rob", "Limbs", $"inc-cat:{(int)IncinerateCategory.Robotics}", (cats & IncinerateCategory.Robotics) != 0),
+            ("inc-cat-clu", "Clutter", $"inc-cat:{(int)IncinerateCategory.Clutter}", (cats & IncinerateCategory.Clutter) != 0)));
+
+        var gRow = new UiNode(keys.Node("inc-grade-row")) { Placement = P(UiLength.Fill, 24f), Pickable = false };
+        gRow.Children.Add(new UiNode(keys.Node("inc-grade-lbl"), UiNodeKind.Label)
+        {
+            Placement = P(84f, 22f, 0f, 1f), Style = keys.Text, Text = "Max quality:",
+        });
+        string gLabel = FiefdomSystem.GradeBucketLabel(town.IncinerateMaxGrade);
+        gRow.Children.Add(new UiNode(keys.Node("inc-grade-dd"), UiNodeKind.Button)
+        {
+            Placement = P(new UiLength(-86f, 1f), 22f, 86f, 1f), Style = keys.Small,
+            Text = Esc(FitText(gLabel + " v", inspW - 96f, SmallButtonScale)),
+            Action = keys.Do, Argument = "dd:incinerate-grade",
+        });
+        into.Children.Add(gRow);
+
+        int dispCount = town.DisposalBoxes.Count(b => b.IsDisposal);
+        string dispLabel = dispCount == 0
+            ? "Disposal boxes: none v"
+            : FiefdomText.T($"Disposal boxes: {dispCount} selected v");
+        into.Children.Add(new UiNode(keys.Node("inc-disposal-dd"), UiNodeKind.Button)
+        {
+            Placement = P(UiLength.Fill, 22f), Style = dispCount > 0 ? keys.SmallChosen : keys.Small,
+            Text = Esc(FitText(dispLabel, inspW - 10f, SmallButtonScale)),
+            Tooltip = "Designate containers excluded from normal Town Stock for burning",
+            Enabled = town.DisposalBoxes.Count > 0,
+            Action = keys.Do, Argument = "dd:disposal-boxes",
+        });
     }
 
     static UiNode MakeShiftRow(Keys keys, Hours current, float rowWidthPx)

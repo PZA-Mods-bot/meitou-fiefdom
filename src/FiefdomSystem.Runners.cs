@@ -432,7 +432,7 @@ public sealed partial class FiefdomSystem
         {
             if (excludeBox is not null && site.Id == excludeBox) continue;
             if (!m.Data.IsStorage || m.Closed || m.Storage is not { } stock) continue;
-            if (!IsTownStock(world, site)) continue;
+            if (!IsTownStock(world, site) || IsDisposalBox(site.Id)) continue;
             if (IsArmory(site)) continue;   // a guardhouse's armory holds the guard uniform only
 
             bool specialized = m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != Meitou.Data.Fcs.FcsRecordType.Item;

@@ -115,7 +115,8 @@ sealed partial class FiefdomUi
         lscroll.Children.Add(rStew);
         AddWrappedLines(lscroll, keys, "set-steward-note", town.StewardNote, leftInnerW - 8f, keys.Note, 0.85f, 17f, "  ");
 
-        string stewardSample = town.Steward is "none" or "away" ? "Bob"
+        string stewardSample = town.StewardRawName.Length > 0 ? town.StewardRawName
+            : town.Steward is "none" or "away" ? "Bob"
             : town.Steward.IndexOf(" (", StringComparison.Ordinal) is int paren and > 0 ? town.Steward[..paren] : town.Steward;
         AddCompactUniformRow(lscroll, keys, "set-steward-uniform", "Steward uniform", town.StewardUniform, FiefdomSystem.StewardTitleKey, leftInnerW);
         AddCompactTitleEditor(lscroll, keys, "set-steward-title", FiefdomSystem.StewardTitleKey, stewardSample, "Steward title", leftInnerW);

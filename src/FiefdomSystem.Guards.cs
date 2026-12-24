@@ -114,6 +114,27 @@ public sealed partial class FiefdomSystem
     public const int GateGuardRow = 7324;
 
     /// <summary>
+    /// Per-shift gate-guard capacity for <paramref name="gateId"/> in <paramref name="townKey"/>, honoring any player-set <see cref="SetLinePlaces"/>
+    /// cap clamped to <c>0..GuardsPerGate</c>.
+    /// </summary>
+    int EffectiveGatePlaces(string townKey, string gateId) =>
+        PlacesLimit(townKey, GateGuardLine + gateId) is { } lim
+            ? Math.Clamp(lim, 0, GuardsPerGate)
+            : GuardsPerGate;
+
+    /// <summary>
+    /// Total town patrol guard cap after applying any player-set <see cref="SetLinePlaces"/> cap clamped to <c>TownState.Cap</c> (scaled for
+    /// <see cref="Hours.TwoShifts"/>). Returns <see cref="int.MaxValue"/> when unlimited.
+    /// </summary>
+    int EffectivePatrolGuardPlaces(string townKey)
+    {
+        string patrolLineKey = PatrolGuardLine + townKey;
+        if (PlacesLimit(townKey, patrolLineKey) is not { } lim) return int.MaxValue;
+        int perShift = Math.Clamp(lim, 0, Math.Max(0, TownOf(townKey).Cap));
+        return perShift * (HoursOf(townKey, patrolLineKey) == Hours.TwoShifts ? 2 : 1);
+    }
+
+    /// <summary>
     /// Maximum gate guards assigned to a single finished wall gate (two flanking left, two flanking right on the inside).
     /// </summary>
     public const int GuardsPerGate = 4;
@@ -180,10 +201,38 @@ public sealed partial class FiefdomSystem
         var list = new List<BuildSite>();
         foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteGates)
         {
-            if (!site.Ruined) list.Add(site);
+            if (!site.Ruined && GateRecords.Contains(site.Record)) list.Add(site);
         }
         list.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
         return list;
+    }
+
+    /// <summary>
+    /// Moves any saved gate guard assigned to a building that is not a real wall gate (for example a walkway or tower loaded from an older save)
+    /// to town patrol guards and drops the gate guard row so they keep guarding the town instead of crowding a walkway.
+    /// </summary>
+    void CleanNonGateGuards(World world)
+    {
+        if (_gateGuards.Count == 0) return;
+        var table = world.Characters;
+        int moved = 0;
+        foreach (var (id, info) in _gateGuards.ToList())
+        {
+            if (world.Buildings.Find(info.Gate) is not { } gsite || GateRecords.Contains(gsite.Record)) continue;
+            _gateGuards.Remove(id);
+            _patrolGuards[id] = info.Town;
+            _gatePostActive.Remove(id);
+            _gateRetry.Remove(id);
+            var c = world.LastingIds.Find(new LastingId(id));
+            if (!c.IsNone && table.TryResolveNext(c, out int slot) && table.Cold(slot) is { } cold)
+                DropGateGuardJob(world, slot, cold);
+            moved++;
+        }
+        if (moved > 0)
+        {
+            _dirty = true;
+            Log($"migrated {moved} gate guard(s) off non-gate structure(s) to patrol guards");
+        }
     }
 
     /// <summary>
@@ -746,6 +795,7 @@ public sealed partial class FiefdomSystem
                 return true;
             case AddWorker add when add.Line.StartsWith(PatrolGuardLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } ptown || !IsFiefdom(world, ptown) || KeyOf(ptown) is not { } pkey) return true;
+                if (_patrolGuards.Count(p => p.Value == pkey) >= EffectivePatrolGuardPlaces(pkey)) return true;
                 ulong pid = add.Character.IsNone ? FirstEligibleIdle(world, pkey, add.Line) : ResidentLasting(world, add.Character);
                 if (pid == 0 || _residents[pid].Town != pkey || _patrolGuards.ContainsKey(pid) || (add.Character.IsNone && IsGuard(pid))
                     || !EligibleForLine(world, pkey, add.Line, pid)) return true;
@@ -763,7 +813,7 @@ public sealed partial class FiefdomSystem
             case AddWorker add when add.Line.StartsWith(GateGuardLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } gtown || !IsFiefdom(world, gtown) || KeyOf(gtown) is not { } gkey) return true;
                 string gateId = add.Line[GateGuardLine.Length..];
-                int maxGateGuards = GuardsPerGate * (HoursOf(gkey, add.Line) == Hours.TwoShifts ? 2 : 1);
+                int maxGateGuards = EffectiveGatePlaces(gkey, gateId) * (HoursOf(gkey, add.Line) == Hours.TwoShifts ? 2 : 1);
                 if (_gateGuards.Count(p => p.Value.Town == gkey && p.Value.Gate == gateId) >= maxGateGuards) return true;
                 if (world.Buildings.Find(gateId) is not { Complete: true, Destroyed: false, Ruined: false } gsite
                     || !GateRecords.Contains(gsite.Record) || TownOf(world, gsite) != gtown.Number) return true;
@@ -787,6 +837,7 @@ public sealed partial class FiefdomSystem
             case AddWorker add when add.Line.StartsWith(GuardLine, StringComparison.Ordinal):
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
                 string pLine = PatrolGuardLine + key;
+                if (_patrolGuards.Count(p => p.Value == key) >= EffectivePatrolGuardPlaces(key)) return true;
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, pLine) : ResidentLasting(world, add.Character);
                 if (id == 0 || _residents[id].Town != key || _patrolGuards.ContainsKey(id) || (add.Character.IsNone && IsGuard(id))
                     || !EligibleForLine(world, key, pLine, id)) return true;
@@ -1539,6 +1590,7 @@ public sealed partial class FiefdomSystem
                 if (assigned.Count == 0) continue;
 
                 var gateHours = HoursOf(state.Key, GateGuardLine + gate.Id);
+                int gateCap = EffectiveGatePlaces(state.Key, gate.Id);
                 var (spots, outDir) = GateFlankSpots(world, town, gate);
                 float outYaw = MathF.Atan2(outDir.X, outDir.Y);
                 int onShiftSlot = 0;
@@ -1574,11 +1626,11 @@ public sealed partial class FiefdomSystem
                         _ => true,
                     };
                     if (!PlayerOrders.Holds(world, slot)) _patrolWalks.Remove(id);
-                    if (!onShift)
+                    if (!onShift || onShiftSlot >= gateCap)
                     {
                         _gatePostActive.Remove(id);
                         if (cold.Running is { Row: (TaskType)GateGuardRow }) TaskStart.End(world, slot, TaskEnd.Stopped);
-                        StepUnifiedGuardOffShift(world, town, state, id, m, slot, cold, res.Home, bedCache, ref activeFight);
+                        if (!onShift) StepUnifiedGuardOffShift(world, town, state, id, m, slot, cold, res.Home, bedCache, ref activeFight);
                         continue;
                     }
 

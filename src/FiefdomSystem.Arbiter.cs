@@ -230,6 +230,11 @@ public sealed partial class FiefdomSystem
             if (customDef is null || !CustomDutyOutranks(customDef, requestingCustomDuty!.Value, CustomDutyKind.Butcher))
                 return true;
         }
+        if (_incinerateRounds.ContainsKey(id))
+        {
+            if (customDef is null || !CustomDutyOutranks(customDef, requestingCustomDuty!.Value, CustomDutyKind.Incinerate))
+                return true;
+        }
         if (_jailorRounds.TryGetValue(id, out var jr))
         {
             // Never preempt a jailor currently carrying a hostile captive mid-haul.
@@ -312,6 +317,12 @@ public sealed partial class FiefdomSystem
         {
             CancelButcherRound(world, id);
             if (cold.Running is { Row: (TaskType)ButcherRow })
+                TaskStart.End(world, slot, TaskEnd.Stopped);
+        }
+        if (_incinerateRounds.ContainsKey(id) && CustomDutyOutranks(def, higherDuty, CustomDutyKind.Incinerate))
+        {
+            CancelIncinerateRound(world, id);
+            if (cold.Running is { Row: (TaskType)IncinerateRow })
                 TaskStart.End(world, slot, TaskEnd.Stopped);
         }
         if (_handlerRounds.ContainsKey(id) && CustomDutyOutranks(def, higherDuty, CustomDutyKind.BeastHandler))

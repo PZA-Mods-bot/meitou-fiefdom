@@ -426,7 +426,7 @@ public sealed partial class FiefdomSystem
         {
             foreach (var site in GetWorldIndex(world).ForTown(town.Number).CompleteSites)
             {
-                if (!StorageRecords.Contains(site.Record) || IsTownStock(world, site)) continue;
+                if (!StorageRecords.Contains(site.Record) || IsTownStock(world, site) || IsDisposalBox(site.Id)) continue;
                 if (ResolveCanonicalParentKey(world, site) is not { Length: > 0 } parent || !activeWorkBuildings.Contains(parent)) continue;
                 privateWorkshopBoxes++;
                 if (FindParentSiteOrShell(world, site) is { } parentSite)
@@ -588,6 +588,10 @@ public sealed partial class FiefdomSystem
         // Excess-item unloading
         if (_unloadRounds.ContainsKey(id))
             return (ResidentActivityKind.Unloading, FiefdomText.T("Offloading extra items"));
+
+        // Item furnace incineration
+        if (_incinerateRounds.TryGetValue(id, out var incRound))
+            return (ResidentActivityKind.Working, incRound.EmptyingOutput ? FiefdomText.T("Emptying furnace") : FiefdomText.T("Incinerating items"));
 
         // Active reach failure checks
         if (HasActiveReachFail(world, id))

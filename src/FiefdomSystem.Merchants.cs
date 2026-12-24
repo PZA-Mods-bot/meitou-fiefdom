@@ -519,14 +519,19 @@ public sealed partial class FiefdomSystem : IChooserOwner
         foreach (var (m, site) in GetWorldIndex(world).ForTown(town).CompleteMachines)
         {
             if (!m.Data.IsStorage || m.Storage is not { } stock) continue;
-            if (IsTownStock(world, site)) yield return (site, stock);
+            if (IsTownStock(world, site) && !IsDisposalBox(site.Id)) yield return (site, stock);
         }
     }
 
     /// <summary>
-    /// How many food items the town keeps back in town stock for meals: the setting per resident.
+    /// How many cooked food items the town keeps back in town stock for residents alone.
     /// </summary>
-    int FoodReserve(World world, string key) => FiefdomSettings.Current.FoodKeptPerResident * ResidentsOf(key) + AnimalFoodReserve(world, key);
+    int HumanFoodReserve(string key) => FiefdomSettings.Current.FoodKeptPerResident * ResidentsOf(key);
+
+    /// <summary>
+    /// How many food items the town keeps back in town stock for residents and organic town animals combined.
+    /// </summary>
+    int FoodReserve(World world, string key) => HumanFoodReserve(key) + AnimalFoodReserve(world, key);
 
     /// <summary>
     /// How many times over town stock keeps what fills each machine's inputs: once for the fill an operator is carrying, once for the next.
@@ -543,13 +548,43 @@ public sealed partial class FiefdomSystem : IChooserOwner
         var needs = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (m, _) in GetWorldIndex(world).ForTown(town).CompleteMachines)
         {
-            if (m.Inputs.Length == 0) continue;
-
-            foreach (var input in m.Inputs)
+            Dictionary<string, int>? machineLocal = null;
+            if (m.Inputs.Length > 0)
             {
-                if (input.Idle || string.IsNullOrEmpty(input.Item)) continue;
-
-                needs[input.Item] = needs.GetValueOrDefault(input.Item) + MachineFillsKept * input.Recipe.Capacity;
+                foreach (var input in m.Inputs)
+                {
+                    if (input.Idle || string.IsNullOrEmpty(input.Item)) continue;
+                    machineLocal ??= new Dictionary<string, int>(StringComparer.Ordinal);
+                    machineLocal[input.Item] = machineLocal.GetValueOrDefault(input.Item) + MachineFillsKept * input.Recipe.Capacity;
+                }
+            }
+            if (m.Craft is { Queue.Count: > 0 } craft)
+            {
+                Dictionary<string, int>? queuedLocal = null;
+                var seenRecipes = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var job in craft.Queue)
+                {
+                    string rkey = job.Recipe.Option.Key;
+                    if (!seenRecipes.Add(rkey)) continue;
+                    if (seenRecipes.Count > 8) break;
+                    foreach (var ci in job.Recipe.Inputs)
+                    {
+                        if (string.IsNullOrEmpty(ci.Item)) continue;
+                        queuedLocal ??= new Dictionary<string, int>(StringComparer.Ordinal);
+                        queuedLocal[ci.Item] = queuedLocal.GetValueOrDefault(ci.Item) + MachineFillsKept * (int)MathF.Ceiling(MathF.Max(1f, ci.PerItem));
+                    }
+                }
+                if (queuedLocal is not null)
+                {
+                    machineLocal ??= new Dictionary<string, int>(StringComparer.Ordinal);
+                    foreach (var (rec, qty) in queuedLocal)
+                        machineLocal[rec] = Math.Max(machineLocal.GetValueOrDefault(rec), qty);
+                }
+            }
+            if (machineLocal is not null)
+            {
+                foreach (var (rec, qty) in machineLocal)
+                    needs[rec] = needs.GetValueOrDefault(rec) + qty;
             }
         }
 
@@ -577,13 +612,46 @@ public sealed partial class FiefdomSystem : IChooserOwner
     }
 
     /// <summary>
-    /// The reserve of a town's stock: meals for its residents, first aid kits for its guards, and what its machines use.
+    /// Storage containers marked Never sell (saved in format 46): still usable by town workers, cooks, and porters, and still count toward town
+    /// reserves, but excluded from Buy town surplus, Caravan Traders, and outgoing supply exports.
+    /// </summary>
+    readonly SortedSet<string> _neverSellBoxes = new(StringComparer.Ordinal);
+
+    internal bool IsNeverSellBox(string siteId) => _neverSellBoxes.Count > 0 && _neverSellBoxes.Contains(siteId);
+
+    static Dictionary<Goods, int>? GoodsFloorsFrom(TownState state)
+    {
+        if (state.CategoryReserveFloors.Count == 0) return null;
+        Dictionary<Goods, int>? map = null;
+        foreach (var (key, val) in state.CategoryReserveFloors)
+        {
+            if (val <= 0) continue;
+            Goods kind = key switch
+            {
+                "Weapons" => Goods.Weapons,
+                "Armour" => Goods.Armour,
+                "Robotics" => Goods.Robotics,
+                "Drugs" => Goods.Drugs,
+                "Bags" => Goods.Bags,
+                "Other" => Goods.Other,
+                _ => Goods.None,
+            };
+            if (kind == Goods.None) continue;
+            map ??= [];
+            map[kind] = val;
+        }
+        return map;
+    }
+
+    /// <summary>
+    /// The reserve of a town's stock: meals for its residents, first aid kits for its guards, and what its machines use, raised by any custom floors.
     /// </summary>
     TownReserve ReserveOf(World world, int town, string key, IEnumerable<(BuildSite Site, Inventory Stock)> boxes)
     {
         var needs = MachineNeeds(world, town);
         // The guard uniform and per-job/slave uniforms: keep one of each piece per active holder back, so merchants never buy what uniforms need.
-        if (TownOf(key) is { } state)
+        TownState? state = TownOf(key);
+        if (state is not null)
         {
             var gateUniform = state.JobUniforms.TryGetValue(GateGuardUniformKey, out var gateEntries) && gateEntries.Count > 0
                 ? UniformEntries(gateEntries).ToList() : [];
@@ -619,8 +687,15 @@ public sealed partial class FiefdomSystem : IChooserOwner
                     foreach (var (_, record) in UniformEntries(state.JobUniforms[jk]))
                         needs[record] = needs.GetValueOrDefault(record) + count;
             }
+            foreach (var (rec, floor) in state.ItemReserveFloors)
+                if (floor > 0) needs[rec] = Math.Max(needs.GetValueOrDefault(rec), floor);
         }
-        return new(boxes.Select(b => b.Stock), FoodReserve(world, key), KitReserve(key), needs, RobotKitReserve(world, key));
+        int humanFood = Math.Max(HumanFoodReserve(key), state?.CategoryReserveFloors.GetValueOrDefault("food") ?? 0);
+        int animalOnly = AnimalFoodReserve(world, key);
+        int animalFood = animalOnly > 0 ? humanFood + animalOnly : 0;
+        int kits = Math.Max(KitReserve(key), state?.CategoryReserveFloors.GetValueOrDefault("medkits") ?? 0);
+        int robotKits = Math.Max(RobotKitReserve(world, key), state?.CategoryReserveFloors.GetValueOrDefault("robotkits") ?? 0);
+        return new(boxes.Select(b => b.Stock), humanFood, kits, needs, robotKits, animalFood, state is not null ? GoodsFloorsFrom(state) : null);
     }
 
     /// <summary>
@@ -651,8 +726,8 @@ public sealed partial class FiefdomSystem : IChooserOwner
                     merchantInv = mi;
                 foreach (var (site, stock) in boxes)
                 {
-                    if (IsArmory(site)) continue;   // the guards' armory is never sold from
-                    if (stock.Items.Any(i => Wanted(i, sells, reserve) && shop.Stock.HasRoomIn("main", i)
+                    if (IsArmory(site) || IsNeverSellBox(site.Id)) continue;   // the guards' armory and Never sell boxes are never sold from
+                    if (stock.Items.Any(i => MerchantMayBuySurplus(i, sells, reserve) && shop.Stock.HasRoomIn("main", i)
                         && (merchantInv is null || HasRoomForItem(merchantInv, i))
                         && WholesalePriceOf(i, surplusPct) <= squad.Money))
                     {
@@ -683,6 +758,13 @@ public sealed partial class FiefdomSystem : IChooserOwner
     /// Whether an item is one the counter sells and some of it is above the town's reserve.
     /// </summary>
     static bool Wanted(ItemInstance item, Goods sells, TownReserve reserve) => (KindOf(item) & sells) != 0 && reserve.Spare(item) > 0;
+
+    /// <summary>
+    /// Whether a town merchant may buy <paramref name="item"/> from town stock via Buy town surplus: raw food, foul meat, and corpse-marked items
+    /// are never bought for resale (even when Food is enabled), leaving them for cooks and animals.
+    /// </summary>
+    internal static bool MerchantMayBuySurplus(ItemInstance item, Goods sells, TownReserve reserve) =>
+        !item.Death && item.ItemFunction != FeedSystem.RawFoodFunction && Wanted(item, sells, reserve);
 
     /// <summary>
     /// Gives a merchant on shift their counter's job (a mod job: the jobs list names it), or takes it away off shift.
@@ -716,6 +798,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
         chooser.Jobs((TaskType)UnloadRow, new UnloadJobSource(this));
         chooser.Jobs((TaskType)ButcherRow, new ButcherJobSource(this));
         chooser.Jobs((TaskType)MusterRow, new MusterJob(this));
+        chooser.Jobs((TaskType)IncinerateRow, new IncinerateJobSource(this));
         foreach (var kind in FiefdomApi.JobKinds)
             if (kind.JobSource is { } source) chooser.Jobs(kind.Task, source);
     }
@@ -801,6 +884,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
                 }
             }
             else if (target != holder.Site && BuysSurplusAt(holder.Site)
+                && !IsNeverSellBox(target)
                 && world.Machines.Find(target)?.Storage is { } box
                 && ShopSquadOf(world, holder.Site) is { Shop: { } shopRoom } squad && squad.Money > 0)
             {
@@ -810,7 +894,7 @@ public sealed partial class FiefdomSystem : IChooserOwner
                 long paid = 0;
                 foreach (var item in box.Items.ToList())
                 {
-                    if (!Wanted(item, sells, reserve)) continue;
+                    if (!MerchantMayBuySurplus(item, sells, reserve)) continue;
                     if (!shopRoom.Stock.HasRoomIn("main", item) || !HasRoomForItem(inv, item)) continue;
 
                     long unitWholesale = WholesalePriceOf(item, SurplusPercent(world, id, holder.Town));
@@ -1010,8 +1094,19 @@ public sealed partial class FiefdomSystem : IChooserOwner
         {
             Job = k, Point = point, Mode = (byte)Meitou.Simulation.Movement.SpeedMode.Walk,
         });
-        _trips[cold.LastingId.Value] = target;
-        Log($"{cold.Name}: merchant walk to {site.Name} ({target}): {result}");
+        if (result == StartResult.Started)
+        {
+            bool changed = !_trips.TryGetValue(cold.LastingId.Value, out string? prevTrip) || prevTrip != target;
+            _trips[cold.LastingId.Value] = target;
+            if (changed)
+                Log($"{cold.Name}: merchant walk to {site.Name} ({target}): {result}");
+        }
+        else
+        {
+            _trips.Remove(cold.LastingId.Value);
+            _merchantWalkRetry[cold.LastingId.Value] = world.Tick + MerchantRetryTicks;
+            Log($"{cold.Name}: merchant walk to {site.Name} ({target}): {result}");
+        }
     }
 
     /// <summary>
@@ -1030,10 +1125,11 @@ public sealed partial class FiefdomSystem : IChooserOwner
             if (world.Buildings.Find(counter) is not { Complete: true }) return DecisionCheck.No("counter gone");
             bool cooling = !cold.LastingId.IsNone && owner._merchantWalkRetry.TryGetValue(cold.LastingId.Value, out long retryTick) && world.Tick < retryTick;
             bool needsWalk = !cooling && (owner.CarriesFor(cold, counter) || owner._restockFrom.ContainsKey(counter) || owner.FarFromCounter(world, slot, counter));
+            bool hasActiveTrip = !cold.LastingId.IsNone && owner._trips.ContainsKey(cold.LastingId.Value);
             if (cold.Running is { Row: (TaskType)MerchantRow, Source: TaskSource.Job } run && run.Job == k)
             {
                 byte task = world.Characters.Next[slot].Task;
-                if (task == (byte)CharacterTask.GoTo) return DecisionCheck.Runs;
+                if (hasActiveTrip && task != (byte)CharacterTask.Idle) return DecisionCheck.Runs;
                 if (task == (byte)CharacterTask.Idle && !needsWalk) return DecisionCheck.Runs;
             }
             return DecisionCheck.Run;

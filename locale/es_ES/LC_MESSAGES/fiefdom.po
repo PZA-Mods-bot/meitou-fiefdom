@@ -5284,3 +5284,357 @@ msgstr "{1} no pudo llegar a {2} y su asentamiento de origen desapareció"
 
 msgid "{1} could not find a road to {2} and their origin settlement is gone"
 msgstr "{1} no pudo encontrar el camino a {2} y su asentamiento de origen desapareció"
+
+msgid "Incinerate unwanted items"
+msgstr "Incinerar objetos no deseados"
+
+msgid "Incinerating items"
+msgstr "Incinera objetos"
+
+msgid "Emptying furnace"
+msgstr "Vaciando el horno"
+
+msgid "Furnace operator"
+msgstr "Operador del horno"
+
+msgid "{1}: removed {2} Guard gate duty on a non-gate structure"
+msgstr "{1}: se quitó la tarea de guardia de portón ({2}) de una estructura que no es un portón"
+
+msgid "Item furnace incineration disabled"
+msgstr "Incineración del horno desactivada"
+
+msgid "Item furnace burns {1} up to {2}"
+msgstr "El horno incinera {1} hasta calidad {2}"
+
+msgid "{1} marked as disposal box"
+msgstr "{1} marcado como caja de desechos"
+
+msgid "{1} is no longer a disposal box"
+msgstr "{1} ya no es una caja de desechos"
+
+msgid "{1} left the town guards: the new hours have no place for them"
+msgstr "{1} dejó la guardia del pueblo: el nuevo horario no tiene sitio para él"
+
+msgid "Hid job line: {1}"
+msgstr "Línea de trabajo ocultada: {1}"
+
+msgid "Restored job line: {1}"
+msgstr "Línea de trabajo restaurada: {1}"
+
+msgid "{1} stepped off the {2} ({3})"
+msgstr "{1} dejó {2} ({3})"
+
+msgid "Prisoner camp forwards all captives (min batch {1})"
+msgstr "El campo de prisioneros envía a todos los cautivos (lote mín. {1})"
+
+msgid "Prisoner camp transfers on overflow (min batch {1})"
+msgstr "El campo de prisioneros transfiere al llenarse (lote mín. {1})"
+
+msgid "{1}{2}: Never sell turned {3}"
+msgstr "{1}{2}: No vender {3}"
+
+msgid "on"
+msgstr "activado"
+
+msgid "off"
+msgstr "desactivado"
+
+msgid "{1} reserve reset to automatic"
+msgstr "Reserva de {1} restablecida a automática"
+
+msgid "{1} reserve floor set to {2}"
+msgstr "Reserva mínima de {1} fijada en {2}"
+
+msgid "Caravan max armor export quality set to {1}"
+msgstr "Calidad máx. de armadura exportada por caravana: {1}"
+
+msgid "Caravan max weapon export quality set to {1}"
+msgstr "Calidad máx. de arma exportada por caravana: {1}"
+
+msgid "{1} departed empty to fetch needed supplies from {2}"
+msgstr "{1} salió vacío para traer suministros necesarios de {2}"
+
+msgid "Storage: Disposal box (furnace)"
+msgstr "Almacén: caja de desechos (horno)"
+
+msgid "Marked as an Item Furnace disposal box (excluded from Town Stock). Change it under Disposal boxes on an Item Furnace work line."
+msgstr "Marcada como caja de desechos del horno (excluida del stock del pueblo). Cámbiala en Cajas de desechos de la línea del horno."
+
+msgid "Never sell is On: cooks, workers, and porters can still use this container, and its items still count toward town reserves, but Buy town surplus, Caravan Traders, and outgoing surplus exports will never take from it. Press to allow selling surplus from it."
+msgstr "No vender está activado: cocineros, trabajadores y porteadores siguen pudiendo usar esta caja y cuenta para las reservas, pero la compra de excedentes, caravanas y exportaciones nunca sacarán de ella. Pulsa para permitir vender excedentes."
+
+msgid "Never sell is Off: extra items in this container above town reserves may be sold by merchants or exported by caravans. Press to keep this container off sales and exports while leaving it usable by town workers."
+msgstr "No vender está desactivado: los excedentes sobre las reservas pueden venderse o exportarse. Pulsa para excluir esta caja de ventas y exportaciones dejándola usable para los trabajadores."
+
+msgid "Never sell: On"
+msgstr "No vender: Sí"
+
+msgid "Never sell: Off"
+msgstr "No vender: No"
+
+msgid "Max Incinerator Gear Quality"
+msgstr "Calidad máx. de equipo para incinerar"
+
+msgid "Lowest tier only"
+msgstr "Solo el nivel más bajo"
+
+msgid "Up to {1}"
+msgstr "Hasta {1}"
+
+msgid "Item Furnace Disposal Boxes"
+msgstr "Cajas de desechos del horno"
+
+msgid "Disposal box (excluded from Town Stock)"
+msgstr "Caja de desechos (excluida del stock)"
+
+msgid "Normal container"
+msgstr "Contenedor normal"
+
+msgid "Category Reserve Floors"
+msgstr "Reservas mínimas por categoría"
+
+msgid "Floor: >= {1}"
+msgstr "Mín.: >= {1}"
+
+msgid "Auto (town needs)"
+msgstr "Auto (necesidades del pueblo)"
+
+msgid "Set Reserve Floor"
+msgstr "Fijar reserva mínima"
+
+msgid "Auto (use town needs)"
+msgstr "Auto (usar necesidades)"
+
+msgid "Clear custom minimum floor"
+msgstr "Borrar el mínimo personalizado"
+
+msgid "Set to {1}"
+msgstr "Fijar en {1}"
+
+msgid "Keep {1}"
+msgstr "Guardar {1}"
+
+msgid "Never sell or export below {1}"
+msgstr "No vender ni exportar por debajo de {1}"
+
+msgid "Max Caravan Weapon Quality"
+msgstr "Calidad máx. de armas de caravana"
+
+msgid "All weapon grades allowed"
+msgstr "Se permiten todas las calidades de arma"
+
+msgid "Max Caravan Armor Quality"
+msgstr "Calidad máx. de armaduras de caravana"
+
+msgid "All armor grades allowed"
+msgstr "Se permiten todas las calidades de armadura"
+
+msgid "Prisoner Camp Mode"
+msgstr "Modo del campo de prisioneros"
+
+msgid "Overflow only"
+msgstr "Solo excedente"
+
+msgid "Overflow only v"
+msgstr "Solo excedente v"
+
+msgid "Keep local cages until nearly full (<=1 free)"
+msgstr "Mantener en jaulas locales hasta quedar <=1 libre"
+
+msgid "Forward all captives"
+msgstr "Enviar a todos los cautivos"
+
+msgid "Continuously send eligible prisoners and slaves to camp"
+msgstr "Enviar continuamente prisioneros y esclavos elegibles al campo"
+
+msgid "Prisoner Convoy Minimum Batch"
+msgstr "Lote mínimo del convoy de prisioneros"
+
+msgid "{1} captive(s)"
+msgstr "{1} cautivo(s)"
+
+msgid "{1} captive(s) v"
+msgstr "{1} cautivo(s) v"
+
+msgid "Depart as soon as 1 captive is ready"
+msgstr "Partir en cuanto haya 1 cautivo listo"
+
+msgid "Wait for at least {1} captives and {2} free cages"
+msgstr "Esperar al menos {1} cautivos y {2} jaulas libres"
+
+msgid "Categories ({1}) v"
+msgstr "Categorías ({1}) v"
+
+msgid "Category floors v"
+msgstr "Mín. categorías v"
+
+msgid "Edit minimum Town Stock reserve floors by pool or goods category"
+msgstr "Editar las reservas mínimas del stock por categoría"
+
+msgid "FLOOR"
+msgstr "MÍN."
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "Auto reserve: {1} | Custom floor: {2} | Never-sell boxes: {3}"
+msgstr "Reserva auto: {1} | Mínimo propio: {2} | Cajas no venta: {3}"
+
+msgid "Set custom minimum reserve floor for {1}"
+msgstr "Fijar reserva mínima personalizada para {1}"
+
+msgid "When local cages fill up (or always in dedicated mode), escort prisoners and slaves to this sister town whenever it has free cages."
+msgstr "Cuando las jaulas locales se llenen (o siempre en modo dedicado), escoltar prisioneros y esclavos a esta ciudad hermana si tiene jaulas libres."
+
+msgid "Prisoner camp mode"
+msgstr "Modo del campo"
+
+msgid "Overflow only waits until local cages are nearly full; Forward all sends eligible captives continuously."
+msgstr "Solo excedente espera a llenar las jaulas; Enviar todos manda cautivos elegibles continuamente."
+
+msgid "Forward all"
+msgstr "Enviar todos"
+
+msgid "Forward all v"
+msgstr "Enviar todos v"
+
+msgid "Convoy minimum batch"
+msgstr "Lote mín. del convoy"
+
+msgid "Wait until at least this many eligible captives and free destination cages are ready before launching a prisoner convoy."
+msgstr "Esperar al menos este número de cautivos elegibles y jaulas libres en destino antes de lanzar el convoy."
+
+msgid "Hidden ({1})"
+msgstr "Ocultos ({1})"
+
+msgid "Hide hidden job lines again"
+msgstr "Ocultar de nuevo los trabajos ocultos"
+
+msgid "Show hidden job lines so you can restore them"
+msgstr "Mostrar los trabajos ocultos para restaurarlos"
+
+msgid "Show job"
+msgstr "Mostrar trabajo"
+
+msgid "Hide job"
+msgstr "Ocultar trabajo"
+
+msgid "Restore this job line to the Work tab and allow automatic staffing again"
+msgstr "Restaurar este trabajo en la pestaña Trabajo y reactivar el personal automático"
+
+msgid "Hide this job line from the Work tab and pause automatic staffing for it"
+msgstr "Ocultar este trabajo de la pestaña Trabajo y pausar el personal automático"
+
+msgid "When On, this merchant buys extra items from Fiefdom Town stock (after town reserves and Never sell boxes are held back). Unstaffed base game Shop stock containers are separate."
+msgstr "Si está activado, este mercader compra excedentes del stock del pueblo de Fiefdom (descontando reservas y cajas No vender). Los contenedores Shop stock del juego base sin tendero van aparte."
+
+msgid "Max weapon: {1} v"
+msgstr "Arma máx.: {1} v"
+
+msgid "Maximum weapon/crossbow quality NPC caravan traders may export from Town Stock"
+msgstr "Calidad máxima de armas y ballestas que las caravanas pueden exportar"
+
+msgid "Max armor: {1} v"
+msgstr "Armadura máx.: {1} v"
+
+msgid "Maximum armor quality NPC caravan traders may export from Town Stock"
+msgstr "Calidad máxima de armaduras que las caravanas pueden exportar"
+
+msgid "Places a shift: unlimited"
+msgstr "Puestos por turno: sin límite"
+
+msgid "Sales history ({1}) {2}"
+msgstr "Historial de ventas ({1}) {2}"
+
+msgid "Clear history"
+msgstr "Borrar historial"
+
+msgid "No caravan sales recorded yet."
+msgstr "Aún no hay ventas de caravana."
+
+msgid "No matching sales."
+msgstr "No hay ventas coincidentes."
+
+msgid "INCINERATOR FILTERS"
+msgstr "FILTROS DEL HORNO"
+
+msgid "Empties finished Raw Iron first, then burns matching items from disposal boxes or loose ground. Food, kits, ammo, uniforms, and blueprints stay safe."
+msgstr "Primero vacía el hierro en bruto terminado y luego quema los objetos coincidentes de cajas de desechos o del suelo. Comida, kits, munición, uniformes y planos quedan a salvo."
+
+msgid "Limbs"
+msgstr "Prótesis"
+
+msgid "Clutter"
+msgstr "Trastos"
+
+msgid "Max quality:"
+msgstr "Calidad máx.:"
+
+msgid "Disposal boxes: none v"
+msgstr "Cajas de desechos: ninguna v"
+
+msgid "Disposal boxes: {1} selected v"
+msgstr "Cajas de desechos: {1} elegida(s) v"
+
+msgid "Designate containers excluded from normal Town Stock for burning"
+msgstr "Designar contenedores excluidos del stock normal para incinerar"
+
+msgid "Rusted / Basic"
+msgstr "Oxidado / Básico"
+
+msgid "Shoddy"
+msgstr "Chapucero"
+
+msgid "Standard"
+msgstr "Estándar"
+
+msgid "High"
+msgstr "Alto"
+
+msgid "Specialist / Catun"
+msgstr "Especialista / Catun"
+
+msgid "Masterwork / Edge"
+msgstr "Obra maestra / Edge"
+
+msgid "Rusted / Basic v"
+msgstr "Oxidado / Básico v"
+
+msgid "Shoddy v"
+msgstr "Chapucero v"
+
+msgid "Standard v"
+msgstr "Estándar v"
+
+msgid "High v"
+msgstr "Alto v"
+
+msgid "Specialist / Catun v"
+msgstr "Especialista / Catun v"
+
+msgid "Masterwork / Edge v"
+msgstr "Obra maestra / Edge v"
+
+msgid "Food / Meals"
+msgstr "Comida / Raciones"
+
+msgid "First Aid Kits"
+msgstr "Botiquines"
+
+msgid "Robot Repair Kits"
+msgstr "Kits de reparación"
+
+msgid "Item Furnace"
+msgstr "Horno de objetos"
+
+msgid "{1}x {2}{3} · {4}c"
+msgstr "{1}x {2}{3} · {4} c."
+
+msgid "{1} · {2}, {3} · D{4} {5}h"
+msgstr "{1} · {2}, {3} · D{4} {5}h"
+
+msgid "hidden"
+msgstr "oculto"
+
+msgid "runs automatically"
+msgstr "funciona automáticamente"

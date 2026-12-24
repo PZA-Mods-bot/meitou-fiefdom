@@ -16,6 +16,7 @@ namespace Fiefdom;
 public static class EngineHooks
 {
     static readonly Vector4 SlaveSubtitleColour = new(0.86f, 0.72f, 0.42f, 1f);
+    static readonly Vector4 MobileMapColour = new(0.12f, 0.92f, 0.98f, 1f);
 
     /// <summary>
     /// Host-thread map of characters whose interior opening was refused during the current frame to the building id they stand in, paired with
@@ -119,15 +120,23 @@ public static class EngineHooks
     }
 
     /// <summary>
-    /// Host-thread map marker filter callback: hides unselected Fiefdom town residents, animals, and town slaves when the setting is on.
-    /// Reads only settings and a volatile snapshot; never touches <see cref="World"/>.
+    /// Host-thread map marker filter callback: draws viewer-owned mobile Fiefdom teams (patrols, caravans, pack/guard animals, prisoner convoy
+    /// escorts, in-transit captives, and relocating residents) in bright cyan regardless of resident hiding, and hides unselected stationary
+    /// Fiefdom residents, animals, and town slaves when the setting is on. Reads only settings and volatile snapshots; never touches
+    /// <see cref="World"/>.
     /// </summary>
     public static Vector4? FilterMapMarker(bool isCharacter, bool selected, CharacterId character, Vector4 colour)
     {
-        if (isCharacter && !selected && FiefdomSettings.Current.HideSettlersOnMap)
+        if (isCharacter && !selected)
         {
-            var hidden = FiefdomSystem.MapHiddenCharacters;
-            if (hidden.Count > 0 && hidden.Contains(character)) return null;
+            var mobile = FiefdomSystem.MapMobileCharacters;
+            if (mobile.Count > 0 && mobile.TryGetValue(character, out int owner) && FiefdomSystem.LocalViewer.OwnsFaction(owner))
+                return MobileMapColour;
+            if (FiefdomSettings.Current.HideSettlersOnMap)
+            {
+                var hidden = FiefdomSystem.MapHiddenCharacters;
+                if (hidden.Count > 0 && hidden.Contains(character)) return null;
+            }
         }
         return colour;
     }

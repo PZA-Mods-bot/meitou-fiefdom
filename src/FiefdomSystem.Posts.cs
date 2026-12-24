@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Construction;
@@ -79,6 +80,9 @@ public enum PostKind : byte
 
     /// <summary>A gate guard (stands in flanking formation inside a finished wall gate, up to four per gate).</summary>
     GateGuard,
+
+    /// <summary>An item furnace incinerator worker (empties Raw Iron output and burns unwanted items from disposal boxes or loose ground).</summary>
+    Furnace,
 }
 
 /// <summary>
@@ -126,6 +130,11 @@ public sealed record SetLineHours(int Town, string Line, Hours Hours) : SettlerC
 /// new number lose the post, and nothing that fills posts (the steward, the fill button, the mining duty, covering similar work) goes past it.
 /// </summary>
 public sealed record SetLinePlaces(int Town, string Line, int Places) : SettlerCommand;
+
+/// <summary>
+/// Hides or restores a work line in the Work tab. Hidden lines are skipped by automatic staffing while current manual workers keep working.
+/// </summary>
+public sealed record SetLineHidden(int Town, string Line, bool Hidden) : SettlerCommand;
 
 /// <summary>
 /// Puts every resident of the town without a post on the first line with a place free.
@@ -362,6 +371,7 @@ public sealed partial class FiefdomSystem
         {
             PostKind.Turret => TaskType.UseTurret,
             PostKind.Counter => (TaskType)MerchantRow,
+            PostKind.Furnace => (TaskType)IncinerateRow,
             PostKind.Cosmetic => (TaskType)StandPostRow,
             PostKind.Offer or PostKind.Custom => (TaskType)Offer,
             _ => TaskType.OperateMachinery,
@@ -408,14 +418,16 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void MigrateLocalizedLineKeys(World world)
     {
-        if (_lineHours.Count == 0 && _linePlaces.Count == 0 && _lineSexRules.Count == 0) return;
+        if (_lineHours.Count == 0 && _linePlaces.Count == 0 && _lineSexRules.Count == 0
+            && !_towns.Values.Any(static t => t.HiddenLines.Count > 0)) return;
 
-        void MigrateKey(string oldFull, string newFull)
+        void MigrateKey(string key, string oldFull, string newFull, string oldLine, string newLine)
         {
             if (string.Equals(oldFull, newFull, StringComparison.Ordinal)) return;
             if (_lineHours.Remove(oldFull, out var h) && !_lineHours.ContainsKey(newFull)) _lineHours[newFull] = h;
             if (_linePlaces.Remove(oldFull, out int p) && !_linePlaces.ContainsKey(newFull)) _linePlaces[newFull] = p;
             if (_lineSexRules.Remove(oldFull, out var sr) && !_lineSexRules.ContainsKey(newFull)) _lineSexRules[newFull] = sr;
+            if (_towns.TryGetValue(key, out var tstate) && tstate.HiddenLines.Remove(oldLine)) tstate.HiddenLines.Add(newLine);
         }
 
         foreach (var town in world.Buildings.Towns)
@@ -423,10 +435,15 @@ public sealed partial class FiefdomSystem
             if (KeyOf(town) is not { } key) continue;
             foreach (var post in WorkPosts(world, town.Number))
             {
-                string newFull = key + "#" + LineOf(post);
-                MigrateKey(key + "#" + LegacyLocalizedLineOf(post.Site, post.Offer, post.CustomKind), newFull);
+                string newLine = LineOf(post);
+                string newFull = key + "#" + newLine;
+                string oldLoc = LegacyLocalizedLineOf(post.Site, post.Offer, post.CustomKind);
+                MigrateKey(key, key + "#" + oldLoc, newFull, oldLoc, newLine);
                 if (post.Offer != 0 && post.CustomKind is null)
-                    MigrateKey(key + "#" + LegacyInvariantCaptionLineOf(post.Site, post.Offer), newFull);
+                {
+                    string oldCap = LegacyInvariantCaptionLineOf(post.Site, post.Offer);
+                    MigrateKey(key, key + "#" + oldCap, newFull, oldCap, newLine);
+                }
             }
         }
     }
@@ -855,7 +872,7 @@ public sealed partial class FiefdomSystem
     {
         int number = command switch
         {
-            AddWorker a => a.Town, RemoveWorker r => r.Town, SetLineHours h => h.Town, SetLinePlaces l => l.Town, PutIdleToWork p => p.Town, _ => -1,
+            AddWorker a => a.Town, RemoveWorker r => r.Town, SetLineHours h => h.Town, SetLinePlaces l => l.Town, SetLineHidden hd => hd.Town, PutIdleToWork p => p.Town, _ => -1,
         };
         if (number < 0) return false;
         if (FindTownByNumber(world, number) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
@@ -909,7 +926,7 @@ public sealed partial class FiefdomSystem
                 if (set.Line.StartsWith(GateGuardLine, StringComparison.Ordinal))
                 {
                     string gateId = set.Line[GateGuardLine.Length..];
-                    int maxGate = GuardsPerGate * (set.Hours == Hours.TwoShifts ? 2 : 1);
+                    int maxGate = EffectiveGatePlaces(key, gateId) * (set.Hours == Hours.TwoShifts ? 2 : 1);
                     int keptGate = 0;
                     foreach (var (gid, ginfo) in _gateGuards.ToList())
                     {
@@ -918,6 +935,20 @@ public sealed partial class FiefdomSystem
                         string gname = _residents.TryGetValue(gid, out var gr) ? gr.Name : "A gate guard";
                         Release(world, town, gid);
                         TownOf(key).Tell(world.GameHours, $"{gname} left the gate guards: the new hours have no place for them");
+                    }
+                }
+                if (set.Line.StartsWith(PatrolGuardLine, StringComparison.Ordinal)
+                    && PlacesLimit(key, set.Line) is not null)
+                {
+                    int maxPatrol = EffectivePatrolGuardPlaces(key);
+                    int keptPatrol = 0;
+                    foreach (var (gid, gtown) in _patrolGuards.ToList())
+                    {
+                        if (gtown != key) continue;
+                        if (++keptPatrol <= maxPatrol) continue;
+                        string gname = _residents.TryGetValue(gid, out var gr) ? gr.Name : "A town guard";
+                        Release(world, town, gid);
+                        TownOf(key).Tell(world.GameHours, $"{gname} left the town guards: the new hours have no place for them");
                     }
                 }
                 var workers = _holders.Where(h => h.Value.Town == key && LineOf(world, h.Value) == set.Line)
@@ -979,6 +1010,73 @@ public sealed partial class FiefdomSystem
                         StopHandler(world, cur[i]);
                     }
                 }
+                else if (places.Line.StartsWith(GateGuardLine, StringComparison.Ordinal))
+                {
+                    string gateId = places.Line[GateGuardLine.Length..];
+                    int cap = EffectiveGatePlaces(key, gateId) * (HoursOf(key, places.Line) == Hours.TwoShifts ? 2 : 1);
+                    var cur = _gateGuards.Where(g => g.Value.Town == key && g.Value.Gate == gateId).Select(g => g.Key).ToList();
+                    rePlaced = cur.Count;
+                    for (int i = cur.Count - 1; i >= cap; i--)
+                    {
+                        if (_residents.TryGetValue(cur[i], out var gr)) lost.Add(gr.Name);
+                        Release(world, town, cur[i]);
+                    }
+                }
+                else if (places.Line.StartsWith(PatrolGuardLine, StringComparison.Ordinal))
+                {
+                    int cap = EffectivePatrolGuardPlaces(key);
+                    var cur = _patrolGuards.Where(g => g.Value == key).Select(g => g.Key).ToList();
+                    rePlaced = cur.Count;
+                    for (int i = cur.Count - 1; i >= cap; i--)
+                    {
+                        if (_residents.TryGetValue(cur[i], out var gr)) lost.Add(gr.Name);
+                        Release(world, town, cur[i]);
+                    }
+                }
+                else if (places.Line.StartsWith(TraderLine, StringComparison.Ordinal))
+                {
+                    int cap = EffectiveTraderPlaces(key);
+                    var cur = _traders.Where(t => t.Value == key).Select(t => t.Key).ToList();
+                    rePlaced = cur.Count;
+                    for (int i = cur.Count - 1; i >= cap; i--)
+                    {
+                        if (_residents.TryGetValue(cur[i], out var tr)) lost.Add(tr.Name);
+                        StopTrader(world, cur[i]);
+                    }
+                }
+                else if (places.Line.StartsWith(CaravanGuardLine, StringComparison.Ordinal))
+                {
+                    int cap = EffectiveCaravanGuardPlaces(key);
+                    var cur = _caravanGuards.Where(g => g.Value == key).Select(g => g.Key).ToList();
+                    rePlaced = cur.Count;
+                    for (int i = cur.Count - 1; i >= cap; i--)
+                    {
+                        if (_residents.TryGetValue(cur[i], out var gr)) lost.Add(gr.Name);
+                        StopCaravanGuard(world, cur[i]);
+                    }
+                }
+                else if (places.Line.StartsWith(PatrolLeaderLine, StringComparison.Ordinal))
+                {
+                    int cap = EffectivePatrolLeaderPlaces(key);
+                    var cur = _patrolLeaders.Where(p => p.Value == key).Select(p => p.Key).ToList();
+                    rePlaced = cur.Count;
+                    for (int i = cur.Count - 1; i >= cap; i--)
+                    {
+                        if (_residents.TryGetValue(cur[i], out var pr)) lost.Add(pr.Name);
+                        StopPatrolLeader(world, cur[i]);
+                    }
+                }
+                else if (places.Line.StartsWith(RoadGuardLine, StringComparison.Ordinal))
+                {
+                    int cap = EffectiveRoadGuardPlaces(key);
+                    var cur = _roadGuards.Where(g => g.Value == key).Select(g => g.Key).ToList();
+                    rePlaced = cur.Count;
+                    for (int i = cur.Count - 1; i >= cap; i--)
+                    {
+                        if (_residents.TryGetValue(cur[i], out var gr)) lost.Add(gr.Name);
+                        StopRoadGuard(world, cur[i]);
+                    }
+                }
                 else
                 {
                     // Re-place the line's workers in the order they hold it, so those past the new number are the ones who lose the post.
@@ -996,14 +1094,30 @@ public sealed partial class FiefdomSystem
                     }
                 }
                 string work = LineDisplayLabel(world, town.Number, places.Line);
+                bool totalHeadcount = places.Line.StartsWith(CaravanGuardLine, StringComparison.Ordinal)
+                    || places.Line.StartsWith(RoadGuardLine, StringComparison.Ordinal)
+                    || places.Line.StartsWith(PatrolLeaderLine, StringComparison.Ordinal)
+                    || places.Line.StartsWith(TraderLine, StringComparison.Ordinal);
                 TownOf(key).Tell(world.GameHours, places.Places switch
                 {
                     < 0 => $"The {work} work takes as many as it has places for again",
                     0 => $"The {work} work is closed: nobody is sent to it",
-                    1 => $"The {work} work takes at most 1 person a shift",
-                    _ => $"The {work} work takes at most {places.Places} people a shift",
+                    1 => totalHeadcount ? $"The {work} work takes at most 1 person" : $"The {work} work takes at most 1 person a shift",
+                    _ => totalHeadcount ? $"The {work} work takes at most {places.Places} people" : $"The {work} work takes at most {places.Places} people a shift",
                 });
                 Log($"{town.Name}: line {places.Line} places {(places.Places < 0 ? "all" : places.Places.ToString())}; {rePlaced} worker(s) placed again, {lost.Count} lost the post{(lost.Count > 0 ? ": " + string.Join(", ", lost) : "")}");
+                _dirty = true;
+                return true;
+            }
+            case SetLineHidden hidden:
+            {
+                if (string.IsNullOrEmpty(hidden.Line)) return true;
+                var hstate = TownOf(key);
+                bool changed = hidden.Hidden ? hstate.HiddenLines.Add(hidden.Line) : hstate.HiddenLines.Remove(hidden.Line);
+                if (!changed) return true;
+                string hlabel = LineDisplayLabel(world, town.Number, hidden.Line);
+                hstate.Tell(world.GameHours, hidden.Hidden ? $"Hid job line: {hlabel}" : $"Restored job line: {hlabel}");
+                Log($"{town.Name}: line {hidden.Line} {(hidden.Hidden ? "hidden" : "restored")}");
                 _dirty = true;
                 return true;
             }
@@ -1046,6 +1160,7 @@ public sealed partial class FiefdomSystem
                     CustomDutyKind.OperateMachine when !string.IsNullOrEmpty(d.Site) && world.Machines.Find(d.Site) is { } dm && dm.Data.Stat != 0
                         => stats[(StatsEnumerated)dm.Data.Stat],
                     CustomDutyKind.DeliverMeals or CustomDutyKind.TidyItems => stats.Athletics + 0.25f * stats.Strength,
+                    CustomDutyKind.Incinerate => stats[StatsEnumerated.Labouring] + 0.2f * stats.Athletics,
                     CustomDutyKind.Jailor => stats[StatsEnumerated.MeleeAttack] + 0.5f * stats.Toughness,
                     CustomDutyKind.BeastHandler => stats[StatsEnumerated.Medic] + stats[StatsEnumerated.Robotics],
                     CustomDutyKind.TownPatrol or CustomDutyKind.GuardGate => stats[StatsEnumerated.MeleeAttack] + 0.5f * stats[StatsEnumerated.MeleeDefence],
@@ -1063,6 +1178,8 @@ public sealed partial class FiefdomSystem
                 return stats[StatsEnumerated.Turrets] + 0.15f * stats[StatsEnumerated.Perception];
             if (post.Kind == PostKind.Counter)
                 return 0.5f * stats[StatsEnumerated.Perception] + 0.1f * stats.Athletics;
+            if (post.Kind == PostKind.Furnace)
+                return stats[StatsEnumerated.Labouring] + 0.2f * stats.Athletics;
             if (post.Kind == PostKind.Machine && world.Machines.Find(post.Site.Id) is { } m)
             {
                 if (m.Data.Stat != 0) return stats[(StatsEnumerated)m.Data.Stat];
@@ -1092,12 +1209,13 @@ public sealed partial class FiefdomSystem
                     if (!cage.Occupant.IsNone && table.TryResolveNext(cage.Occupant, out int os) && table.Cold(os) is { Medical.Dead: false })
                     { hasPrisonerOrSlave = true; break; }
             }
-            if (hasPrisonerOrSlave) result.Add(JailorLine + key);
+            if (hasPrisonerOrSlave && !state.HiddenLines.Contains(JailorLine + key)) result.Add(JailorLine + key);
         }
 
         // 2. Baseline Beast Handler (1 slot when unclosed and actual settled animals exist, never AnimalCap > 0 alone).
         if (EffectiveHandlerPlaces(state) >= 1
             && AnimalsOf(key) > 0
+            && !state.HiddenLines.Contains(HandlerLine + key)
             && !_handlers.Values.Contains(key)
             && !_customJobHolders.Any(p => _residents.TryGetValue(p.Key, out var hr) && hr.Town == key && HasCustomDuty(p.Key, CustomDutyKind.BeastHandler)))
         {
@@ -1106,6 +1224,7 @@ public sealed partial class FiefdomSystem
 
         // 3. Baseline Porter (1 slot when unclosed, >= 2 residents, and at least one other worker/guard or food in Town Stock).
         if (EffectiveRunnerPlaces(key) >= 1
+            && !state.HiddenLines.Contains(RunnerLine + key)
             && !_runners.Values.Contains(key)
             && !_customJobHolders.Any(p => _residents.TryGetValue(p.Key, out var rr) && rr.Town == key && (HasCustomDuty(p.Key, CustomDutyKind.DeliverMeals) || HasCustomDuty(p.Key, CustomDutyKind.TidyItems)))
             && ResidentsOf(key) >= 2)
@@ -1195,6 +1314,7 @@ public sealed partial class FiefdomSystem
     {
         wageRefused = false;
         string key = state.Key;
+        if (state.HiddenLines.Contains(line)) return false;
         if (!EligibleForLine(world, key, line, idleId)) return false;
         if (line.StartsWith(RunnerLine, StringComparison.Ordinal))
         {
@@ -1348,6 +1468,37 @@ public sealed partial class FiefdomSystem
     (long Tick, long Revision) _postsAt = (-1, -1);
 
     /// <summary>
+    /// Building records whose auto-queued haul/fill machine jobs turned into another mod's offered job (such as a check-in desk hijacking hauler
+    /// jobs) so Fiefdom stops queueing automatic haul/fill jobs on them.
+    /// </summary>
+    readonly SortedSet<string> _hijackedHaulRecords = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Sites onto which Fiefdom itself auto-queued hauling or filling jobs this session (so removing a leftover legitimate mod job offer on a
+    /// building Fiefdom never auto-hauled never blacklists that building record).
+    /// </summary>
+    readonly HashSet<string> _autoHauledSites = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether Fiefdom should queue automatic hauling or machine-filling jobs onto <paramref name="data"/> / <paramref name="record"/>.
+    /// Skips dummy building-typed storage containers and records detected hijacking haul jobs into unrelated mod offers.
+    /// </summary>
+    internal static bool CanQueueAutoHaulOnData(MachineData data, string record, IReadOnlySet<string>? hijacked)
+    {
+        if (data.IsStorage && data.ItemTypeLimit == FcsRecordType.Building) return false;
+        return hijacked is null || !hijacked.Contains(record);
+    }
+
+    internal bool CanQueueAutoHaulOn(Machine m, BuildSite site) =>
+        CanQueueAutoHaulOnData(m.Data, site.Record, _hijackedHaulRecords);
+
+    /// <summary>
+    /// Whether a machine takes a manual operator post. Automatic, unattended, and furnace machines never take a worker to stand beside them.
+    /// </summary>
+    internal static bool IsAssignableWorkMachine(MachineData data) =>
+        data.Operable && !data.IsAutomatic && !data.Unattended && !data.IsFurnace;
+
+    /// <summary>
     /// The complete posts of the player's in town <paramref name="town"/>, in the machine table's order: every machine people work and every gun
     /// turret, read from the furniture's own data, so furniture other mods add makes posts too; then each job another mod offers to people on a
     /// building of the town, one post per building and job. Another mod's job covers no other building: the game keeps one job of a mod's type per
@@ -1361,14 +1512,15 @@ public sealed partial class FiefdomSystem
         if (townObj is not null)
         {
             foreach (var m in widx.UnboundOperableMachines)
-                if (TryMakeNaturalSite(m.Site, townObj, out var natural))
+                if (IsAssignableWorkMachine(m.Data) && TryMakeNaturalSite(m.Site, townObj, out var natural))
                     yield return new WorkPost(natural, PostKind.Machine, Math.Max(1, m.Data.MaxOperators), Cover: CoverOf(m.Data));
         }
         foreach (var (m, site) in bucket.CompleteMachines)
         {
             if (m.Data.Function == ObjectRanges.TurretFunction) yield return new WorkPost(site, PostKind.Turret, 1);
             else if (m.Data.Function == ShopCounterFunction && m.Storage is not null) yield return new WorkPost(site, PostKind.Counter, 1);
-            else if (m.Data.Operable) yield return new WorkPost(site, PostKind.Machine, Math.Max(1, m.Data.MaxOperators), Cover: CoverOf(m.Data));
+            else if (m.Data.IsFurnace) yield return new WorkPost(site, PostKind.Furnace, 1);
+            else if (IsAssignableWorkMachine(m.Data)) yield return new WorkPost(site, PostKind.Machine, Math.Max(1, m.Data.MaxOperators), Cover: CoverOf(m.Data));
         }
 
         if (_cosmeticPosts.Count > 0)
@@ -1730,7 +1882,8 @@ public sealed partial class FiefdomSystem
             idle++;
             foreach (var post in posts)
             {
-                if (!EligibleForLine(world, state.Key, LineOf(post), id)) continue;
+                string pl = LineOf(post);
+                if (state.HiddenLines.Contains(pl) || !EligibleForLine(world, state.Key, pl, id)) continue;
                 if (HoldersOn(post, Shift.Day) >= post.Places && HoldersOn(post, Shift.Night) >= post.Places) continue;
                 Assign(world, new AssignPost(town.Number, c, post.Site.Id, post.Offer) { Tick = world.Tick });
                 break;
@@ -1853,8 +2006,18 @@ public sealed partial class FiefdomSystem
         _dirty = true;
         if (resident is null || town is null) return;
 
-        TownOf(holder.Town).Tell(world.GameHours, $"{resident.Name} has no post now: the {NameOfPost(world, holder)} is gone");
-        Log($"{town.Name}: {resident.Name} lost the post at {holder.Site} (gone)");
+        var lm = holder.Offer == 0 && holder.CustomKind is null
+            && world.Buildings.Find(holder.Site) is { Complete: true, Destroyed: false, Ruined: false }
+            ? world.Machines.Find(holder.Site)
+            : null;
+        string reason = lm is not null && lm.Data.Function != ShopCounterFunction && lm.Data.Function != ObjectRanges.TurretFunction && !lm.Data.IsFurnace
+            ? (lm.Data.IsAutomatic || lm.Data.Unattended ? "runs automatically" : "is gone")
+            : "is gone";
+        if (reason == "is gone")
+            TownOf(holder.Town).Tell(world.GameHours, $"{resident.Name} has no post now: the {NameOfPost(world, holder)} is gone");
+        else
+            TownOf(holder.Town).Tell(world.GameHours, $"{resident.Name} stepped off the {NameOfPost(world, holder)} ({reason})");
+        Log($"{town.Name}: {resident.Name} lost the post at {holder.Site} ({reason})");
     }
 
     /// <summary>
@@ -1968,13 +2131,19 @@ public sealed partial class FiefdomSystem
         if (post.Kind == PostKind.Machine)
         {
             Machine? ownMachine = world.Machines.Find(post.Site.Id);
-            if (ownMachine is not null && IsFillableWorkstation(ownMachine))
+            if (ownMachine is not null && IsFillableWorkstation(ownMachine) && CanQueueAutoHaulOn(ownMachine, post.Site))
+            {
+                _autoHauledSites.Add(post.Site.Id);
                 AddWantedUnique(new GivenJob(TaskType.OperateStorage, post.Site.Id), TaskType.OperateStorage);
+            }
             foreach (var other in peers)
             {
                 if (other.Kind != PostKind.Machine) continue;
-                if (world.Machines.Find(other.Site.Id) is { } pm && IsFillableWorkstation(pm))
+                if (world.Machines.Find(other.Site.Id) is { } pm && IsFillableWorkstation(pm) && CanQueueAutoHaulOn(pm, other.Site))
+                {
+                    _autoHauledSites.Add(other.Site.Id);
                     AddWantedUnique(new GivenJob(TaskType.OperateStorage, other.Site.Id), TaskType.OperateStorage);
+                }
             }
             if (ownMachine is not null && (ownMachine.Data.Farm is not null || ownMachine.Data.IsCrafting
                 || (ownMachine.Data.IsProductionBuilding && !ownMachine.Data.IsAutomatic
@@ -1983,13 +2152,16 @@ public sealed partial class FiefdomSystem
                 var storageSites = new List<string>();
                 foreach (var (sm, ssite) in GetWorldIndex(world).ForTown(town).CompleteMachines)
                 {
-                    if (sm.Closed || !sm.Data.IsStorageBuilding || sm.Storage is null) continue;
+                    if (sm.Closed || !sm.Data.IsStorageBuilding || sm.Storage is null || !CanQueueAutoHaulOn(sm, ssite)) continue;
                     if (!IsTownStock(world, ssite) || IsArmory(ssite)) continue;
                     storageSites.Add(ssite.Id);
                 }
                 storageSites.Sort(StringComparer.Ordinal);
                 foreach (string sid in storageSites)
+                {
+                    _autoHauledSites.Add(sid);
                     AddWantedUnique(new GivenJob(TaskType.OperateStorage, sid), TaskType.OperateStorage);
+                }
             }
         }
     }
@@ -2024,9 +2196,15 @@ public sealed partial class FiefdomSystem
         if (!InLentSquad(cold))
         {
             bool rescueWanted = IsWanted(new GivenJob(TaskType.FindAndRescueIfTheresBeds, ""));
+            bool isIndependent = world.Squads.Find(cold.SquadId) is { Independent: true };
             for (int i = cold.Jobs.Count - 1; i >= 0; i--)
             {
                 var j = cold.Jobs[i];
+                if (isIndependent && JobOffers.Of((int)j.Type) is not null && !IsWanted(new GivenJob(j.Type, j.Site ?? "")))
+                {
+                    RemoveHijackedOfferJob(world, c, cold, i, j);
+                    continue;
+                }
                 if (!IsDutyJob(j)) continue;
                 var duty = new GivenJob(j.Type, "");
                 if (IsWanted(duty) || (j.Type == TaskType.FindBedAndPutIn && rescueWanted))
@@ -2202,25 +2380,50 @@ public sealed partial class FiefdomSystem
             if (_customJobHolders.ContainsKey(id) || InLentSquad(cold)) continue;
             foreach (int row in s_dutyRows)
             {
-                if (RunsRow(id, row) || !HasRow(cold, row)) continue;
+                if (RunsRow(world, id, row) || !HasRow(cold, row)) continue;
                 DropRow(world, slot, cold, row);
                 Log($"{cold.Name}: took off the leftover job row {row}, which no role of theirs runs");
             }
             if (_holders.ContainsKey(id)) continue;
+            bool isIndependent = world.Squads.Find(cold.SquadId) is { Independent: true };
             for (int i = cold.Jobs.Count - 1; i >= 0; i--)
-                if (IsDutyJob(cold.Jobs[i]))
+            {
+                var j = cold.Jobs[i];
+                if (isIndependent && JobOffers.Of((int)j.Type) is not null)
                 {
-                    if (cold.Jobs[i].Type == (TaskType)RestRow && cold.Running is { Row: (TaskType)RestRow })
+                    RemoveHijackedOfferJob(world, c, cold, i, j);
+                    continue;
+                }
+                if (IsDutyJob(j))
+                {
+                    if (j.Type == (TaskType)RestRow && cold.Running is { Row: (TaskType)RestRow })
                         TaskStart.End(world, slot, TaskEnd.Stopped);
                     SendProductionForChar(world, c, new RemoveJob(c, i) { Tick = world.Tick });
                 }
+            }
+        }
+    }
+
+    void RemoveHijackedOfferJob(World world, CharacterId c, CharacterCold cold, int index, PermaJob job)
+    {
+        if (cold.Running is { } run && run.Row == job.Type && world.Characters.TryResolveNext(c, out int slot))
+            TaskStart.End(world, slot, TaskEnd.Stopped);
+        SendProductionForChar(world, c, new RemoveJob(c, index) { Tick = world.Tick });
+        if (!string.IsNullOrEmpty(job.Site)
+            && _autoHauledSites.Contains(job.Site)
+            && world.Buildings.Find(job.Site) is { } hsite
+            && world.Machines.Find(job.Site) is { } hm
+            && (hm.Data.IsStorage || hm.Data.IsHauledAutomatic)
+            && _hijackedHaulRecords.Add(hsite.Record))
+        {
+            Log($"{cold.Name}: cleared unrequested mod job {CaptionOf((int)job.Type)} on {hsite.Name} ({hsite.Record}); skipping automatic haul on this building type");
         }
     }
 
     /// <summary>
     /// The rows a custom job's duties share with a town role (or custom-only duty rows): porter, jailor, beast handler, steward, gate guard, and butcher.
     /// </summary>
-    static readonly int[] s_dutyRows = [RunnerRow, JailorRow, BeastHandlerRow, StewardRow, GateGuardRow, ButcherRow];
+    static readonly int[] s_dutyRows = [RunnerRow, JailorRow, BeastHandlerRow, StewardRow, GateGuardRow, ButcherRow, IncinerateRow];
 
     /// <summary>
     /// Whether the job list holds one of Fiefdom's rows.
@@ -2235,7 +2438,7 @@ public sealed partial class FiefdomSystem
     /// <summary>
     /// Whether <paramref name="id"/>'s own town role (not a custom job) runs <paramref name="row"/>.
     /// </summary>
-    bool RunsRow(ulong id, int row) => row switch
+    bool RunsRow(World world, ulong id, int row) => row switch
     {
         RunnerRow => _runners.ContainsKey(id),
         JailorRow => _jailors.ContainsKey(id),
@@ -2243,6 +2446,8 @@ public sealed partial class FiefdomSystem
         StewardRow => IsSteward(id),
         GateGuardRow => _gateGuards.ContainsKey(id),
         ButcherRow => _handlers.ContainsKey(id),
+        IncinerateRow => _holders.TryGetValue(id, out var ih) && ih.Offer == 0 && ih.CustomKind is null && ih.Site.Length > 0
+            && world.Buildings.Find(ih.Site) is { } ihs && FurnaceRecords.Contains(ihs.Record),
         _ => true,
     };
 
@@ -2296,6 +2501,15 @@ public sealed partial class FiefdomSystem
     void Give(World world, CharacterId c, CharacterCold cold, GivenJob job, TaskType order)
     {
         if (order == (TaskType)MerchantRow) GiveMerchantJob(cold, job.Site);
+        else if (order == (TaskType)IncinerateRow)
+        {
+            if (!cold.Jobs.Any(j => j.Type == (TaskType)IncinerateRow && j.Site == job.Site))
+            {
+                cold.Jobs.Add(new PermaJob((TaskType)IncinerateRow, job.Site));
+                cold.Orders |= Meitou.Simulation.Player.CharacterOrders.Jobs;
+                DecisionSystem.Request(cold);
+            }
+        }
         else if (order == (TaskType)StandPostRow)
         {
             if (!cold.Jobs.Any(j => j.Type == (TaskType)StandPostRow && j.Site == job.Site))
@@ -2339,7 +2553,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void TakeGiven(World world, CharacterId c, CharacterCold cold, GivenJob job)
     {
-        if ((job.Type == (TaskType)MerchantRow || job.Type == (TaskType)StandPostRow || job.Type == (TaskType)RestRow)
+        if ((job.Type == (TaskType)MerchantRow || job.Type == (TaskType)IncinerateRow || job.Type == (TaskType)StandPostRow || job.Type == (TaskType)RestRow)
             && cold.Running is { } run && run.Row == job.Type && world.Characters.TryResolveNext(c, out int slot))
             TaskStart.End(world, slot, TaskEnd.Stopped);
 

@@ -12,7 +12,7 @@ public sealed class FiefdomViewCodec
 {
     public const string ExtraName = "view";
     public const string ExtraKey = FiefdomSystem.ModId + ":" + ExtraName;
-    const byte WireVersion = 11;
+    const byte WireVersion = 12;
 
     readonly object _encodeLock = new();
     FiefdomView? _lastEncodedView;
@@ -69,6 +69,7 @@ public sealed class FiefdomViewCodec
             FiefdomSystem.View = replicated;
             FiefdomSystem.SyncReplicaTitles(replicated.CharTitles);
             FiefdomSystem.MapHiddenCharacters = replicated.MapHidden is HashSet<CharacterId> hs ? hs : [.. replicated.MapHidden];
+            FiefdomSystem.MapMobileCharacters = replicated.MapMobile is Dictionary<CharacterId, int> mm ? mm : new Dictionary<CharacterId, int>(replicated.MapMobile);
         }
     }
 
@@ -212,9 +213,21 @@ public sealed class FiefdomViewCodec
         for (int i = 0; i < n; i++) mapHidden.Add(ReadCharId(r));
 
         n = r.ReadInt32();
+        var mapMobile = new Dictionary<CharacterId, int>(n);
+        for (int i = 0; i < n; i++) mapMobile[ReadCharId(r)] = r.ReadInt32();
+
+        n = r.ReadInt32();
         var charJobUniforms = new Dictionary<CharacterId, (int Town, string UniformKey, string JobLabel)>(n);
         for (int i = 0; i < n; i++)
             charJobUniforms[ReadCharId(r)] = (r.ReadInt32(), r.ReadString(), r.ReadString());
+
+        n = r.ReadInt32();
+        var disposalBoxes = new HashSet<string>(n, StringComparer.Ordinal);
+        for (int i = 0; i < n; i++) disposalBoxes.Add(r.ReadString());
+
+        n = r.ReadInt32();
+        var neverSellBoxes = new HashSet<string>(n, StringComparer.Ordinal);
+        for (int i = 0; i < n; i++) neverSellBoxes.Add(r.ReadString());
 
         return new FiefdomView(towns, siteTown, rules, marks, inStorehouse, counts, details, residents, reclaimable, areas, shops, titles,
             cosmeticPosts, cosmeticEligible, hireTalks.GetValueOrDefault(0), slaves, animals, beds, settleable)
@@ -223,7 +236,10 @@ public sealed class FiefdomViewCodec
             HireTalks = hireTalks,
             CharTitles = charTitles,
             MapHidden = mapHidden,
+            MapMobile = mapMobile,
             CharJobUniforms = charJobUniforms,
+            DisposalBoxes = disposalBoxes,
+            NeverSellBoxes = neverSellBoxes,
         };
     }
 
@@ -305,8 +321,17 @@ public sealed class FiefdomViewCodec
         w.Write(v.MapHidden.Count);
         foreach (var cid in v.MapHidden) WriteCharId(w, cid);
 
+        w.Write(v.MapMobile.Count);
+        foreach (var (cid, owner) in v.MapMobile) { WriteCharId(w, cid); w.Write(owner); }
+
         w.Write(v.CharJobUniforms.Count);
         foreach (var (cid, u) in v.CharJobUniforms) { WriteCharId(w, cid); w.Write(u.Town); w.Write(u.UniformKey); w.Write(u.JobLabel); }
+
+        w.Write(v.DisposalBoxes.Count);
+        foreach (string db in v.DisposalBoxes) w.Write(db);
+
+        w.Write(v.NeverSellBoxes.Count);
+        foreach (string ns in v.NeverSellBoxes) w.Write(ns);
     }
 
     static void WriteJobTitle(BinaryWriter w, JobTitle jt)
@@ -397,6 +422,7 @@ public sealed class FiefdomViewCodec
         foreach (var sr in t.StockReserves)
         {
             w.Write(sr.Label); w.Write(sr.Category); w.Write(sr.TotalInStock); w.Write(sr.Reserved); w.Write(sr.Surplus);
+            w.Write(sr.Key); w.Write(sr.IsCategory); w.Write(sr.AutoReserve); w.Write(sr.CustomFloor); w.Write(sr.NeverSellHeld);
         }
         w.Write(t.BuildingBoxes.Count);
         foreach (var bb in t.BuildingBoxes)
@@ -415,6 +441,20 @@ public sealed class FiefdomViewCodec
         w.Write(t.LocalResidentLife); w.Write(t.SettlementTier);
         w.Write(t.IsCityProperty); w.Write(t.CitySiteIndex);
         w.Write(t.StewardUniform); w.Write(t.RecruitPrisoners);
+        w.Write(t.StewardRawName); w.Write(t.CaptainRawName);
+        w.Write(t.TraderSales.Count);
+        foreach (var s in t.TraderSales)
+        {
+            w.Write(s.ItemRecord); w.Write(s.ItemName); w.Write(s.Quantity); w.Write(s.GradeBucket); w.Write(s.CatsEarned);
+            w.Write(s.TraderName); w.Write(s.CaravanNumber); w.Write(s.ShopName); w.Write(s.DestinationName); w.Write(s.Day); w.Write(s.Hour);
+        }
+        w.Write((byte)t.IncinerateCategories); w.Write(t.IncinerateMaxGrade);
+        w.Write(t.DisposalBoxes.Count);
+        foreach (var db in t.DisposalBoxes) { w.Write(db.SiteId); w.Write(db.Name); w.Write(db.IsDisposal); }
+        w.Write(t.CategoryReserveFloors.Count);
+        foreach (var (k, fv) in t.CategoryReserveFloors) { w.Write(k); w.Write(fv); }
+        w.Write(t.TraderMaxWeaponGrade); w.Write(t.TraderMaxArmourGrade);
+        w.Write(t.PrisonerConvoyMinBatch); w.Write(t.ForwardAllPrisoners);
     }
 
     static TownView ReadTownView(BinaryReader r)
@@ -477,7 +517,9 @@ public sealed class FiefdomViewCodec
             healthAlerts.Add(new TownHealthAlert((HealthSeverity)r.ReadByte(), r.ReadString(), r.ReadString(), r.ReadString(), r.ReadString()));
         n = r.ReadInt32(); var stockReserves = new List<StockReserveLine>(n);
         for (int i = 0; i < n; i++)
-            stockReserves.Add(new StockReserveLine(r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+            stockReserves.Add(new StockReserveLine(
+                r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(),
+                r.ReadString(), r.ReadBoolean(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
         n = r.ReadInt32(); var buildingBoxes = new List<BuildingBoxSummary>(n);
         for (int i = 0; i < n; i++)
             buildingBoxes.Add(new BuildingBoxSummary(r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()));
@@ -491,6 +533,23 @@ public sealed class FiefdomViewCodec
         bool localResidentLife = r.ReadBoolean(); string settlementTier = r.ReadString();
         bool isCityProperty = r.ReadBoolean(); int citySiteIndex = r.ReadInt32();
         string stewardUniform = r.ReadString(); bool recruitPrisoners = r.ReadBoolean();
+        string stewardRawName = r.ReadString(); string captainRawName = r.ReadString();
+        n = r.ReadInt32(); var traderSales = new List<TownState.TraderSaleEntry>(n);
+        for (int i = 0; i < n; i++)
+            traderSales.Add(new TownState.TraderSaleEntry(
+                r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadByte(), r.ReadInt64(),
+                r.ReadString(), r.ReadInt32(), r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadSingle()));
+        var incinerateCats = (IncinerateCategory)r.ReadByte() & IncinerateCategory.All;
+        byte incinerateMaxGrade = (byte)Math.Clamp((int)r.ReadByte(), 0, 5);
+        n = r.ReadInt32(); var disposalBoxes = new List<DisposalBoxOption>(n);
+        for (int i = 0; i < n; i++)
+            disposalBoxes.Add(new DisposalBoxOption(r.ReadString(), r.ReadString(), r.ReadBoolean()));
+        n = r.ReadInt32(); var categoryFloors = new Dictionary<string, int>(n, StringComparer.Ordinal);
+        for (int i = 0; i < n; i++) categoryFloors[r.ReadString()] = r.ReadInt32();
+        byte traderMaxWep = (byte)Math.Clamp((int)r.ReadByte(), 0, 5);
+        byte traderMaxArm = (byte)Math.Clamp((int)r.ReadByte(), 0, 5);
+        int convictMinBatch = Math.Clamp(r.ReadInt32(), 1, 16);
+        bool forwardAllPrisoners = r.ReadBoolean();
 
         return new TownView(number, name, region, open, cap, pace, allowHarmed, harms, races, steward, stewardNote, pull, pullReasons, nextGroup,
             residents, beds, freeBeds, homes, groups, news, stewardId, posts, unposted, lines, people, lastPaid, lastUnpaid, policies, captain,
@@ -521,6 +580,17 @@ public sealed class FiefdomViewCodec
             CitySiteIndex = citySiteIndex,
             StewardUniform = stewardUniform,
             RecruitPrisoners = recruitPrisoners,
+            StewardRawName = stewardRawName,
+            CaptainRawName = captainRawName,
+            TraderSales = traderSales,
+            IncinerateCategories = incinerateCats,
+            IncinerateMaxGrade = incinerateMaxGrade,
+            DisposalBoxes = disposalBoxes,
+            CategoryReserveFloors = categoryFloors,
+            TraderMaxWeaponGrade = traderMaxWep,
+            TraderMaxArmourGrade = traderMaxArm,
+            PrisonerConvoyMinBatch = convictMinBatch,
+            ForwardAllPrisoners = forwardAllPrisoners,
         };
     }
 
@@ -561,7 +631,7 @@ public sealed class FiefdomViewCodec
         w.Write(l.PatrolsDefend);
         w.Write(l.CustomJob is not null);
         if (l.CustomJob is { } cj) WriteCustomJobView(w, cj);
-        w.Write(l.AllPlaces); w.Write(l.Limited); w.Write((byte)l.SexRule);
+        w.Write(l.AllPlaces); w.Write(l.Limited); w.Write(l.Hidden); w.Write((byte)l.SexRule);
     }
 
     static WorkLine ReadWorkLine(BinaryReader r)
@@ -587,10 +657,10 @@ public sealed class FiefdomViewCodec
         for (int i = 0; i < n; i++) patrols.Add(new PatrolLine(r.ReadInt32(), r.ReadString(), r.ReadInt32(), r.ReadString(), r.ReadString(), r.ReadString()) { Away = r.ReadBoolean(), RoadPos = new System.Numerics.Vector2(r.ReadSingle(), r.ReadSingle()), RoadRegion = r.ReadString() });
         bool defend = r.ReadBoolean();
         CustomJobView? customJob = r.ReadBoolean() ? ReadCustomJobView(r) : null;
-        int allPlaces = r.ReadInt32(); bool limited = r.ReadBoolean(); var sexRule = (WorkSexRule)r.ReadByte();
+        int allPlaces = r.ReadInt32(); bool limited = r.ReadBoolean(); bool hidden = r.ReadBoolean(); var sexRule = (WorkSexRule)r.ReadByte();
         return new WorkLine(key, name, where, kind, places, hours, holders, sites, sells)
         {
-            AllPlaces = allPlaces, Limited = limited, SexRule = sexRule,
+            AllPlaces = allPlaces, Limited = limited, Hidden = hidden, SexRule = sexRule,
             Gate = gate, BuySurplus = buy, UniformKey = uniformKey, Uniform = uniform, Purse = purse, StockCount = stockCount,
             CustomWage = customWage, TitleKey = titleKey, Caravans = caravans, Patrols = patrols, PatrolsDefend = defend, CustomJob = customJob,
         };
@@ -603,7 +673,7 @@ public sealed class FiefdomViewCodec
         {
             WriteCharId(w, h.Id); w.Write(h.Name); w.Write((byte)h.Shift); w.Write(h.Eating); w.Write(h.Unpaid);
             w.Write(h.Group); w.Write(h.Pinned); w.Write(h.Approved); w.Write(h.GroupSize);
-            w.Write(h.LastingId); w.Write((byte)h.Status);
+            w.Write(h.LastingId); w.Write((byte)h.Status); w.Write(h.RawName);
         }
     }
 
@@ -612,7 +682,7 @@ public sealed class FiefdomViewCodec
         int n = r.ReadInt32(); var list = new List<HolderLine>(n);
         for (int i = 0; i < n; i++)
             list.Add(new HolderLine(ReadCharId(r), r.ReadString(), (Shift)r.ReadByte(), r.ReadBoolean(), r.ReadBoolean())
-            { Group = r.ReadInt32(), Pinned = r.ReadBoolean(), Approved = r.ReadBoolean(), GroupSize = r.ReadInt32(), LastingId = r.ReadUInt64(), Status = (ResidentStatus)r.ReadByte() });
+            { Group = r.ReadInt32(), Pinned = r.ReadBoolean(), Approved = r.ReadBoolean(), GroupSize = r.ReadInt32(), LastingId = r.ReadUInt64(), Status = (ResidentStatus)r.ReadByte(), RawName = r.ReadString() });
         return list;
     }
 
@@ -624,7 +694,7 @@ public sealed class FiefdomViewCodec
             WriteCharId(w, p.Id); w.Write(p.Name); w.Write(p.Post); w.Write(p.FromPlayer); w.Write(p.Tag);
             w.Write(p.TwoSexes); w.Write(p.Female); w.Write(p.LastingId); w.Write((byte)p.Status);
             w.Write((byte)p.ActivityKind); w.Write(p.Activity);
-            w.Write(p.IsRobot); w.Write(p.RelocateTo);
+            w.Write(p.IsRobot); w.Write(p.RelocateTo); w.Write(p.RawName);
         }
     }
 
@@ -634,7 +704,8 @@ public sealed class FiefdomViewCodec
         for (int i = 0; i < n; i++)
             list.Add(new PersonLine(ReadCharId(r), r.ReadString(), r.ReadString(), r.ReadBoolean(), r.ReadString(),
                 r.ReadBoolean(), r.ReadBoolean(), r.ReadUInt64(), (ResidentStatus)r.ReadByte(), (ResidentActivityKind)r.ReadByte(), r.ReadString(),
-                r.ReadBoolean(), r.ReadString()));
+                r.ReadBoolean(), r.ReadString())
+            { RawName = r.ReadString() });
         return list;
     }
 

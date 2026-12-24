@@ -380,6 +380,7 @@ public sealed partial class FiefdomSystem
         _animals.Remove(id);
         _packManifests.Remove(id);
         _animalTrainedTick.Remove(id);
+        _animalTetherWalk.Remove(id);
         string actor = source is not null ? ActorPrefix(world, source) : "";
         TownOf(rec.Town).Tell(world.GameHours, $"{actor}{cold.Name} rejoined {target.Name}");
         Log($"{rec.Town}: animal {cold.Name} reclaimed into player squad {target.Name}");
@@ -402,6 +403,7 @@ public sealed partial class FiefdomSystem
         _animals.Remove(id);
         _packManifests.Remove(id);
         _animalTrainedTick.Remove(id);
+        _animalTetherWalk.Remove(id);
         TownOf(rec.Town).Tell(world.GameHours, $"{cold.Name} left the town");
         Log($"{rec.Town}: animal {cold.Name} evicted");
         _dirty = true;
@@ -431,6 +433,7 @@ public sealed partial class FiefdomSystem
         if (!_animals.TryGetValue(id, out var rec)) return;
 
         ClearAnimalJobs(world, slot, cold);
+        _animalTetherWalk.Remove(id);
         rec.Role = cmd.Role;
         rec.ModJobSite = cmd.Role == AnimalRole.ModJob ? cmd.Site : "";
         rec.ModJobType = cmd.Role == AnimalRole.ModJob ? cmd.JobType : 0;
@@ -450,6 +453,7 @@ public sealed partial class FiefdomSystem
         var c = world.LastingIds.Find(new LastingId(id));
         if (!c.IsNone && world.Characters.TryResolveNext(c, out int slot) && world.Characters.Cold(slot) is { } cold)
             ClearAnimalJobs(world, slot, cold);
+        _animalTetherWalk.Remove(id);
         rec.Role = AnimalRole.Free;
         rec.ModJobSite = "";
         rec.ModJobType = 0;
@@ -994,7 +998,9 @@ public sealed partial class FiefdomSystem
         return movedTotal;
     }
 
-    void SellFromInventory(Inventory target, bool mainOnly, Dictionary<string, int> wanted, float bonusFactor, ref long proceeds, ref int soldUnits, Meitou.Simulation.Trading.Market? market = null, Meitou.Simulation.Trading.Trader? shopTerms = null)
+    void SellFromInventory(Inventory target, bool mainOnly, Dictionary<string, int> wanted, float bonusFactor, ref long proceeds, ref int soldUnits,
+        Meitou.Simulation.Trading.Market? market = null, Meitou.Simulation.Trading.Trader? shopTerms = null,
+        List<(string Record, string Name, byte GradeBucket, int Qty, long Cats)>? soldItems = null)
     {
         for (int i = target.Items.Count - 1; i >= 0; i--)
         {
@@ -1003,8 +1009,10 @@ public sealed partial class FiefdomSystem
             if (!wanted.TryGetValue(item.Record, out int need) || need <= 0) continue;
             int sell = Math.Min(need, item.Quantity);
             float shopMult = ShopPriceMultiplier(market, shopTerms, item);
-            proceeds += (long)Math.Round(PriceOf(item) * sell * bonusFactor * shopMult);
+            long earned = (long)Math.Round(PriceOf(item) * sell * bonusFactor * shopMult);
+            proceeds += earned;
             soldUnits += sell;
+            soldItems?.Add((item.Record, item.Name, GearGradeBucket(item), sell, earned));
             wanted[item.Record] = need - sell;
             if (sell >= item.Quantity) target.Items.RemoveAt(i);
             else item.Quantity -= sell;
@@ -1086,6 +1094,49 @@ public sealed partial class FiefdomSystem
         }
     }
 
+    readonly Dictionary<ulong, (long Tick, int Retries, Vector3 Target)> _animalTetherWalk = [];
+
+    bool HoldsExternalAnimalOrder(World world, int slot, ulong id, CharacterCold cold)
+    {
+        if (!PlayerOrders.Holds(world, slot)) return false;
+        if (!_animalTetherWalk.TryGetValue(id, out var tw)) return true;
+        return cold.OrderQueue.Front is not { IsMove: true } front
+            || Vector2.DistanceSquared(new(front.Point.X, front.Point.Z), new(tw.Target.X, tw.Target.Z)) > 25f;
+    }
+
+    Vector3 FindAnimalHomeAnchorSpot(World world, PlayerTown town)
+    {
+        var centre = Centre(town);
+        float maxAnchorDist = MathF.Max(100f, town.Radius * 0.72f - 20f);
+        foreach (var (site, _) in TownStock(world, town.Number))
+            if (IsAnimalFeeder(site, site.Name) && Vector2.Distance(new(site.Position.X, site.Position.Z), centre) <= maxAnchorDist)
+                return site.Position;
+        foreach (var home in Homes(world, town))
+            if (Vector2.Distance(new(home.Site.Position.X, home.Site.Position.Z), centre) <= maxAnchorDist)
+                return home.Site.Position;
+        foreach (var barracks in Guardhouses(world, town))
+            if (Vector2.Distance(new(barracks.Site.Position.X, barracks.Site.Position.Z), centre) <= maxAnchorDist)
+                return barracks.Site.Position;
+        return town.Position;
+    }
+
+    void OrderAnimalTetherWalk(World world, PlayerTown town, ulong id, CharacterId c, int slot, CharacterCold cold, Vector3 apos, Vector3 goal, bool breakCombat)
+    {
+        if (!cold.InCombat && world.Characters.Next[slot].Task == (byte)CharacterTask.GoTo && cold.WalkEnd == WalkEnd.None && cold.OrderQueue.Front is { IsMove: true })
+            return;
+        if (!cold.InCombat && (world.Characters.Next[slot].Task is (byte)CharacterTask.Treat or (byte)CharacterTask.PickUp or (byte)CharacterTask.PutDown
+            || cold.Running is { Row: TaskType.AquireFoodAtHomebase or TaskType.GrabOneFood }))
+            return;
+        bool hasRec = _animalTetherWalk.TryGetValue(id, out var rec);
+        if (hasRec && world.Tick >= rec.Tick && world.Tick - rec.Tick < 150) return;
+        int retries = hasRec && cold.WalkEnd is WalkEnd.Failed or WalkEnd.Finished ? rec.Retries + 1 : 0;
+        var step = (retries > 0 && retries % 2 == 1) ? UnstuckStep(apos, goal, id, retries) : goal;
+        if (breakCombat && cold.InCombat)
+            TaskStart.End(world, slot, TaskEnd.Stopped);
+        world.GiveOrder(c, TaskType.MoveCusOrdered, point: step);
+        _animalTetherWalk[id] = (world.Tick, retries, step);
+    }
+
     /// <summary>Periodic animal role driver: keeps Guard, Pack, CaravanGuard, and ModJob town animals on their assignments.</summary>
     void StepAnimals(World world)
     {
@@ -1106,6 +1157,7 @@ public sealed partial class FiefdomSystem
                 _animals.Remove(id);
                 _packManifests.Remove(id);
                 _animalTrainedTick.Remove(id);
+                _animalTetherWalk.Remove(id);
                 _dirty = true;
                 continue;
             }
@@ -1115,12 +1167,44 @@ public sealed partial class FiefdomSystem
                 _animals.Remove(id);
                 _packManifests.Remove(id);
                 _animalTrainedTick.Remove(id);
+                _animalTetherWalk.Remove(id);
                 _dirty = true;
                 continue;
             }
             if (rec.Name != cold.Name) rec.Name = cold.Name;
+            if (_activeConvoyAnimals.Count > 0 && _activeConvoyAnimals.Contains(id))
+            {
+                _animalTetherWalk.Remove(id);
+                continue;
+            }
 
-            if (rec.Role == AnimalRole.Guard)
+            if (rec.Role == AnimalRole.Free)
+            {
+                if (cold.Medical is { Incapacitated: false, Crawling: false }
+                    && !cold.IsImprisoned && cold.CarriedBy.IsNone && !HoldsExternalAnimalOrder(world, slot, id, cold)
+                    && FindTown(world, rec.Town) is { } freeTown)
+                {
+                    var apos = table.Next[slot].Position;
+                    var centre = Centre(freeTown);
+                    float dist = Vector2.Distance(new Vector2(apos.X, apos.Z), centre);
+                    float hardLeash = freeTown.Radius + 45f;
+                    float combatRecall = freeTown.Radius + 90f;
+                    float driftRadius = MathF.Max(120f, freeTown.Radius * 0.72f);
+                    if (dist > combatRecall)
+                        OrderAnimalTetherWalk(world, freeTown, id, c, slot, cold, apos, FindAnimalHomeAnchorSpot(world, freeTown), breakCombat: true);
+                    else if (dist > hardLeash && !cold.InCombat)
+                        OrderAnimalTetherWalk(world, freeTown, id, c, slot, cold, apos, FindAnimalHomeAnchorSpot(world, freeTown), breakCombat: false);
+                    else if (dist > driftRadius && !cold.InCombat && table.Next[slot].Task is (byte)CharacterTask.Idle or (byte)CharacterTask.Wander)
+                        OrderAnimalTetherWalk(world, freeTown, id, c, slot, cold, apos, FindAnimalHomeAnchorSpot(world, freeTown), breakCombat: false);
+                    else if (dist <= driftRadius)
+                        _animalTetherWalk.Remove(id);
+                }
+                else
+                {
+                    _animalTetherWalk.Remove(id);
+                }
+            }
+            else if (rec.Role == AnimalRole.Guard)
             {
                 CharacterId anchor = FindTownGuardAnchor(world, rec.Town);
                 if (!anchor.IsNone && !cold.Jobs.Any(j => j.Type == TaskType.Bodyguard && j.Character == anchor))
@@ -1131,9 +1215,40 @@ public sealed partial class FiefdomSystem
                     cold.Jobs.Add(PermaJob.OfCharacter(TaskType.StayCloseToTarget, anchor));
                     DecisionSystem.Request(cold);
                 }
+                if (cold.Medical is { Incapacitated: false, Crawling: false }
+                    && !cold.IsImprisoned && cold.CarriedBy.IsNone && !HoldsExternalAnimalOrder(world, slot, id, cold)
+                    && FindTown(world, rec.Town) is { } guardTown)
+                {
+                    var apos = table.Next[slot].Position;
+                    var centre = Centre(guardTown);
+                    float dist = Vector2.Distance(new Vector2(apos.X, apos.Z), centre);
+                    float leash;
+                    Vector3 recallSpot;
+                    if (!anchor.IsNone && table.TryResolveNext(anchor, out int aslot) && table.Next[aslot].Alive)
+                    {
+                        var anchorPos = table.Next[aslot].Position;
+                        float anchorDist = Vector2.Distance(new Vector2(anchorPos.X, anchorPos.Z), centre);
+                        leash = MathF.Min(guardTown.Radius + 320f, Math.Max(guardTown.Radius + 120f, anchorDist + 140f));
+                        recallSpot = anchorDist <= guardTown.Radius + 45f ? anchorPos : FindAnimalHomeAnchorSpot(world, guardTown);
+                    }
+                    else
+                    {
+                        leash = guardTown.Radius + 45f;
+                        recallSpot = FindAnimalHomeAnchorSpot(world, guardTown);
+                    }
+                    if (dist > leash)
+                        OrderAnimalTetherWalk(world, guardTown, id, c, slot, cold, apos, recallSpot, breakCombat: true);
+                    else
+                        _animalTetherWalk.Remove(id);
+                }
+                else
+                {
+                    _animalTetherWalk.Remove(id);
+                }
             }
             else if (rec.Role is AnimalRole.Pack or AnimalRole.CaravanGuard)
             {
+                _animalTetherWalk.Remove(id);
                 CharacterId trader = CaravanFollowTarget(world, id);
                 var wantTask = rec.Role == AnimalRole.CaravanGuard ? TaskType.Bodyguard : TaskType.StayCloseToTarget;
                 if (!trader.IsNone)
@@ -1192,6 +1307,7 @@ public sealed partial class FiefdomSystem
             }
             else if (rec.Role == AnimalRole.ModJob)
             {
+                _animalTetherWalk.Remove(id);
                 if (rec.ModJobSite.Length == 0 || world.Buildings.Find(rec.ModJobSite) is not { Complete: true, Destroyed: false })
                 {
                     ClearAnimalRole(world, id);

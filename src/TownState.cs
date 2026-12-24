@@ -319,6 +319,108 @@ public sealed class TownState
     public bool LocalResidentLife { get; set; } = true;
 
     /// <summary>
+    /// One itemized sale completed by a town caravan trader at a friendly NPC shop (saved in format 46).
+    /// </summary>
+    public sealed record TraderSaleEntry(
+        string ItemRecord,
+        string ItemName,
+        int Quantity,
+        byte GradeBucket,
+        long CatsEarned,
+        string TraderName,
+        int CaravanNumber,
+        string ShopName,
+        string DestinationName,
+        int Day,
+        float Hour);
+
+    /// <summary>
+    /// Maximum number of itemized caravan sales retained per town.
+    /// </summary>
+    public const int MaxTraderSalesHistory = 60;
+
+    /// <summary>
+    /// Work-line keys hidden by the player from the Work tab and skipped by automatic staffing while hidden (saved in format 46).
+    /// </summary>
+    public SortedSet<string> HiddenLines { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Bounded FIFO ledger of itemized caravan sales completed at friendly NPC shops (saved in format 46).
+    /// </summary>
+    public List<TraderSaleEntry> TraderSales { get; } = [];
+
+    /// <summary>
+    /// Item categories permitted to be burned by Item Furnace workers or the Incinerate custom duty (default None; saved in format 46).
+    /// </summary>
+    public IncinerateCategory IncinerateCategories { get; set; } = IncinerateCategory.None;
+
+    /// <summary>
+    /// Maximum gear quality bucket (0..5) allowed to be burned by Item Furnace workers (default 1 = Shoddy; saved in format 46).
+    /// </summary>
+    public byte IncinerateMaxGrade { get; set; } = 1;
+
+    /// <summary>
+    /// Custom per-pool/category minimum reserve floors in Town Stock ("food", "medkits", "robotkits", "Weapons", "Armour", "Robotics", "Drugs", "Bags", "Other"; saved in format 46).
+    /// </summary>
+    public SortedDictionary<string, int> CategoryReserveFloors { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Custom per-item minimum reserve floors in Town Stock, keyed by item record id (saved in format 46).
+    /// </summary>
+    public SortedDictionary<string, int> ItemReserveFloors { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Maximum weapon/crossbow quality bucket (0..5) NPC caravan traders may export from Town Stock (default 5 = all; saved in format 46).
+    /// </summary>
+    public byte TraderMaxWeaponGrade { get; set; } = 5;
+
+    /// <summary>
+    /// Maximum armor quality bucket (0..5) NPC caravan traders may export from Town Stock (default 5 = all; saved in format 46).
+    /// </summary>
+    public byte TraderMaxArmourGrade { get; set; } = 5;
+
+    /// <summary>
+    /// Minimum captive headcount (1..16) required before a prisoner transfer convoy departs (default 1; saved in format 46).
+    /// </summary>
+    public int PrisonerConvoyMinBatch { get; set; } = 1;
+
+    /// <summary>
+    /// When true and an overflow prison camp is set, forward all eligible local captives immediately instead of waiting for cages to fill (saved in format 46).
+    /// </summary>
+    public bool ForwardAllPrisoners { get; set; }
+
+    /// <summary>
+    /// Appends an itemized caravan sale, merging with the tail entry when the same caravan sold the same item/grade at the same shop within 0.05 game hours.
+    /// </summary>
+    public void RecordTraderSale(TraderSaleEntry entry)
+    {
+        if (entry.Quantity <= 0) return;
+        if (TraderSales.Count > 0)
+        {
+            var last = TraderSales[^1];
+            if (last.ItemRecord == entry.ItemRecord
+                && last.GradeBucket == entry.GradeBucket
+                && last.CaravanNumber == entry.CaravanNumber
+                && last.TraderName == entry.TraderName
+                && last.ShopName == entry.ShopName
+                && last.DestinationName == entry.DestinationName
+                && last.Day == entry.Day
+                && MathF.Abs(last.Hour - entry.Hour) <= 0.05f)
+            {
+                TraderSales[^1] = last with
+                {
+                    Quantity = last.Quantity + entry.Quantity,
+                    CatsEarned = last.CatsEarned + entry.CatsEarned,
+                };
+                return;
+            }
+        }
+        TraderSales.Add(entry);
+        if (TraderSales.Count > MaxTraderSalesHistory)
+            TraderSales.RemoveRange(0, TraderSales.Count - MaxTraderSalesHistory);
+    }
+
+    /// <summary>
     /// Adds a fixed line to the news, dropping the oldest past <see cref="NewsLines"/>. Stored in English and translated when shown
     /// (<see cref="FiefdomText.ShowNews"/>).
     /// </summary>
@@ -346,9 +448,14 @@ public sealed class TownState
     public static int DayOf(double hours) => (int)Math.Floor(hours / 24);
 
     /// <summary>
-    /// Writes the state.
+    /// Writes the state in the current save format.
     /// </summary>
-    public void Write(BinaryWriter w)
+    public void Write(BinaryWriter w) => Write(w, FiefdomSystem.SaveVersion);
+
+    /// <summary>
+    /// Writes the state at save format <paramref name="version"/> (used by historical save-version unit tests).
+    /// </summary>
+    internal void Write(BinaryWriter w, int version)
     {
         w.Write(Key);
         w.Write(Open);
@@ -433,8 +540,38 @@ public sealed class TownState
         w.Write(InnPriceOverride ?? -1);
         w.Write(CiviliansJoinFights);
         w.Write(OverflowPrisonerTown);
-        w.Write(LocalResidentLife);
-        w.Write(RecruitPrisoners);
+        if (version >= 43) w.Write(LocalResidentLife);
+        if (version >= 45) w.Write(RecruitPrisoners);
+        if (version >= 46)
+        {
+            w.Write(HiddenLines.Count);
+            foreach (string line in HiddenLines) w.Write(line);
+            w.Write(TraderSales.Count);
+            foreach (var s in TraderSales)
+            {
+                w.Write(s.ItemRecord);
+                w.Write(s.ItemName);
+                w.Write(s.Quantity);
+                w.Write(s.GradeBucket);
+                w.Write(s.CatsEarned);
+                w.Write(s.TraderName);
+                w.Write(s.CaravanNumber);
+                w.Write(s.ShopName);
+                w.Write(s.DestinationName);
+                w.Write(s.Day);
+                w.Write(s.Hour);
+            }
+            w.Write((byte)IncinerateCategories);
+            w.Write(IncinerateMaxGrade);
+            w.Write(CategoryReserveFloors.Count);
+            foreach (var (k, v) in CategoryReserveFloors) { w.Write(k); w.Write(v); }
+            w.Write(ItemReserveFloors.Count);
+            foreach (var (k, v) in ItemReserveFloors) { w.Write(k); w.Write(v); }
+            w.Write(TraderMaxWeaponGrade);
+            w.Write(TraderMaxArmourGrade);
+            w.Write(PrisonerConvoyMinBatch);
+            w.Write(ForwardAllPrisoners);
+        }
     }
 
     /// <summary>
@@ -538,6 +675,32 @@ public sealed class TownState
             town.LocalResidentLife = r.ReadBoolean();
         if (version >= 45)
             town.RecruitPrisoners = r.ReadBoolean();
+        if (version >= 46)
+        {
+            for (int n = r.ReadInt32(); n > 0; n--) town.HiddenLines.Add(r.ReadString());
+            for (int n = r.ReadInt32(); n > 0; n--)
+                town.TraderSales.Add(new TraderSaleEntry(
+                    r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadByte(), r.ReadInt64(),
+                    r.ReadString(), r.ReadInt32(), r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadSingle()));
+            town.IncinerateCategories = (IncinerateCategory)r.ReadByte() & IncinerateCategory.All;
+            town.IncinerateMaxGrade = (byte)Math.Clamp((int)r.ReadByte(), 0, 5);
+            for (int n = r.ReadInt32(); n > 0; n--)
+            {
+                string ck = r.ReadString();
+                int cv = Math.Clamp(r.ReadInt32(), 0, 99999);
+                if (cv > 0) town.CategoryReserveFloors[ck] = cv;
+            }
+            for (int n = r.ReadInt32(); n > 0; n--)
+            {
+                string ik = r.ReadString();
+                int iv = Math.Clamp(r.ReadInt32(), 0, 99999);
+                if (iv > 0) town.ItemReserveFloors[ik] = iv;
+            }
+            town.TraderMaxWeaponGrade = (byte)Math.Clamp((int)r.ReadByte(), 0, 5);
+            town.TraderMaxArmourGrade = (byte)Math.Clamp((int)r.ReadByte(), 0, 5);
+            town.PrisonerConvoyMinBatch = Math.Clamp(r.ReadInt32(), 1, 16);
+            town.ForwardAllPrisoners = r.ReadBoolean();
+        }
         return town;
     }
 
@@ -594,6 +757,32 @@ public sealed class TownState
         h.Add(Meitou.Simulation.Rng.StableHash(OverflowPrisonerTown) + 106);
         h.Add(LocalResidentLife ? 108 : 107);
         h.Add(RecruitPrisoners ? 110 : 109);
+        h.Add(HiddenLines.Count + 111);
+        foreach (string line in HiddenLines) h.Add(Meitou.Simulation.Rng.StableHash(line) + 113);
+        h.Add(TraderSales.Count + 117);
+        foreach (var s in TraderSales)
+        {
+            h.Add(Meitou.Simulation.Rng.StableHash(s.ItemRecord) + 119);
+            h.Add(s.Quantity);
+            h.Add(s.GradeBucket);
+            h.Add(s.CatsEarned);
+            h.Add(Meitou.Simulation.Rng.StableHash(s.TraderName));
+            h.Add(s.CaravanNumber);
+            h.Add(Meitou.Simulation.Rng.StableHash(s.ShopName));
+            h.Add(Meitou.Simulation.Rng.StableHash(s.DestinationName));
+            h.Add(s.Day);
+            h.Add(float.IsFinite(s.Hour) ? s.Hour : 0f);
+        }
+        h.Add((int)IncinerateCategories + 123);
+        h.Add((int)IncinerateMaxGrade + 127);
+        h.Add(CategoryReserveFloors.Count + 131);
+        foreach (var (k, v) in CategoryReserveFloors) { h.Add(Meitou.Simulation.Rng.StableHash(k) + 137); h.Add(v); }
+        h.Add(ItemReserveFloors.Count + 139);
+        foreach (var (k, v) in ItemReserveFloors) { h.Add(Meitou.Simulation.Rng.StableHash(k) + 149); h.Add(v); }
+        h.Add((int)TraderMaxWeaponGrade + 151);
+        h.Add((int)TraderMaxArmourGrade + 157);
+        h.Add(PrisonerConvoyMinBatch + 163);
+        h.Add(ForwardAllPrisoners ? 167 : 169);
     }
 }
 

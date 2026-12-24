@@ -1913,3 +1913,121 @@ Your settlements ¦ Ваши поселения ¦ Vos établissements ¦ Tus as
 {1} arrived from a vanished settlement, but {2} cannot take them ({3}) ¦ {1} прибыл из исчезнувшего поселения, но {2} не может его принять ({3}) ¦ {1} est arrivé d’une colonie disparue, mais {2} ne peut pas l’accueillir ({3}) ¦ {1} llegó de un asentamiento desaparecido, pero {2} no puede recibirlo ({3}) ¦ {1}来自已消失的聚落，但{2}无法接收（{3}）
 {1} could not reach {2} and their origin settlement is gone ¦ {1} не смог добраться до {2}, а его исходное поселение исчезло ¦ {1} n’a pas pu atteindre {2} et sa colonie d’origine a disparu ¦ {1} no pudo llegar a {2} y su asentamiento de origen desapareció ¦ {1}无法抵达{2}，且原聚落已消失
 {1} could not find a road to {2} and their origin settlement is gone ¦ {1} не смог найти дорогу в {2}, а его исходное поселение исчезло ¦ {1} n’a pas trouvé la route vers {2} et sa colonie d’origine a disparu ¦ {1} no pudo encontrar el camino a {2} y su asentamiento de origen desapareció ¦ {1}找不到前往{2}的道路，且原聚落已消失
+Incinerate unwanted items ¦ Сжигать ненужные предметы ¦ Incinérer les objets indésirables ¦ Incinerar objetos no deseados ¦ 焚烧无用物品
+Incinerating items ¦ Сжигает предметы ¦ Incinère des objets ¦ Incinera objetos ¦ 正在焚烧物品
+Emptying furnace ¦ Разгружает печь ¦ Vide le fourneau ¦ Vaciando el horno ¦ 正在清空熔炉
+Furnace operator ¦ Истопник печи ¦ Opérateur du fourneau ¦ Operador del horno ¦ 熔炉操作员
+{1}: removed {2} Guard gate duty on a non-gate structure ¦ {1}: снята обязанность охраны ворот ({2}) со строения, не являющегося воротами ¦ {1} : {2} tâche de garde de porte retirée d'une structure qui n'est pas une porte ¦ {1}: se quitó la tarea de guardia de portón ({2}) de una estructura que no es un portón ¦ {1}：已从非城门建筑移除 {2} 项守门职责
+Item furnace incineration disabled ¦ Сжигание в плавильной печи отключено ¦ Incinération du fourneau désactivée ¦ Incineración del horno desactivada ¦ 物品熔炉焚烧已关闭
+Item furnace burns {1} up to {2} ¦ Печь сжигает {1} качеством до {2} ¦ Le fourneau incinère {1} jusqu'à {2} ¦ El horno incinera {1} hasta calidad {2} ¦ 物品熔炉将焚烧 {1}（最高品质 {2}）
+{1} marked as disposal box ¦ {1} отмечен как ящик для утилизации ¦ {1} marqué comme coffre de rebut ¦ {1} marcado como caja de desechos ¦ {1} 已标记为待焚烧废品箱
+{1} is no longer a disposal box ¦ {1} больше не ящик для утилизации ¦ {1} n'est plus un coffre de rebut ¦ {1} ya no es una caja de desechos ¦ {1} 不再是待焚烧废品箱
+{1} left the town guards: the new hours have no place for them ¦ {1} покинул городскую стражу: в новом расписании для него нет места ¦ {1} a quitté la garde de la ville : les nouveaux horaires ne lui laissent aucune place ¦ {1} dejó la guardia del pueblo: el nuevo horario no tiene sitio para él ¦ {1} 离开了城镇守卫：新排班没有他的岗位
+Hid job line: {1} ¦ Скрыта строка работы: {1} ¦ Poste masqué : {1} ¦ Línea de trabajo ocultada: {1} ¦ 已隐藏工作项：{1}
+Restored job line: {1} ¦ Восстановлена строка работы: {1} ¦ Poste restauré : {1} ¦ Línea de trabajo restaurada: {1} ¦ 已恢复工作项：{1}
+{1} stepped off the {2} ({3}) ¦ {1} покинул {2} ({3}) ¦ {1} a quitté {2} ({3}) ¦ {1} dejó {2} ({3}) ¦ {1} 离开了 {2}（{3}）
+Prisoner camp forwards all captives (min batch {1}) ¦ Лагерь заключённых отправляет всех пленников (мин. партия {1}) ¦ Le camp de prisonniers transfère tous les captifs (lot min. {1}) ¦ El campo de prisioneros envía a todos los cautivos (lote mín. {1}) ¦ 囚犯营转运全部俘虏（最少 {1} 人一批）
+Prisoner camp transfers on overflow (min batch {1}) ¦ Лагерь заключённых отправляет при переполнении (мин. партия {1}) ¦ Le camp de prisonniers transfère en cas de surplus (lot min. {1}) ¦ El campo de prisioneros transfiere al llenarse (lote mín. {1}) ¦ 囚犯营仅在满员时转运（最少 {1} 人一批）
+{1}{2}: Never sell turned {3} ¦ {1}{2}: режим «Не продавать» {3} ¦ {1}{2} : Ne jamais vendre {3} ¦ {1}{2}: No vender {3} ¦ {1}{2}：禁止出售已{3}
+on ¦ включён ¦ activé ¦ activado ¦ 开启
+off ¦ выключен ¦ désactivé ¦ desactivado ¦ 关闭
+{1} reserve reset to automatic ¦ Резерв для «{1}» сброшен на автоматический ¦ Réserve de {1} remise en automatique ¦ Reserva de {1} restablecida a automática ¦ {1} 的保留量已重置为自动
+{1} reserve floor set to {2} ¦ Мин. резерв для «{1}» задан: {2} ¦ Seuil minimal de réserve pour {1} fixé à {2} ¦ Reserva mínima de {1} fijada en {2} ¦ {1} 的最低保留量已设为 {2}
+Caravan max armor export quality set to {1} ¦ Макс. качество брони на вывоз караваном: {1} ¦ Qualité max. d'armure exportée par caravane : {1} ¦ Calidad máx. de armadura exportada por caravana: {1} ¦ 商队导出护甲最高品质已设为 {1}
+Caravan max weapon export quality set to {1} ¦ Макс. качество оружия на вывоз караваном: {1} ¦ Qualité max. d'arme exportée par caravane : {1} ¦ Calidad máx. de arma exportada por caravana: {1} ¦ 商队导出武器最高品质已设为 {1}
+{1} departed empty to fetch needed supplies from {2} ¦ {1} отправился порожняком за нужными припасами в {2} ¦ {1} est parti à vide chercher les provisions nécessaires à {2} ¦ {1} salió vacío para traer suministros necesarios de {2} ¦ {1} 已空车前往 {2} 采购紧缺物资
+Storage: Disposal box (furnace) ¦ Склад: ящик для утилизации (печь) ¦ Stockage : coffre de rebut (fourneau) ¦ Almacén: caja de desechos (horno) ¦ 存储：废品箱（熔炉）
+Marked as an Item Furnace disposal box (excluded from Town Stock). Change it under Disposal boxes on an Item Furnace work line. ¦ Отмечен как ящик для утилизации в плавильной печи (исключён из городского запаса). Изменяется в разделе ящиков для утилизации у строки плавильной печи. ¦ Marqué comme coffre de rebut pour le fourneau (exclu du stock de la ville). Modifiable sous Coffres de rebut sur la ligne du fourneau. ¦ Marcada como caja de desechos del horno (excluida del stock del pueblo). Cámbiala en Cajas de desechos de la línea del horno. ¦ 已标记为物品熔炉废品箱（不计入城镇库存）。可在物品熔炉工作项的废品箱选项中更改。
+Never sell is On: cooks, workers, and porters can still use this container, and its items still count toward town reserves, but Buy town surplus, Caravan Traders, and outgoing surplus exports will never take from it. Press to allow selling surplus from it. ¦ «Не продавать» включено: повара, рабочие и носильщики всё равно могут брать отсюда вещи, и они учитываются в резерве города, но скупка излишков, торговые караваны и вывоз излишков никогда не возьмут из этого ящика. Нажмите, чтобы разрешить продажу излишков. ¦ Ne jamais vendre est activé : cuisiniers, ouvriers et porteurs peuvent encore utiliser ce coffre et son contenu compte dans les réserves, mais l'achat de surplus, les caravanes et les exports n'y puiseront jamais. Cliquez pour autoriser la vente. ¦ No vender está activado: cocineros, trabajadores y porteadores siguen pudiendo usar esta caja y cuenta para las reservas, pero la compra de excedentes, caravanas y exportaciones nunca sacarán de ella. Pulsa para permitir vender excedentes. ¦ 禁止出售已开启：厨师、工人和搬运工仍可使用此容器，其中物品也计入城镇保留量，但收购多余物资、商队交易和多余物资出口绝不会从中取货。点击可允许出售其中多余物品。
+Never sell is Off: extra items in this container above town reserves may be sold by merchants or exported by caravans. Press to keep this container off sales and exports while leaving it usable by town workers. ¦ «Не продавать» выключено: излишки сверх резерва города из этого ящика могут продавать торговцы и вывозить караваны. Нажмите, чтобы защитить ящик от продаж и вывоза, оставив доступ рабочим. ¦ Ne jamais vendre est désactivé : les objets en surplus au-dessus des réserves peuvent être vendus ou exportés. Cliquez pour exclure ce coffre des ventes tout en le laissant utilisable par les ouvriers. ¦ No vender está desactivado: los excedentes sobre las reservas pueden venderse o exportarse. Pulsa para excluir esta caja de ventas y exportaciones dejándola usable para los trabajadores. ¦ 禁止出售已关闭：高于城镇保留量的多余物品可能被商人收购或商队出口。点击可将此容器排除在出售与出口之外，同时仍供城镇工人使用。
+Never sell: On ¦ Не продавать: Вкл ¦ Ne pas vendre : Oui ¦ No vender: Sí ¦ 禁止出售：开
+Never sell: Off ¦ Не продавать: Выкл ¦ Ne pas vendre : Non ¦ No vender: No ¦ 禁止出售：关
+Max Incinerator Gear Quality ¦ Макс. качество снаряжения для печи ¦ Qualité max. d'équipement à incinérer ¦ Calidad máx. de equipo para incinerar ¦ 熔炉焚烧装备最高品质
+Lowest tier only ¦ Только низший уровень ¦ Qualité minimale uniquement ¦ Solo el nivel más bajo ¦ 仅限最低等级
+Up to {1} ¦ До {1} ¦ Jusqu'à {1} ¦ Hasta {1} ¦ 最高至 {1}
+Item Furnace Disposal Boxes ¦ Ящики для утилизации (печь) ¦ Coffres de rebut du fourneau ¦ Cajas de desechos del horno ¦ 物品熔炉废品箱
+Disposal box (excluded from Town Stock) ¦ Ящик для утилизации (вне запаса города) ¦ Coffre de rebut (exclu du stock de la ville) ¦ Caja de desechos (excluida del stock) ¦ 废品箱（不计入城镇库存）
+Normal container ¦ Обычный контейнер ¦ Conteneur normal ¦ Contenedor normal ¦ 普通容器
+Category Reserve Floors ¦ Мин. резервы по категориям ¦ Seuils de réserve par catégorie ¦ Reservas mínimas por categoría ¦ 分类保留下限
+Floor: >= {1} ¦ Мин.: >= {1} ¦ Seuil : >= {1} ¦ Mín.: >= {1} ¦ 下限：>= {1}
+Auto (town needs) ¦ Авто (нужды города) ¦ Auto (besoins de la ville) ¦ Auto (necesidades del pueblo) ¦ 自动（按城镇需求）
+Set Reserve Floor ¦ Задать мин. резерв ¦ Définir le seuil de réserve ¦ Fijar reserva mínima ¦ 设置保留下限
+Auto (use town needs) ¦ Авто (по нуждам города) ¦ Auto (besoins de la ville) ¦ Auto (usar necesidades) ¦ 自动（使用城镇需求）
+Clear custom minimum floor ¦ Сбросить свой минимальный резерв ¦ Effacer le seuil minimal personnalisé ¦ Borrar el mínimo personalizado ¦ 清除自定义保留下限
+Set to {1} ¦ Задать {1} ¦ Fixer à {1} ¦ Fijar en {1} ¦ 设为 {1}
+Keep {1} ¦ Держать {1} ¦ Garder {1} ¦ Guardar {1} ¦ 保留 {1}
+Never sell or export below {1} ¦ Не продавать и не вывозить ниже {1} ¦ Ne jamais vendre ni exporter en dessous de {1} ¦ No vender ni exportar por debajo de {1} ¦ 低于 {1} 时绝不出售或出口
+Max Caravan Weapon Quality ¦ Макс. качество оружия каравана ¦ Qualité max. des armes de caravane ¦ Calidad máx. de armas de caravana ¦ 商队武器最高品质
+All weapon grades allowed ¦ Разрешено оружие любого качества ¦ Toutes les qualités d'armes autorisées ¦ Se permiten todas las calidades de arma ¦ 允许出口所有品质武器
+Max Caravan Armor Quality ¦ Макс. качество брони каравана ¦ Qualité max. des armures de caravane ¦ Calidad máx. de armaduras de caravana ¦ 商队护甲最高品质
+All armor grades allowed ¦ Разрешена броня любого качества ¦ Toutes les qualités d'armures autorisées ¦ Se permiten todas las calidades de armadura ¦ 允许出口所有品质护甲
+Prisoner Camp Mode ¦ Режим лагеря заключённых ¦ Mode du camp de prisonniers ¦ Modo del campo de prisioneros ¦ 囚犯营模式
+Overflow only ¦ Только переполнение ¦ Surplus uniquement ¦ Solo excedente ¦ 仅满员转运
+Overflow only v ¦ Только переполнение v ¦ Surplus uniquement v ¦ Solo excedente v ¦ 仅满员转运 v
+Keep local cages until nearly full (<=1 free) ¦ Держать в местных клетках, пока не останется <=1 свободной ¦ Garder les captifs jusqu'à ce qu'il reste <=1 cage libre ¦ Mantener en jaulas locales hasta quedar <=1 libre ¦ 留在本地笼中直到仅剩不超过1个空笼
+Forward all captives ¦ Отправлять всех пленников ¦ Transférer tous les captifs ¦ Enviar a todos los cautivos ¦ 转运全部俘虏
+Continuously send eligible prisoners and slaves to camp ¦ Постоянно отправлять подходящих пленников и рабов в лагерь ¦ Envoyer en continu les prisonniers et esclaves éligibles au camp ¦ Enviar continuamente prisioneros y esclavos elegibles al campo ¦ 持续将符合条件的囚犯和奴隶送往囚犯营
+Prisoner Convoy Minimum Batch ¦ Мин. партия конвоя пленников ¦ Lot minimal du convoi de prisonniers ¦ Lote mínimo del convoy de prisioneros ¦ 囚犯押运最少人数
+{1} captive(s) ¦ {1} пленн. ¦ {1} captif(s) ¦ {1} cautivo(s) ¦ {1} 名俘虏
+{1} captive(s) v ¦ {1} пленн. v ¦ {1} captif(s) v ¦ {1} cautivo(s) v ¦ {1} 名俘虏 v
+Depart as soon as 1 captive is ready ¦ Выступать, как только готов 1 пленник ¦ Partir dès qu'un captif est prêt ¦ Partir en cuanto haya 1 cautivo listo ¦ 只要有 1 名俘虏就立即出发
+Wait for at least {1} captives and {2} free cages ¦ Ждать минимум {1} пленников и {2} свободных клеток ¦ Attendre au moins {1} captifs et {2} cages libres ¦ Esperar al menos {1} cautivos y {2} jaulas libres ¦ 等待至少 {1} 名俘虏和 {2} 个空笼
+Categories ({1}) v ¦ Категории ({1}) v ¦ Catégories ({1}) v ¦ Categorías ({1}) v ¦ 分类 ({1}) v
+Category floors v ¦ Резервы категорий v ¦ Seuils catégories v ¦ Mín. categorías v ¦ 分类下限 v
+Edit minimum Town Stock reserve floors by pool or goods category ¦ Настроить минимальные резервы городского запаса по категориям товаров ¦ Modifier les seuils minimaux de réserve du stock par catégorie ¦ Editar las reservas mínimas del stock por categoría ¦ 按库存池或货物分类设置最低城镇保留量
+FLOOR ¦ МИН. ¦ SEUIL ¦ MÍN. ¦ 下限
+Auto ¦ Авто ¦ Auto ¦ Auto ¦ 自动
+Auto reserve: {1} | Custom floor: {2} | Never-sell boxes: {3} ¦ Авторезерв: {1} | Свой минимум: {2} | Ящики «Не продавать»: {3} ¦ Réserve auto : {1} | Seuil perso : {2} | Coffres protégés : {3} ¦ Reserva auto: {1} | Mínimo propio: {2} | Cajas no venta: {3} ¦ 自动保留：{1} | 自定义下限：{2} | 禁止出售箱：{3}
+Set custom minimum reserve floor for {1} ¦ Задать свой минимальный резерв для {1} ¦ Définir le seuil minimal personnalisé pour {1} ¦ Fijar reserva mínima personalizada para {1} ¦ 设置自定义最低保留量：{1}
+When local cages fill up (or always in dedicated mode), escort prisoners and slaves to this sister town whenever it has free cages. ¦ Когда местные клетки заполнятся (или всегда в режиме прямой отправки), конвоировать пленников и рабов в этот дружественный город, если там есть свободные клетки. ¦ Lorsque les cages locales sont pleines (ou toujours en mode dédié), escorter prisonniers et esclaves vers cette ville sœur s'il reste des cages libres. ¦ Cuando las jaulas locales se llenen (o siempre en modo dedicado), escoltar prisioneros y esclavos a esta ciudad hermana si tiene jaulas libres. ¦ 当本地笼子快满时（或在全量转运模式下始终如此），只要该姐妹城镇有空笼，就将囚犯和奴隶押送过去。
+Prisoner camp mode ¦ Режим лагеря ¦ Mode du camp ¦ Modo del campo ¦ 囚犯营模式
+Overflow only waits until local cages are nearly full; Forward all sends eligible captives continuously. ¦ «Только переполнение» ждёт заполнения местных клеток; «Отправлять всех» высылает подходящих пленников постоянно. ¦ Surplus uniquement attend que les cages soient presque pleines ; Tout transférer envoie les captifs en continu. ¦ Solo excedente espera a llenar las jaulas; Enviar todos manda cautivos elegibles continuamente. ¦ 仅满员转运会等到本地笼子快满；全量转运会持续送出符合条件的俘虏。
+Forward all ¦ Отправлять всех ¦ Tout transférer ¦ Enviar todos ¦ 全部转运
+Forward all v ¦ Отправлять всех v ¦ Tout transférer v ¦ Enviar todos v ¦ 全部转运 v
+Convoy minimum batch ¦ Мин. партия конвоя ¦ Lot min. du convoi ¦ Lote mín. del convoy ¦ 押运最少人数
+Wait until at least this many eligible captives and free destination cages are ready before launching a prisoner convoy. ¦ Ждать, пока наберётся хотя бы столько подходящих пленников и свободных клеток в месте назначения, прежде чем отправлять конвой. ¦ Attendre au moins ce nombre de captifs éligibles et de cages libres à destination avant de lancer le convoi. ¦ Esperar al menos este número de cautivos elegibles y jaulas libres en destino antes de lanzar el convoy. ¦ 至少凑齐这么多名符合条件的俘虏和目的地空笼后才派出押运队。
+Hidden ({1}) ¦ Скрыто ({1}) ¦ Masqués ({1}) ¦ Ocultos ({1}) ¦ 已隐藏 ({1})
+Hide hidden job lines again ¦ Снова скрыть скрытые работы ¦ Masquer à nouveau les postes cachés ¦ Ocultar de nuevo los trabajos ocultos ¦ 再次隐藏已隐藏的工作项
+Show hidden job lines so you can restore them ¦ Показать скрытые работы, чтобы можно было их вернуть ¦ Afficher les postes masqués pour les restaurer ¦ Mostrar los trabajos ocultos para restaurarlos ¦ 显示已隐藏的工作项以便恢复
+Show job ¦ Показать работу ¦ Afficher le poste ¦ Mostrar trabajo ¦ 显示工作
+Hide job ¦ Скрыть работу ¦ Masquer le poste ¦ Ocultar trabajo ¦ 隐藏工作
+Restore this job line to the Work tab and allow automatic staffing again ¦ Вернуть эту работу на вкладку «Работа» и снова разрешить автоназначение ¦ Restaurer ce poste dans l'onglet Travail et réactiver le remplissage auto ¦ Restaurar este trabajo en la pestaña Trabajo y reactivar el personal automático ¦ 将此工作项恢复到工作页并重新允许自动补员
+Hide this job line from the Work tab and pause automatic staffing for it ¦ Скрыть эту работу со вкладки «Работа» и остановить автоназначение на неё ¦ Masquer ce poste dans l'onglet Travail et suspendre le remplissage auto ¦ Ocultar este trabajo de la pestaña Trabajo y pausar el personal automático ¦ 从工作页隐藏此工作项并暂停自动补员
+When On, this merchant buys extra items from Fiefdom Town stock (after town reserves and Never sell boxes are held back). Unstaffed base game Shop stock containers are separate. ¦ Когда включено, торговец скупает излишки из городского запаса Fiefdom (за вычетом резервов и ящиков «Не продавать»). Контейнеры Shop stock базовой игры без продавцов работают отдельно. ¦ Activé, ce marchand achète les surplus du stock de la ville Fiefdom (hors réserves et coffres protégés). Les conteneurs Shop stock du jeu de base sans vendeur sont séparés. ¦ Si está activado, este mercader compra excedentes del stock del pueblo de Fiefdom (descontando reservas y cajas No vender). Los contenedores Shop stock del juego base sin tendero van aparte. ¦ 开启后，该商人会从 Fiefdom 城镇库存收购多余物资（扣除保留量和禁止出售箱后）。无人看管的原版商店库存容器独立运作。
+Max weapon: {1} v ¦ Макс. оружие: {1} v ¦ Arme max. : {1} v ¦ Arma máx.: {1} v ¦ 武器上限：{1} v
+Maximum weapon/crossbow quality NPC caravan traders may export from Town Stock ¦ Максимальное качество оружия и арбалетов, которое караваны могут вывозить из городского запаса ¦ Qualité maximale des armes et arbalètes que les caravanes peuvent exporter ¦ Calidad máxima de armas y ballestas que las caravanas pueden exportar ¦ 商队可从城镇库存出口的武器和弩最高品质
+Max armor: {1} v ¦ Макс. броня: {1} v ¦ Armure max. : {1} v ¦ Armadura máx.: {1} v ¦ 护甲上限：{1} v
+Maximum armor quality NPC caravan traders may export from Town Stock ¦ Максимальное качество брони, которое караваны могут вывозить из городского запаса ¦ Qualité maximale des armures que les caravanes peuvent exporter ¦ Calidad máxima de armaduras que las caravanas pueden exportar ¦ 商队可从城镇库存出口的护甲最高品质
+Places a shift: unlimited ¦ Мест в смену: без ограничений ¦ Places par quart : illimité ¦ Puestos por turno: sin límite ¦ 每班岗位数：不限
+Sales history ({1}) {2} ¦ История продаж ({1}) {2} ¦ Historique des ventes ({1}) {2} ¦ Historial de ventas ({1}) {2} ¦ 销售记录 ({1}) {2}
+Clear history ¦ Очистить историю ¦ Effacer ¦ Borrar historial ¦ 清空记录
+No caravan sales recorded yet. ¦ Продажи караванов ещё не записаны. ¦ Aucune vente de caravane enregistrée. ¦ Aún no hay ventas de caravana. ¦ 尚无商队销售记录。
+No matching sales. ¦ Нет подходящих продаж. ¦ Aucune vente correspondante. ¦ No hay ventas coincidentes. ¦ 没有匹配的销售记录。
+INCINERATOR FILTERS ¦ ФИЛЬТРЫ ПЕЧИ ¦ FILTRES DU FOURNEAU ¦ FILTROS DEL HORNO ¦ 熔炉筛选
+Empties finished Raw Iron first, then burns matching items from disposal boxes or loose ground. Food, kits, ammo, uniforms, and blueprints stay safe. ¦ Сначала выгружает готовое сырое железо, затем сжигает подходящие вещи из ящиков утилизации или с земли. Еда, наборы, болты, форма и чертежи остаются в безопасности. ¦ Vide d'abord le fer brut fini, puis brûle les objets correspondants des coffres de rebut ou du sol. Nourriture, kits, munitions, uniformes et plans restent intacts. ¦ Primero vacía el hierro en bruto terminado y luego quema los objetos coincidentes de cajas de desechos o del suelo. Comida, kits, munición, uniformes y planos quedan a salvo. ¦ 先清空成品生铁，再焚烧废品箱或地面上的匹配物品。食物、医疗与维修包、弹药、制服和蓝图都会安全保留。
+Limbs ¦ Протезы ¦ Membres ¦ Prótesis ¦ 义肢
+Clutter ¦ Хлам ¦ Bric-à-brac ¦ Trastos ¦ 杂物
+Max quality: ¦ Макс. качество: ¦ Qualité max. : ¦ Calidad máx.: ¦ 最高品质：
+Disposal boxes: none v ¦ Ящики утилизации: нет v ¦ Coffres de rebut : aucun v ¦ Cajas de desechos: ninguna v ¦ 废品箱：无 v
+Disposal boxes: {1} selected v ¦ Ящики утилизации: выбрано {1} v ¦ Coffres de rebut : {1} sélectionné(s) v ¦ Cajas de desechos: {1} elegida(s) v ¦ 废品箱：已选 {1} 个 v
+Designate containers excluded from normal Town Stock for burning ¦ Выберите контейнеры, исключённые из городского запаса, для сжигания ¦ Désigner les conteneurs exclus du stock normal pour incinération ¦ Designar contenedores excluidos del stock normal para incinerar ¦ 指定不计入常规城镇库存的待焚烧容器
+Rusted / Basic ¦ Ржавое / базовое ¦ Rouillé / Basique ¦ Oxidado / Básico ¦ 生锈 / 基础
+Shoddy ¦ Грубое ¦ Bâclé ¦ Chapucero ¦ 粗制
+Standard ¦ Обычное ¦ Standard ¦ Estándar ¦ 标准
+High ¦ Высокое ¦ Supérieur ¦ Alto ¦ 高级
+Specialist / Catun ¦ Мастерское / Катун ¦ Spécialiste / Catun ¦ Especialista / Catun ¦ 专家 / 卡顿
+Masterwork / Edge ¦ Шедевр / Эдж ¦ Chef-d'œuvre / Edge ¦ Obra maestra / Edge ¦ 杰作 / 刃锋
+Rusted / Basic v ¦ Ржавое / базовое v ¦ Rouillé / Basique v ¦ Oxidado / Básico v ¦ 生锈 / 基础 v
+Shoddy v ¦ Грубое v ¦ Bâclé v ¦ Chapucero v ¦ 粗制 v
+Standard v ¦ Обычное v ¦ Standard v ¦ Estándar v ¦ 标准 v
+High v ¦ Высокое v ¦ Supérieur v ¦ Alto v ¦ 高级 v
+Specialist / Catun v ¦ Мастерское / Катун v ¦ Spécialiste / Catun v ¦ Especialista / Catun v ¦ 专家 / 卡顿 v
+Masterwork / Edge v ¦ Шедевр / Эдж v ¦ Chef-d'œuvre / Edge v ¦ Obra maestra / Edge v ¦ 杰作 / 刃锋 v
+Food / Meals ¦ Еда и рационы ¦ Nourriture / Repas ¦ Comida / Raciones ¦ 食物 / 餐食
+First Aid Kits ¦ Аптечки ¦ Trousses de secours ¦ Botiquines ¦ 急救包
+Robot Repair Kits ¦ Ремнаборы для роботов ¦ Kits de réparation ¦ Kits de reparación ¦ 机器人维修包
+Item Furnace ¦ Плавильная печь ¦ Fourneau à objets ¦ Horno de objetos ¦ 物品熔炉
+{1}x {2}{3} · {4}c ¦ {1}x {2}{3} · {4} к. ¦ {1}x {2}{3} · {4} c. ¦ {1}x {2}{3} · {4} c. ¦ {1}x {2}{3} · {4}开币
+{1} · {2}, {3} · D{4} {5}h ¦ {1} · {2}, {3} · Д{4} {5}ч ¦ {1} · {2}, {3} · J{4} {5}h ¦ {1} · {2}, {3} · D{4} {5}h ¦ {1} · {2}, {3} · 第{4}天 {5}时
+hidden ¦ скрыто ¦ masqué ¦ oculto ¦ 已隐藏
+runs automatically ¦ работает автоматически ¦ fonctionne automatiquement ¦ funciona automáticamente ¦ 自动运行

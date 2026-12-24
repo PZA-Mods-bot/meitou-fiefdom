@@ -34,6 +34,7 @@ public enum CustomDutyKind : byte
     TownFarming = 23,
     Rest = 24,
     Butcher = 25,
+    Incinerate = 26,
 }
 
 /// <summary>
@@ -86,6 +87,7 @@ public sealed record CustomDuty(CustomDutyKind Kind, string Site = "", int Offer
         CustomDutyKind.TownFarming => "Farm crops (all farms)",
         CustomDutyKind.Rest => "Rest (sit on chair)",
         CustomDutyKind.Butcher => "Butcher (loot animals)",
+        CustomDutyKind.Incinerate => "Incinerate unwanted items",
         _ => kind.ToString(),
     };
 
@@ -106,6 +108,7 @@ public sealed record CustomDuty(CustomDutyKind Kind, string Site = "", int Offer
         CustomDutyKind.DeliverMeals,
         CustomDutyKind.TidyItems,
         CustomDutyKind.Butcher,
+        CustomDutyKind.Incinerate,
         CustomDutyKind.Jailor,
         CustomDutyKind.CorpseDisposal,
         CustomDutyKind.TownPatrol,

@@ -14,7 +14,8 @@ sealed partial class FiefdomUi
         string SubLabel = "",
         string Group = "",
         bool Selected = false,
-        bool Alert = false);
+        bool Alert = false,
+        string SearchExtra = "");
 
     sealed class DropdownState
     {
@@ -83,7 +84,8 @@ sealed partial class FiefdomUi
             var o = options[i];
             if (o.Label.Contains(q, StringComparison.OrdinalIgnoreCase)
                 || (o.SubLabel.Length > 0 && o.SubLabel.Contains(q, StringComparison.OrdinalIgnoreCase))
-                || (o.Group.Length > 0 && o.Group.Contains(q, StringComparison.OrdinalIgnoreCase)))
+                || (o.Group.Length > 0 && o.Group.Contains(q, StringComparison.OrdinalIgnoreCase))
+                || (o.SearchExtra.Length > 0 && o.SearchExtra.Contains(q, StringComparison.OrdinalIgnoreCase)))
             {
                 result.Add(o);
             }
@@ -397,7 +399,7 @@ sealed partial class FiefdomUi
                         if (p.Id.IsNone || p.Status != ResidentStatus.Normal) continue;
                         string desc = p.Post.Length > 0 ? p.Post : "Idle";
                         if (p.Tag.Length > 0) desc = $"{p.Tag} · {desc}";
-                        list.Add(new DropdownOption(IdText(p.Id), p.Name, desc, Selected: p.Id == tv.StewardId));
+                        list.Add(new DropdownOption(IdText(p.Id), p.Name, desc, Selected: p.Id == tv.StewardId, SearchExtra: p.EffectiveRawName));
                     }
                     return list;
                 }, (tv, picked) =>
@@ -419,7 +421,7 @@ sealed partial class FiefdomUi
                         if (p.Id.IsNone || p.Status != ResidentStatus.Normal) continue;
                         string desc = p.Post.Length > 0 ? p.Post : "Idle";
                         if (p.Tag.Length > 0) desc = $"{p.Tag} · {desc}";
-                        list.Add(new DropdownOption(IdText(p.Id), p.Name, desc, Selected: p.Id == tv.CaptainId));
+                        list.Add(new DropdownOption(IdText(p.Id), p.Name, desc, Selected: p.Id == tv.CaptainId, SearchExtra: p.EffectiveRawName));
                     }
                     return list;
                 }, (tv, picked) =>
@@ -713,7 +715,7 @@ sealed partial class FiefdomUi
                                 _ => true,
                             };
                             if (!ok) continue;
-                            list.Add(new DropdownOption($"p:{i}", p.Name, p.Tag));
+                            list.Add(new DropdownOption($"p:{i}", p.Name, p.Tag, SearchExtra: p.EffectiveRawName));
                         }
                     }
                     return list;
@@ -864,6 +866,126 @@ sealed partial class FiefdomUi
                 }, showSearch: false, requiresManage: true);
                 break;
             }
+
+            case "incinerate-grade":
+                OpenDropdown("incinerate-grade", "Max Incinerator Gear Quality", 320f, tv =>
+                [
+                    .. Enumerable.Range(0, 6).Select(g => new DropdownOption(
+                        g.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        FiefdomSystem.GradeBucketLabel((byte)g),
+                        g == 0 ? "Lowest tier only" : FiefdomText.T($"Up to {FiefdomSystem.GradeBucketLabel((byte)g)}"),
+                        Selected: tv.IncinerateMaxGrade == g)),
+                ], (tv, picked) =>
+                    Send(new SetIncinerateFilter(tv.Number, tv.IncinerateCategories, (byte)Math.Clamp(Number(picked), 0, 5)) { Tick = 0 }),
+                showSearch: false, requiresManage: true);
+                break;
+
+            case "disposal-boxes":
+                OpenDropdown("disposal-boxes", "Item Furnace Disposal Boxes", 400f, tv =>
+                {
+                    var list = new List<DropdownOption>(tv.DisposalBoxes.Count);
+                    foreach (var db in tv.DisposalBoxes)
+                    {
+                        list.Add(new DropdownOption(
+                            db.SiteId,
+                            $"{(db.IsDisposal ? "[x] " : "[ ] ")}{db.Name}",
+                            db.IsDisposal ? "Disposal box (excluded from Town Stock)" : "Normal container",
+                            Selected: db.IsDisposal));
+                    }
+                    return list;
+                }, (tv, picked) => Send(new ToggleDisposalBox(tv.Number, picked) { Tick = 0 }),
+                showSearch: true, keepOpenOnPick: true, requiresManage: true);
+                break;
+
+            case "reserve-cat":
+                OpenDropdown("reserve-cat", "Category Reserve Floors", 360f, tv =>
+                {
+                    var list = new List<DropdownOption>(FiefdomSystem.AllReserveCategoryKeys.Length);
+                    foreach (string ck in FiefdomSystem.AllReserveCategoryKeys)
+                    {
+                        int cur = tv.CategoryReserveFloors.GetValueOrDefault(ck);
+                        list.Add(new DropdownOption(ck, FiefdomSystem.ReserveCategoryDisplayLabel(ck),
+                            cur > 0 ? FiefdomText.T($"Floor: >= {cur}") : "Auto (town needs)", Selected: cur > 0));
+                    }
+                    return list;
+                }, (tv, picked) => OpenFiefdomDropdown(tv, $"reserve-floor:c:{picked}"),
+                showSearch: false, requiresManage: true);
+                break;
+
+            case "reserve-floor":
+            {
+                int sep = sub.IndexOf(':');
+                if (sep <= 0 || sep + 1 >= sub.Length) break;
+                bool isCat = sub[..sep] == "c";
+                string key = sub[(sep + 1)..];
+                OpenDropdown($"reserve-floor:{sub}", "Set Reserve Floor", 320f, tv =>
+                {
+                    int cur = isCat
+                        ? tv.CategoryReserveFloors.GetValueOrDefault(key)
+                        : (tv.StockReserves.FirstOrDefault(r => !r.IsCategory && r.Key == key)?.CustomFloor ?? 0);
+                    var list = new List<DropdownOption>
+                    {
+                        new("0", "Auto (use town needs)", "Clear custom minimum floor", Selected: cur == 0),
+                    };
+                    if (cur > 0)
+                    {
+                        list.Add(new DropdownOption(Math.Max(0, cur - 10).ToString(), "-10", FiefdomText.T($"Set to {Math.Max(0, cur - 10)}")));
+                        list.Add(new DropdownOption(Math.Max(0, cur - 1).ToString(), "-1", FiefdomText.T($"Set to {Math.Max(0, cur - 1)}")));
+                        list.Add(new DropdownOption(Math.Min(99999, cur + 1).ToString(), "+1", FiefdomText.T($"Set to {Math.Min(99999, cur + 1)}")));
+                        list.Add(new DropdownOption(Math.Min(99999, cur + 10).ToString(), "+10", FiefdomText.T($"Set to {Math.Min(99999, cur + 10)}")));
+                    }
+                    foreach (int preset in new[] { 5, 10, 25, 50, 100, 250, 500, 1000 })
+                        list.Add(new DropdownOption(preset.ToString(), FiefdomText.T($"Keep {preset}"), FiefdomText.T($"Never sell or export below {preset}"), Selected: cur == preset));
+                    return list;
+                }, (tv, picked) => Send(new SetReserveFloor(tv.Number, isCat, key, Math.Clamp(Number(picked), 0, 99999)) { Tick = 0 }),
+                showSearch: false, requiresManage: true);
+                break;
+            }
+
+            case "trader-wep-grade":
+                OpenDropdown("trader-wep-grade", "Max Caravan Weapon Quality", 320f, tv =>
+                [
+                    .. Enumerable.Range(0, 6).Select(g => new DropdownOption(
+                        g.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        FiefdomSystem.GradeBucketLabel((byte)g),
+                        g == 5 ? "All weapon grades allowed" : FiefdomText.T($"Up to {FiefdomSystem.GradeBucketLabel((byte)g)}"),
+                        Selected: tv.TraderMaxWeaponGrade == g)),
+                ], (tv, picked) => Send(new SetTraderQualityCap(tv.Number, false, (byte)Math.Clamp(Number(picked), 0, 5)) { Tick = 0 }),
+                showSearch: false, requiresManage: true);
+                break;
+
+            case "trader-arm-grade":
+                OpenDropdown("trader-arm-grade", "Max Caravan Armor Quality", 320f, tv =>
+                [
+                    .. Enumerable.Range(0, 6).Select(g => new DropdownOption(
+                        g.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        FiefdomSystem.GradeBucketLabel((byte)g),
+                        g == 5 ? "All armor grades allowed" : FiefdomText.T($"Up to {FiefdomSystem.GradeBucketLabel((byte)g)}"),
+                        Selected: tv.TraderMaxArmourGrade == g)),
+                ], (tv, picked) => Send(new SetTraderQualityCap(tv.Number, true, (byte)Math.Clamp(Number(picked), 0, 5)) { Tick = 0 }),
+                showSearch: false, requiresManage: true);
+                break;
+
+            case "prison-camp-mode":
+                OpenDropdown("prison-camp-mode", "Prisoner Camp Mode", 360f, tv =>
+                [
+                    new("0", "Overflow only", "Keep local cages until nearly full (<=1 free)", Selected: !tv.ForwardAllPrisoners),
+                    new("1", "Forward all captives", "Continuously send eligible prisoners and slaves to camp", Selected: tv.ForwardAllPrisoners),
+                ], (tv, picked) => Send(new SetPrisonerConvoyRules(tv.Number, tv.PrisonerConvoyMinBatch, picked == "1") { Tick = 0 }),
+                showSearch: false, requiresManage: true);
+                break;
+
+            case "prison-convoy-batch":
+                OpenDropdown("prison-convoy-batch", "Prisoner Convoy Minimum Batch", 340f, tv =>
+                [
+                    .. new[] { 1, 2, 3, 4, 6, 8, 12, 16 }.Select(b => new DropdownOption(
+                        b.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        FiefdomText.T($"{b} captive(s)"),
+                        b == 1 ? "Depart as soon as 1 captive is ready" : FiefdomText.T($"Wait for at least {b} captives and {b} free cages"),
+                        Selected: tv.PrisonerConvoyMinBatch == b)),
+                ], (tv, picked) => Send(new SetPrisonerConvoyRules(tv.Number, Math.Clamp(Number(picked), 1, 16), tv.ForwardAllPrisoners) { Tick = 0 }),
+                showSearch: false, requiresManage: true);
+                break;
         }
     }
 

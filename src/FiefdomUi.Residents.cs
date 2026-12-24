@@ -193,6 +193,7 @@ sealed partial class FiefdomUi
                     _ => working ? "working" : "idle",
                 };
                 if (q.Length > 0 && !p.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    && !p.EffectiveRawName.Contains(q, StringComparison.OrdinalIgnoreCase)
                     && !p.Post.Contains(q, StringComparison.OrdinalIgnoreCase)
                     && !p.Tag.Contains(q, StringComparison.OrdinalIgnoreCase)
                     && !p.Activity.Contains(q, StringComparison.OrdinalIgnoreCase)

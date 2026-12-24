@@ -839,6 +839,7 @@ public sealed partial class FiefdomSystem
         StepMerchants(world);
         StepRunners(world);
         StepButchers(world);
+        StepIncinerators(world);
         StepMedics(world);
         StepTownBedHealing(world);
         StepGuardPatrols(world);

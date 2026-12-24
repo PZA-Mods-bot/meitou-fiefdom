@@ -5307,3 +5307,357 @@ msgstr "{1} не смог добраться до {2}, а его исходно�
 
 msgid "{1} could not find a road to {2} and their origin settlement is gone"
 msgstr "{1} не смог найти дорогу в {2}, а его исходное поселение исчезло"
+
+msgid "Incinerate unwanted items"
+msgstr "Сжигать ненужные предметы"
+
+msgid "Incinerating items"
+msgstr "Сжигает предметы"
+
+msgid "Emptying furnace"
+msgstr "Разгружает печь"
+
+msgid "Furnace operator"
+msgstr "Истопник печи"
+
+msgid "{1}: removed {2} Guard gate duty on a non-gate structure"
+msgstr "{1}: снята обязанность охраны ворот ({2}) со строения, не являющегося воротами"
+
+msgid "Item furnace incineration disabled"
+msgstr "Сжигание в плавильной печи отключено"
+
+msgid "Item furnace burns {1} up to {2}"
+msgstr "Печь сжигает {1} качеством до {2}"
+
+msgid "{1} marked as disposal box"
+msgstr "{1} отмечен как ящик для утилизации"
+
+msgid "{1} is no longer a disposal box"
+msgstr "{1} больше не ящик для утилизации"
+
+msgid "{1} left the town guards: the new hours have no place for them"
+msgstr "{1} покинул городскую стражу: в новом расписании для него нет места"
+
+msgid "Hid job line: {1}"
+msgstr "Скрыта строка работы: {1}"
+
+msgid "Restored job line: {1}"
+msgstr "Восстановлена строка работы: {1}"
+
+msgid "{1} stepped off the {2} ({3})"
+msgstr "{1} покинул {2} ({3})"
+
+msgid "Prisoner camp forwards all captives (min batch {1})"
+msgstr "Лагерь заключённых отправляет всех пленников (мин. партия {1})"
+
+msgid "Prisoner camp transfers on overflow (min batch {1})"
+msgstr "Лагерь заключённых отправляет при переполнении (мин. партия {1})"
+
+msgid "{1}{2}: Never sell turned {3}"
+msgstr "{1}{2}: режим «Не продавать» {3}"
+
+msgid "on"
+msgstr "включён"
+
+msgid "off"
+msgstr "выключен"
+
+msgid "{1} reserve reset to automatic"
+msgstr "Резерв для «{1}» сброшен на автоматический"
+
+msgid "{1} reserve floor set to {2}"
+msgstr "Мин. резерв для «{1}» задан: {2}"
+
+msgid "Caravan max armor export quality set to {1}"
+msgstr "Макс. качество брони на вывоз караваном: {1}"
+
+msgid "Caravan max weapon export quality set to {1}"
+msgstr "Макс. качество оружия на вывоз караваном: {1}"
+
+msgid "{1} departed empty to fetch needed supplies from {2}"
+msgstr "{1} отправился порожняком за нужными припасами в {2}"
+
+msgid "Storage: Disposal box (furnace)"
+msgstr "Склад: ящик для утилизации (печь)"
+
+msgid "Marked as an Item Furnace disposal box (excluded from Town Stock). Change it under Disposal boxes on an Item Furnace work line."
+msgstr "Отмечен как ящик для утилизации в плавильной печи (исключён из городского запаса). Изменяется в разделе ящиков для утилизации у строки плавильной печи."
+
+msgid "Never sell is On: cooks, workers, and porters can still use this container, and its items still count toward town reserves, but Buy town surplus, Caravan Traders, and outgoing surplus exports will never take from it. Press to allow selling surplus from it."
+msgstr "«Не продавать» включено: повара, рабочие и носильщики всё равно могут брать отсюда вещи, и они учитываются в резерве города, но скупка излишков, торговые караваны и вывоз излишков никогда не возьмут из этого ящика. Нажмите, чтобы разрешить продажу излишков."
+
+msgid "Never sell is Off: extra items in this container above town reserves may be sold by merchants or exported by caravans. Press to keep this container off sales and exports while leaving it usable by town workers."
+msgstr "«Не продавать» выключено: излишки сверх резерва города из этого ящика могут продавать торговцы и вывозить караваны. Нажмите, чтобы защитить ящик от продаж и вывоза, оставив доступ рабочим."
+
+msgid "Never sell: On"
+msgstr "Не продавать: Вкл"
+
+msgid "Never sell: Off"
+msgstr "Не продавать: Выкл"
+
+msgid "Max Incinerator Gear Quality"
+msgstr "Макс. качество снаряжения для печи"
+
+msgid "Lowest tier only"
+msgstr "Только низший уровень"
+
+msgid "Up to {1}"
+msgstr "До {1}"
+
+msgid "Item Furnace Disposal Boxes"
+msgstr "Ящики для утилизации (печь)"
+
+msgid "Disposal box (excluded from Town Stock)"
+msgstr "Ящик для утилизации (вне запаса города)"
+
+msgid "Normal container"
+msgstr "Обычный контейнер"
+
+msgid "Category Reserve Floors"
+msgstr "Мин. резервы по категориям"
+
+msgid "Floor: >= {1}"
+msgstr "Мин.: >= {1}"
+
+msgid "Auto (town needs)"
+msgstr "Авто (нужды города)"
+
+msgid "Set Reserve Floor"
+msgstr "Задать мин. резерв"
+
+msgid "Auto (use town needs)"
+msgstr "Авто (по нуждам города)"
+
+msgid "Clear custom minimum floor"
+msgstr "Сбросить свой минимальный резерв"
+
+msgid "Set to {1}"
+msgstr "Задать {1}"
+
+msgid "Keep {1}"
+msgstr "Держать {1}"
+
+msgid "Never sell or export below {1}"
+msgstr "Не продавать и не вывозить ниже {1}"
+
+msgid "Max Caravan Weapon Quality"
+msgstr "Макс. качество оружия каравана"
+
+msgid "All weapon grades allowed"
+msgstr "Разрешено оружие любого качества"
+
+msgid "Max Caravan Armor Quality"
+msgstr "Макс. качество брони каравана"
+
+msgid "All armor grades allowed"
+msgstr "Разрешена броня любого качества"
+
+msgid "Prisoner Camp Mode"
+msgstr "Режим лагеря заключённых"
+
+msgid "Overflow only"
+msgstr "Только переполнение"
+
+msgid "Overflow only v"
+msgstr "Только переполнение v"
+
+msgid "Keep local cages until nearly full (<=1 free)"
+msgstr "Держать в местных клетках, пока не останется <=1 свободной"
+
+msgid "Forward all captives"
+msgstr "Отправлять всех пленников"
+
+msgid "Continuously send eligible prisoners and slaves to camp"
+msgstr "Постоянно отправлять подходящих пленников и рабов в лагерь"
+
+msgid "Prisoner Convoy Minimum Batch"
+msgstr "Мин. партия конвоя пленников"
+
+msgid "{1} captive(s)"
+msgstr "{1} пленн."
+
+msgid "{1} captive(s) v"
+msgstr "{1} пленн. v"
+
+msgid "Depart as soon as 1 captive is ready"
+msgstr "Выступать, как только готов 1 пленник"
+
+msgid "Wait for at least {1} captives and {2} free cages"
+msgstr "Ждать минимум {1} пленников и {2} свободных клеток"
+
+msgid "Categories ({1}) v"
+msgstr "Категории ({1}) v"
+
+msgid "Category floors v"
+msgstr "Резервы категорий v"
+
+msgid "Edit minimum Town Stock reserve floors by pool or goods category"
+msgstr "Настроить минимальные резервы городского запаса по категориям товаров"
+
+msgid "FLOOR"
+msgstr "МИН."
+
+msgid "Auto"
+msgstr "Авто"
+
+msgid "Auto reserve: {1} | Custom floor: {2} | Never-sell boxes: {3}"
+msgstr "Авторезерв: {1} | Свой минимум: {2} | Ящики «Не продавать»: {3}"
+
+msgid "Set custom minimum reserve floor for {1}"
+msgstr "Задать свой минимальный резерв для {1}"
+
+msgid "When local cages fill up (or always in dedicated mode), escort prisoners and slaves to this sister town whenever it has free cages."
+msgstr "Когда местные клетки заполнятся (или всегда в режиме прямой отправки), конвоировать пленников и рабов в этот дружественный город, если там есть свободные клетки."
+
+msgid "Prisoner camp mode"
+msgstr "Режим лагеря"
+
+msgid "Overflow only waits until local cages are nearly full; Forward all sends eligible captives continuously."
+msgstr "«Только переполнение» ждёт заполнения местных клеток; «Отправлять всех» высылает подходящих пленников постоянно."
+
+msgid "Forward all"
+msgstr "Отправлять всех"
+
+msgid "Forward all v"
+msgstr "Отправлять всех v"
+
+msgid "Convoy minimum batch"
+msgstr "Мин. партия конвоя"
+
+msgid "Wait until at least this many eligible captives and free destination cages are ready before launching a prisoner convoy."
+msgstr "Ждать, пока наберётся хотя бы столько подходящих пленников и свободных клеток в месте назначения, прежде чем отправлять конвой."
+
+msgid "Hidden ({1})"
+msgstr "Скрыто ({1})"
+
+msgid "Hide hidden job lines again"
+msgstr "Снова скрыть скрытые работы"
+
+msgid "Show hidden job lines so you can restore them"
+msgstr "Показать скрытые работы, чтобы можно было их вернуть"
+
+msgid "Show job"
+msgstr "Показать работу"
+
+msgid "Hide job"
+msgstr "Скрыть работу"
+
+msgid "Restore this job line to the Work tab and allow automatic staffing again"
+msgstr "Вернуть эту работу на вкладку «Работа» и снова разрешить автоназначение"
+
+msgid "Hide this job line from the Work tab and pause automatic staffing for it"
+msgstr "Скрыть эту работу со вкладки «Работа» и остановить автоназначение на неё"
+
+msgid "When On, this merchant buys extra items from Fiefdom Town stock (after town reserves and Never sell boxes are held back). Unstaffed base game Shop stock containers are separate."
+msgstr "Когда включено, торговец скупает излишки из городского запаса Fiefdom (за вычетом резервов и ящиков «Не продавать»). Контейнеры Shop stock базовой игры без продавцов работают отдельно."
+
+msgid "Max weapon: {1} v"
+msgstr "Макс. оружие: {1} v"
+
+msgid "Maximum weapon/crossbow quality NPC caravan traders may export from Town Stock"
+msgstr "Максимальное качество оружия и арбалетов, которое караваны могут вывозить из городского запаса"
+
+msgid "Max armor: {1} v"
+msgstr "Макс. броня: {1} v"
+
+msgid "Maximum armor quality NPC caravan traders may export from Town Stock"
+msgstr "Максимальное качество брони, которое караваны могут вывозить из городского запаса"
+
+msgid "Places a shift: unlimited"
+msgstr "Мест в смену: без ограничений"
+
+msgid "Sales history ({1}) {2}"
+msgstr "История продаж ({1}) {2}"
+
+msgid "Clear history"
+msgstr "Очистить историю"
+
+msgid "No caravan sales recorded yet."
+msgstr "Продажи караванов ещё не записаны."
+
+msgid "No matching sales."
+msgstr "Нет подходящих продаж."
+
+msgid "INCINERATOR FILTERS"
+msgstr "ФИЛЬТРЫ ПЕЧИ"
+
+msgid "Empties finished Raw Iron first, then burns matching items from disposal boxes or loose ground. Food, kits, ammo, uniforms, and blueprints stay safe."
+msgstr "Сначала выгружает готовое сырое железо, затем сжигает подходящие вещи из ящиков утилизации или с земли. Еда, наборы, болты, форма и чертежи остаются в безопасности."
+
+msgid "Limbs"
+msgstr "Протезы"
+
+msgid "Clutter"
+msgstr "Хлам"
+
+msgid "Max quality:"
+msgstr "Макс. качество:"
+
+msgid "Disposal boxes: none v"
+msgstr "Ящики утилизации: нет v"
+
+msgid "Disposal boxes: {1} selected v"
+msgstr "Ящики утилизации: выбрано {1} v"
+
+msgid "Designate containers excluded from normal Town Stock for burning"
+msgstr "Выберите контейнеры, исключённые из городского запаса, для сжигания"
+
+msgid "Rusted / Basic"
+msgstr "Ржавое / базовое"
+
+msgid "Shoddy"
+msgstr "Грубое"
+
+msgid "Standard"
+msgstr "Обычное"
+
+msgid "High"
+msgstr "Высокое"
+
+msgid "Specialist / Catun"
+msgstr "Мастерское / Катун"
+
+msgid "Masterwork / Edge"
+msgstr "Шедевр / Эдж"
+
+msgid "Rusted / Basic v"
+msgstr "Ржавое / базовое v"
+
+msgid "Shoddy v"
+msgstr "Грубое v"
+
+msgid "Standard v"
+msgstr "Обычное v"
+
+msgid "High v"
+msgstr "Высокое v"
+
+msgid "Specialist / Catun v"
+msgstr "Мастерское / Катун v"
+
+msgid "Masterwork / Edge v"
+msgstr "Шедевр / Эдж v"
+
+msgid "Food / Meals"
+msgstr "Еда и рационы"
+
+msgid "First Aid Kits"
+msgstr "Аптечки"
+
+msgid "Robot Repair Kits"
+msgstr "Ремнаборы для роботов"
+
+msgid "Item Furnace"
+msgstr "Плавильная печь"
+
+msgid "{1}x {2}{3} · {4}c"
+msgstr "{1}x {2}{3} · {4} к."
+
+msgid "{1} · {2}, {3} · D{4} {5}h"
+msgstr "{1} · {2}, {3} · Д{4} {5}ч"
+
+msgid "hidden"
+msgstr "скрыто"
+
+msgid "runs automatically"
+msgstr "работает автоматически"

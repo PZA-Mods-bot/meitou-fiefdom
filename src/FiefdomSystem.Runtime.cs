@@ -45,7 +45,9 @@ public sealed partial class FiefdomSystem
         _trips.Clear();
         _restockFrom.Clear();
         _counterSpots.Clear();
+        _customerCounterSpots.Clear();
         _merchantWalkRetry.Clear();
+        _autoHauledSites.Clear();
         _rounds.Clear();
         ClearRunnersRuntime();
         ClearLocalLifeRuntime();
@@ -68,11 +70,14 @@ public sealed partial class FiefdomSystem
         _patrolWaypointsByTown.Clear();
         _inTransitCaptives.Clear();
         _activeConvoyEscorts.Clear();
+        _activeConvoyAnimals.Clear();
 
         // Animals & handlers
         _handlerRounds.Clear();
         _animalBoxSkip.Clear();
         _animalTrainedTick.Clear();
+        _animalTetherWalk.Clear();
+        ClearIncineratorRuntime();
 
         // Jailors, slaves, captives, corpses, executions
         _jailorRounds.Clear();

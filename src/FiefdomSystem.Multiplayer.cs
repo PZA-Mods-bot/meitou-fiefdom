@@ -343,6 +343,10 @@ public sealed partial class FiefdomSystem
                 return !string.IsNullOrEmpty(bsts.BuildingSite)
                     ? SiteManageableBySeat(world, bsts.BuildingSite, seat)
                     : TownManageableBySeat(world, bsts.Town, seat);
+            case SetBoxNeverSell sbns:
+                return SiteManageableBySeat(world, sbns.Site, seat);
+            case SetReserveFloor srf:
+                return TownManageableBySeat(world, srf.Town, seat);
             case RenameCustomJob rcj:
                 return CustomJobManageableBySeat(world, rcj.JobId, seat);
             case SetCustomJobCapacity scjc:
@@ -385,6 +389,11 @@ public sealed partial class FiefdomSystem
             case ResolveCrime c: return TownManageableBySeat(world, c.Town, seat);
             case SetTraderDestination c: return TownManageableBySeat(world, c.Town, seat);
             case SetTraderGoods c: return TownManageableBySeat(world, c.Town, seat);
+            case SetTraderQualityCap c: return TownManageableBySeat(world, c.Town, seat);
+            case ClearTraderSalesHistory c: return TownManageableBySeat(world, c.Town, seat);
+            case SetIncinerateFilter c: return TownManageableBySeat(world, c.Town, seat);
+            case ToggleDisposalBox c: return TownManageableBySeat(world, c.Town, seat);
+            case SetPrisonerConvoyRules c: return TownManageableBySeat(world, c.Town, seat);
             case SetAnimalCap c: return TownManageableBySeat(world, c.Town, seat);
             case SetAnimalRole c: return TownManageableBySeat(world, c.Town, seat);
             case SetGuardCaravan c: return TownManageableBySeat(world, c.Town, seat);
@@ -406,6 +415,7 @@ public sealed partial class FiefdomSystem
             case RemoveWorker c: return TownManageableBySeat(world, c.Town, seat);
             case SetLineHours c: return TownManageableBySeat(world, c.Town, seat);
             case SetLinePlaces c: return TownManageableBySeat(world, c.Town, seat);
+            case SetLineHidden c: return TownManageableBySeat(world, c.Town, seat);
             case PutIdleToWork c: return TownManageableBySeat(world, c.Town, seat);
             case AssignPost c: return TownManageableBySeat(world, c.Town, seat);
 

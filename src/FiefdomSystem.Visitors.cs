@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.World;
 using Meitou.Simulation;
@@ -160,164 +161,354 @@ public sealed partial class FiefdomSystem
             : FiefdomText.Sub($"about every {hours} hours, {groupsText} ({parts[0]}). Specialty shops add more draw.");
     }
 
-    /// <summary>
-    /// Visitors buy across all stocked shops in town (spreading purchases across specialty shops, mixed shops, and player counters rather than
-    /// buying only the first food item). When a wandering group arrives with a tiny purse, their shopping purse is topped up proportionally to the
-    /// town's commercial draw so visitors can afford armor, weapons, narcotics, medicine, and bar food in a thriving town.
-    /// </summary>
-    void VisitorsBuy(World world, PlayerTown town, TownState state, SettlerGroup group, Squad squad)
+    sealed class VisitorShopPlan
     {
-        var merchantShops = ActiveMerchantShops(world, town).Where(s => s.Stock.Items.Count > 0).ToList();
-        var counters = PublicCounters(world, town).Where(c => c.Stock.Items.Count > 0).ToList();
-        var table = world.Characters;
-        double draw = VisitorDrawOf(world, town, out _);
+        public readonly List<string> CounterIds = [];
+        public int NextIndex;
+        public int BoughtTotal;
+        public long SpentTotal;
+        public long PlayerCutTotal;
+        public bool TouchedCounters;
+        public int StalledWalks;
+        public float BestDist3D = float.MaxValue;
+        public string TradingTargetId = "";
+    }
 
-        // Ensure wandering groups arriving to shop in a commercial town have enough travel coin to browse more than a single cheap snack.
-        int aliveMembers = 0;
-        foreach (var m in squad.Members)
-            if (table.TryResolveNext(m, out int s) && table.Next[s].Alive && table.Cold(s) is { Medical.Incapacitated: false }) aliveMembers++;
-        if (aliveMembers > 0 && (merchantShops.Count > 0 || counters.Count > 0))
+    readonly SortedDictionary<int, VisitorShopPlan> _visitorShopPlans = [];
+    readonly Dictionary<string, (Vector3 Spot, float Yaw, long Tick)> _customerCounterSpots = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Cached walkable standing spot on the customer side of <paramref name="counter"/> on its exact floor and room (refreshed every 150 ticks).
+    /// </summary>
+    Vector3 CustomerCounterSpot(World world, BuildSite counter)
+    {
+        if (_customerCounterSpots.TryGetValue(counter.Id, out var cached) && world.Tick - cached.Tick < 150 && world.Tick >= cached.Tick)
+            return cached.Spot;
+        var (spot, yaw) = ComputeCustomerCounterSpot(world, counter);
+        _customerCounterSpots[counter.Id] = (spot, yaw, world.Tick);
+        return spot;
+    }
+
+    /// <summary>
+    /// Computes a walkable standing spot in front of <paramref name="counter"/> (local +Z, the customer side) on its own floor and inside the
+    /// same room when indoors, falling back to side ends then behind only when the front is blocked.
+    /// </summary>
+    (Vector3 Spot, float Yaw) ComputeCustomerCounterSpot(World world, BuildSite counter)
+    {
+        var walk = world.Walkability;
+        float floorY = SafeFloorAt(walk, counter.Position);
+        bool indoors = SiteReach.InBuilding(counter);
+        float heightLimit = SiteReach.HeightLimit(door: false, inBuilding: indoors);
+        string? roomId = indoors && walk.InteriorNear(counter.Position, 20f) == counter.Parent ? counter.Parent : null;
+        Func<Vector3, bool>? inRoom = roomId is not null ? p => walk.InteriorNear(p, 4f) == roomId : null;
+
+        if (walk.AwaitsMesh(counter.Position.X, counter.Position.Z))
         {
-            long purseFloor = (long)(aliveMembers * (500 + 350 * Math.Min(draw, 8.0)));
-            if (squad.Money < purseFloor) squad.Money = purseFloor;
+            var front = counter.Position + Vector3.Transform(new Vector3(0f, 0f, 14f), counter.Rotation);
+            front = front with { Y = floorY };
+            float fyaw = MathF.Atan2(counter.Position.X - front.X, counter.Position.Z - front.Z);
+            return (front, fyaw);
         }
 
-        // Build one shopping stop per stocked counter so each visitor browses multiple distinct shops.
-        var stops = new List<(string SiteId, Inventory Stock, Squad? Merchant, double Weight)>();
-        foreach (var (site, merchant, stock) in merchantShops)
-            stops.Add((site.Id, stock, merchant, ShopTierOf(SellsAt(site.Id)).DrawWeight));
-        foreach (var (site, stock) in counters)
-            stops.Add((site.Id, stock, null, 1.0));
-        if (stops.Count == 0)
+        ReadOnlySpan<(float X, float Z)> offsets =
+        [
+            (0f, 14f), (0f, 18f), (-8f, 16f), (8f, 16f),
+            (0f, 22f), (-12f, 20f), (12f, 20f),
+            (-22f, 6f), (22f, 6f), (-22f, 0f), (22f, 0f),
+            (0f, -14f), (0f, -18f), (-8f, -16f), (8f, -16f),
+        ];
+        foreach (var (lx, lz) in offsets)
         {
-            string emptyName = _data.Db.Find(group.Template)?.Name ?? "travellers";
-            state.Tell(world.GameHours, $"visitors ({emptyName}) found nothing they could buy");
+            var at = counter.Position + Vector3.Transform(new Vector3(lx, 0f, lz), counter.Rotation);
+            if (!walk.IsOnSurface(at.X, at.Z, floorY)) continue;
+            float gy = walk.GroundHeight(at.X, at.Z, floorY);
+            if (MathF.Abs(gy - floorY) >= heightLimit) continue;
+            var cand = new Vector3(at.X, gy, at.Z);
+            if (inRoom is not null && !inRoom(cand)) continue;
+            float cyaw = MathF.Atan2(counter.Position.X - cand.X, counter.Position.Z - cand.Z);
+            return (cand, cyaw);
+        }
+
+        var prefer = counter.Position + Vector3.Transform(new Vector3(0f, 0f, 14f), counter.Rotation);
+        var spot = SiteReach.WorkSpot(walk, null, counter, floorY, heightLimit, 28f, prefer, inRoom);
+        float dx = counter.Position.X - spot.X, dz = counter.Position.Z - spot.Z;
+        float yaw = dx * dx + dz * dz > 1e-4f
+            ? MathF.Atan2(dx, dz)
+            : MathF.Atan2(-Vector3.Transform(Vector3.UnitZ, counter.Rotation).X, -Vector3.Transform(Vector3.UnitZ, counter.Rotation).Z);
+        return (spot, yaw);
+    }
+
+    /// <summary>
+    /// Walks a visiting group through 1 to 3 stocked shop counters on their exact floor and room. When Fiefdom's own visitor AI package is loaded,
+    /// visits only staffed merchant shops here and hands off to the native shopping goal for unstaffed player counters once the plan ends.
+    /// </summary>
+    void StepVisitorShopping(World world, PlayerTown town, TownState state, SettlerGroup group, Squad squad)
+    {
+        bool hasVisitorPackage = _data.Db.Find(VisitorPackage) is not null;
+        if (!_visitorShopPlans.TryGetValue(group.Serial, out var plan))
+        {
+            plan = new VisitorShopPlan();
+            var candidates = new List<(string SiteId, double Weight)>();
+            var seenSites = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (site, _, stock) in ActiveMerchantShops(world, town))
+            {
+                if (stock.Items.Count == 0 || !seenSites.Add(site.Id)) continue;
+                candidates.Add((site.Id, ShopTierOf(SellsAt(site.Id)).DrawWeight));
+            }
+            if (!hasVisitorPackage)
+            {
+                foreach (var (site, stock) in PublicCounters(world, town))
+                {
+                    if (stock.Items.Count == 0 || !seenSites.Add(site.Id)) continue;
+                    candidates.Add((site.Id, 1.0));
+                }
+            }
+            bool hasPublicStock = hasVisitorPackage && PublicCounters(world, town).Any(c => c.Stock.Items.Count > 0);
+            if (candidates.Count > 0 || hasPublicStock)
+            {
+                var table = world.Characters;
+                double draw = VisitorDrawOf(world, town, out _);
+                int aliveMembers = 0;
+                foreach (var m in squad.Members)
+                    if (table.TryResolveNext(m, out int s) && table.Next[s].Alive && table.Cold(s) is { Medical.Incapacitated: false }) aliveMembers++;
+                if (aliveMembers > 0)
+                {
+                    long purseFloor = (long)(aliveMembers * (500 + 350 * Math.Min(draw, 8.0)));
+                    if (squad.Money < purseFloor) squad.Money = purseFloor;
+                }
+            }
+            if (candidates.Count == 0)
+            {
+                if (!hasVisitorPackage || !hasPublicStock)
+                {
+                    string emptyName = _data.Db.Find(group.Template)?.Name ?? "travellers";
+                    state.Tell(world.GameHours, $"visitors ({emptyName}) found nothing they could buy");
+                }
+                FinishVisitorShopping(world, group, squad, hasVisitorPackage);
+                return;
+            }
+
+            ulong countRoll = Rng.Hash(world.Seed, (ulong)(uint)group.Serial, RollPurpose, 0x510B);
+            int stopCount = Math.Min(candidates.Count, 1 + (int)(countRoll % 3));
+            var ordered = candidates
+                .Select((st, idx) =>
+                {
+                    ulong r = Rng.Hash(world.Seed, ((ulong)(uint)group.Serial * 31) ^ Rng.StableHash(st.SiteId), RollPurpose, 0x510C);
+                    return (st.SiteId, Score: Rng.Float(r) * st.Weight, Idx: idx);
+                })
+                .OrderByDescending(x => x.Score)
+                .ThenBy(x => x.Idx)
+                .Take(stopCount);
+            foreach (var entry in ordered) plan.CounterIds.Add(entry.SiteId);
+            _visitorShopPlans[group.Serial] = plan;
+        }
+
+        while (plan.NextIndex < plan.CounterIds.Count)
+        {
+            string counterId = plan.CounterIds[plan.NextIndex];
+            if (!TryResolveStockedCounter(world, town, counterId, includePublic: !hasVisitorPackage, out var counterSite, out var stock, out var merchantSquad))
+            {
+                plan.NextIndex++;
+                plan.StalledWalks = 0;
+                plan.BestDist3D = float.MaxValue;
+                continue;
+            }
+
+            if (LeaderSlot(world, squad) is not { } leaderSlot) return;
+            var spot = CustomerCounterSpot(world, counterSite);
+            var at = world.Characters.Next[leaderSlot].Position;
+            float horizontal = Vector2.Distance(new(at.X, at.Z), new(spot.X, spot.Z));
+            float dy = MathF.Abs(at.Y - spot.Y);
+            float heightLimit = SiteReach.HeightLimit(door: false, inBuilding: SiteReach.InBuilding(counterSite));
+            float dist3D = Vector3.Distance(at, spot);
+
+            if (horizontal <= 45f && dy <= heightLimit)
+            {
+                foreach (var id in squad.Members)
+                    if (world.Characters.TryResolveNext(id, out int s)) StopWalk(world, s);
+                VisitorsBuyAtCounter(world, town, state, group, squad, counterId, stock, merchantSquad, plan);
+                plan.NextIndex++;
+                plan.StalledWalks = 0;
+                plan.BestDist3D = float.MaxValue;
+                return;
+            }
+
+            if (OnOurWalk(world, leaderSlot)) return;
+
+            var cold = world.Characters.Cold(leaderSlot)!;
+            if (!FreeToWalk(cold)) return;
+
+            if (plan.BestDist3D == float.MaxValue || dist3D < plan.BestDist3D - Progress)
+            {
+                plan.BestDist3D = dist3D;
+                plan.StalledWalks = 0;
+            }
+            else
+            {
+                plan.StalledWalks++;
+            }
+
+            if (plan.StalledWalks >= 8)
+            {
+                Log($"group {group.Serial}: could not reach counter {counterId}; skipping stop");
+                plan.NextIndex++;
+                plan.StalledWalks = 0;
+                plan.BestDist3D = float.MaxValue;
+                continue;
+            }
+
+            var leaderId = world.Characters.IdOf(leaderSlot);
+            world.GiveOrder(leaderId, TaskType.MoveCusOrdered, point: spot);
+            _walking.Add(leaderId);
             return;
         }
 
-        int bought = 0;
-        long spent = 0;
-        long playerCutTotal = 0;
-        bool touchedCounters = false;
+        if (plan.TouchedCounters) world.Machines.Touch();
+        string name = _data.Db.Find(group.Template)?.Name ?? "travellers";
+        if (plan.BoughtTotal == 0)
+        {
+            if (!hasVisitorPackage || !PublicCounters(world, town).Any(c => c.Stock.Items.Count > 0))
+                state.Tell(world.GameHours, $"visitors ({name}) found nothing they could buy");
+        }
+        else if (plan.PlayerCutTotal > 0)
+            state.Tell(world.GameHours, plan.BoughtTotal == 1,
+                $"visitors ({name}) bought 1 item for {plan.SpentTotal} cats (your cut: {plan.PlayerCutTotal} cats)",
+                $"visitors ({name}) bought {plan.BoughtTotal} items for {plan.SpentTotal} cats (your cut: {plan.PlayerCutTotal} cats)");
+        else
+            state.Tell(world.GameHours, plan.BoughtTotal == 1,
+                $"visitors ({name}) bought 1 item for {plan.SpentTotal} cats",
+                $"visitors ({name}) bought {plan.BoughtTotal} items for {plan.SpentTotal} cats");
+        Log($"group {group.Serial}: bought {plan.BoughtTotal} for {plan.SpentTotal}; purse now {squad.Money}, faction has {TownMoney(world, state.Key)}");
+        _visitorShopPlans.Remove(group.Serial);
+        FinishVisitorShopping(world, group, squad, hasVisitorPackage);
+    }
+
+    bool TryResolveStockedCounter(World world, PlayerTown town, string counterId, bool includePublic,
+        out BuildSite site, out Inventory stock, out Squad? merchant)
+    {
+        foreach (var (msite, msquad, mstock) in ActiveMerchantShops(world, town))
+        {
+            if (msite.Id != counterId || mstock.Items.Count == 0) continue;
+            site = msite;
+            stock = mstock;
+            merchant = msquad;
+            return true;
+        }
+        if (includePublic)
+        {
+            foreach (var (psite, pstock) in PublicCounters(world, town))
+            {
+                if (psite.Id != counterId || pstock.Items.Count == 0) continue;
+                site = psite;
+                stock = pstock;
+                merchant = null;
+                return true;
+            }
+        }
+        site = null!;
+        stock = null!;
+        merchant = null;
+        return false;
+    }
+
+    void FinishVisitorShopping(World world, SettlerGroup group, Squad squad, bool hasVisitorPackage)
+    {
+        group.Shopped = true;
+        _dirty = true;
+        if (_ai is not null && hasVisitorPackage)
+            _ai.Inputs(world, [new ChangeAi(squad.Id, VisitorPackage) { Tick = world.Tick }]);
+    }
+
+    /// <summary>
+    /// Each living conscious member of <paramref name="squad"/> browses and buys an item at one reached shop counter, preserving decision hooks,
+    /// merchant skimming checks, sales cuts, and town events.
+    /// </summary>
+    void VisitorsBuyAtCounter(World world, PlayerTown town, TownState state, SettlerGroup group, Squad squad,
+        string siteId, Inventory stock, Squad? merchantSquad, VisitorShopPlan plan)
+    {
+        var table = world.Characters;
         int cutPercent = Math.Clamp(FiefdomSettings.Current.PlayerSalesCutPercent, 0, 100);
         int memberIdx = 0;
 
         foreach (var m in squad.Members)
         {
             memberIdx++;
+            if (stock.Items.Count == 0) break;
             if (!table.TryResolveNext(m, out int slot) || !table.Next[slot].Alive || table.Cold(slot) is not { Medical.Incapacitated: false, Inventory: { } inv }) continue;
 
-            // Each visitor browses up to 1-3 distinct shops (deterministic per visitor).
-            ulong countRoll = Rng.Hash(world.Seed, ((ulong)(uint)group.Serial << 16) | (uint)memberIdx, RollPurpose, 0x510B);
-            int wantItems = Math.Min(stops.Count, 1 + (int)(countRoll % 3));
-
-            // Order shops deterministically for this visitor, preferring specialty shops (higher weight) slightly.
-            var order = stops
-                .Select((st, idx) =>
-                {
-                    ulong r = Rng.Hash(world.Seed, (((ulong)(uint)group.Serial * 31 + (ulong)memberIdx) << 32) ^ Rng.StableHash(st.SiteId), RollPurpose, 0x510C);
-                    double score = Rng.Float(r) * st.Weight;
-                    return (Stop: st, Score: score, Idx: idx);
-                })
-                .OrderByDescending(x => x.Score)
-                .ThenBy(x => x.Idx)
-                .ToList();
-
-            int boughtByMember = 0;
-            foreach (var entry in order)
+            int extraItems = 0;
+            for (int pass = 0; pass <= extraItems; pass++)
             {
-                if (boughtByMember >= wantItems) break;
-                var st = entry.Stop;
-                if (st.Stock.Items.Count == 0) continue;
+                if (stock.Items.Count == 0) break;
 
-                // Attempt 0 is the visitor's normal purchase at this counter; when another mod's decision on that sale says so, the visitor
-                // buys that many extra items at this same counter (never pushing them to extra stops elsewhere).
-                int extraItems = 0;
-                for (int pass = 0; pass <= extraItems; pass++)
+                var candidates = new List<ItemInstance>();
+                foreach (var it in stock.Items)
                 {
-                    if (st.Stock.Items.Count == 0) break;
-
-                    // Collect affordable items in this shop that fit in the visitor's pack and pick one deterministically.
-                    var candidates = new List<ItemInstance>();
-                    foreach (var it in st.Stock.Items)
-                    {
-                        if (PriceOf(it) > squad.Money) continue;
-                        var sample = it.Quantity == 1 ? it : it.WithQuantity(1);
-                        if (inv.HasRoomIn(Carried, sample)) candidates.Add(it);
-                    }
-                    if (candidates.Count == 0) break;
-
-                    ulong itemRoll = Rng.Hash(world.Seed, (((ulong)(uint)group.Serial * 97 + (ulong)memberIdx) << 32) ^ Rng.StableHash(st.SiteId), RollPurpose, (ulong)(boughtByMember * 2 + pass) + 0x510D);
-                    var item = candidates[(int)(itemRoll % (ulong)candidates.Count)];
-                    long price = PriceOf(item);
-                    var one = item.Quantity == 1 ? item : item.WithQuantity(1);
-                    if (one == item) st.Stock.Remove(item);
-                    else item.Quantity -= 1;
-                    inv.AddTo(Carried, one);
-                    squad.Money -= price;
-
-                    if (st.Merchant is { } merchantSquad)
-                    {
-                        long cut = price * cutPercent / 100;
-                        ulong? merchantLid = MerchantOf(world, st.SiteId);
-                        if (merchantLid is { } dlid && FiefdomApi.DecisionHooks.Length > 0)
-                        {
-                            var (decidedCut, extra) = DecideSaleSplit(world, state.Key, dlid, price, cut);
-                            cut = decidedCut;
-                            if (pass == 0) extraItems = Math.Min(extra, 5);
-                        }
-                        // While town crime is on, a merchant a crime hook gives a chance of skimming may take half the player's cut, at most
-                        // once per crime cooldown and never while a skimming case against them is open; the merchant receives (price - cut),
-                        // which then holds the skimmed half.
-                        if (CrimeActive && merchantLid is { } mlid && cut >= 2 && CanLogCrime(mlid, CrimeKind.Skimming, world.GameHours)
-                            && world.LastingIds.Find(new LastingId(mlid)) is var mcid && !mcid.IsNone
-                            && world.Characters.TryResolveNext(mcid, out int ms) && world.Characters.Cold(ms) is { } mc)
-                        {
-                            int risk = FiefdomApi.HasBehaviorProviders ? ExternalBehaviorOf(world, mlid, state.Key).CrimeRiskPercent : 100;
-                            int chance = ScaledCrimeChance(AskCrimeChance(world, mlid, state.Key, CrimeKind.Skimming), risk);
-                            ulong skimRoll = Rng.Hash(world.Seed, mlid, RollPurpose, (ulong)world.Tick + 0x5C1BUL);
-                            if (chance > 0 && Rng.Int(skimRoll, 1000) < chance)
-                            {
-                                long skim = cut / 2;
-                                cut -= skim;
-                                _lastCrimeAt[mlid] = world.GameHours;
-                                ReportOrHideCrime(world, town, state, mlid, mc.Name, world.Characters.Next[ms].Position, CrimeKind.Skimming, skim);
-                            }
-                        }
-                        AddTownMoney(world, town, cut);
-                        merchantSquad.Money += price - cut;
-                        playerCutTotal += cut;
-                        RecordPlayerCut(state.Key, cut);
-                        if (FiefdomApi.HasTownEventListeners)
-                            EmitTownEvent(world, FiefdomTownEventKind.SaleMade, state.Key, town.Name, actorLastingId: merchantLid ?? 0,
-                                targetLastingId: BuyerLid(table, slot), detail: one.Name, amount: price);
-                        Log($"group {group.Serial}: {table.Cold(slot)!.Name} bought {one.Name} from merchant squad {merchantSquad.Id} for {price} (player cut {cut}, merchant purse {merchantSquad.Money})");
-                    }
-                    else
-                    {
-                        AddTownMoney(world, town, price);
-                        RecordDirectTaking(state.Key, price);
-                        if (FiefdomApi.HasTownEventListeners)
-                            EmitTownEvent(world, FiefdomTownEventKind.SaleMade, state.Key, town.Name, targetLastingId: BuyerLid(table, slot), detail: one.Name,
-                                amount: price);
-                        touchedCounters = true;
-                        Log($"group {group.Serial}: {table.Cold(slot)!.Name} bought {one.Name} from player counter for {price}");
-                    }
-
-                    bought++;
-                    if (pass == 0) boughtByMember++;
-                    spent += price;
+                    if (PriceOf(it) > squad.Money) continue;
+                    var sample = it.Quantity == 1 ? it : it.WithQuantity(1);
+                    if (inv.HasRoomIn(Carried, sample)) candidates.Add(it);
                 }
+                if (candidates.Count == 0) break;
+
+                ulong itemRoll = Rng.Hash(world.Seed, (((ulong)(uint)group.Serial * 97 + (ulong)memberIdx) << 32) ^ Rng.StableHash(siteId), RollPurpose, (ulong)(plan.NextIndex * 2 + pass) + 0x510D);
+                var item = candidates[(int)(itemRoll % (ulong)candidates.Count)];
+                long price = PriceOf(item);
+                var one = item.Quantity == 1 ? item : item.WithQuantity(1);
+                if (one == item) stock.Remove(item);
+                else item.Quantity -= 1;
+                inv.AddTo(Carried, one);
+                squad.Money -= price;
+
+                if (merchantSquad is not null)
+                {
+                    long cut = price * cutPercent / 100;
+                    ulong? merchantLid = MerchantOf(world, siteId);
+                    if (merchantLid is { } dlid && FiefdomApi.DecisionHooks.Length > 0)
+                    {
+                        var (decidedCut, extra) = DecideSaleSplit(world, state.Key, dlid, price, cut);
+                        cut = decidedCut;
+                        if (pass == 0) extraItems = Math.Min(extra, 5);
+                    }
+                    if (CrimeActive && merchantLid is { } mlid && cut >= 2 && CanLogCrime(mlid, CrimeKind.Skimming, world.GameHours)
+                        && world.LastingIds.Find(new LastingId(mlid)) is var mcid && !mcid.IsNone
+                        && world.Characters.TryResolveNext(mcid, out int ms) && world.Characters.Cold(ms) is { } mc)
+                    {
+                        int risk = FiefdomApi.HasBehaviorProviders ? ExternalBehaviorOf(world, mlid, state.Key).CrimeRiskPercent : 100;
+                        int chance = ScaledCrimeChance(AskCrimeChance(world, mlid, state.Key, CrimeKind.Skimming), risk);
+                        ulong skimRoll = Rng.Hash(world.Seed, mlid, RollPurpose, (ulong)world.Tick + 0x5C1BUL);
+                        if (chance > 0 && Rng.Int(skimRoll, 1000) < chance)
+                        {
+                            long skim = cut / 2;
+                            cut -= skim;
+                            _lastCrimeAt[mlid] = world.GameHours;
+                            ReportOrHideCrime(world, town, state, mlid, mc.Name, world.Characters.Next[ms].Position, CrimeKind.Skimming, skim);
+                        }
+                    }
+                    AddTownMoney(world, town, cut);
+                    merchantSquad.Money += price - cut;
+                    plan.PlayerCutTotal += cut;
+                    RecordPlayerCut(state.Key, cut);
+                    if (FiefdomApi.HasTownEventListeners)
+                        EmitTownEvent(world, FiefdomTownEventKind.SaleMade, state.Key, town.Name, actorLastingId: merchantLid ?? 0,
+                            targetLastingId: BuyerLid(table, slot), detail: one.Name, amount: price);
+                    Log($"group {group.Serial}: {table.Cold(slot)!.Name} bought {one.Name} from merchant squad {merchantSquad.Id} for {price} (player cut {cut}, merchant purse {merchantSquad.Money})");
+                }
+                else
+                {
+                    AddTownMoney(world, town, price);
+                    RecordDirectTaking(state.Key, price);
+                    if (FiefdomApi.HasTownEventListeners)
+                        EmitTownEvent(world, FiefdomTownEventKind.SaleMade, state.Key, town.Name, targetLastingId: BuyerLid(table, slot), detail: one.Name,
+                            amount: price);
+                    plan.TouchedCounters = true;
+                    world.Machines.Touch();
+                    Log($"group {group.Serial}: {table.Cold(slot)!.Name} bought {one.Name} from player counter for {price}");
+                }
+
+                plan.BoughtTotal++;
+                plan.SpentTotal += price;
             }
         }
-        if (touchedCounters) world.Machines.Touch();
-        string name = _data.Db.Find(group.Template)?.Name ?? "travellers";
-        if (bought == 0) state.Tell(world.GameHours, $"visitors ({name}) found nothing they could buy");
-        else if (playerCutTotal > 0)
-            state.Tell(world.GameHours, bought == 1, $"visitors ({name}) bought 1 item for {spent} cats (your cut: {playerCutTotal} cats)",
-                $"visitors ({name}) bought {bought} items for {spent} cats (your cut: {playerCutTotal} cats)");
-        else state.Tell(world.GameHours, bought == 1, $"visitors ({name}) bought 1 item for {spent} cats", $"visitors ({name}) bought {bought} items for {spent} cats");
-        Log($"group {group.Serial}: bought {bought} for {spent}; purse now {squad.Money}, faction has {TownMoney(world, state.Key)}");
     }
 
     /// <summary>
@@ -489,6 +680,7 @@ public sealed partial class FiefdomSystem
         }
         if (PlatoonOf(world, group) is not { Dead: false } p)
         {
+            _visitorShopPlans.Remove(group.Serial);
             _groups.Remove(group.Serial);
             _platoons.Remove(group.Serial);
             state.NextVisit = double.NaN;
@@ -513,12 +705,12 @@ public sealed partial class FiefdomSystem
             foreach (var id in squad.Members)
                 if (world.Characters.TryResolveNext(id, out int slot)) StopWalk(world, slot);
             group.Package = squad.Ai?.Current?.Id ?? "";
-            if (_ai is not null && _data.Db.Find(VisitorPackage) is not null)
+            if (group.Trading && _ai is not null && _data.Db.Find(VisitorPackage) is not null)
                 _ai.Inputs(world, [new ChangeAi(squad.Id, VisitorPackage) { Tick = world.Tick }]);
             string name = _data.Db.Find(group.Template)?.Name ?? "travellers";
             state.Tell(now, group.Trading, $"a caravan ({name}) came to trade", $"visitors ({name}) came to town");
             EmitTownEvent(world, FiefdomTownEventKind.VisitorGroupArrived, state.Key, town.Name, detail: name);
-            Log($"group {group.Serial}: visitors in {town.Name}, package {group.Package} -> {VisitorPackage}, squad {squad.Id} of {squad.Members.Count}, purse {squad.Money}");
+            Log($"group {group.Serial}: visitors in {town.Name}, package {group.Package} -> {(group.Trading ? VisitorPackage : "shopping first")}, squad {squad.Id} of {squad.Members.Count}, purse {squad.Money}");
             _dirty = true;
             return;
         }
@@ -536,15 +728,7 @@ public sealed partial class FiefdomSystem
         }
         if (!group.Shopped)
         {
-            if (ShopBuilding(world, town) is { } shop)
-            {
-                if (!Arrived(world, town, group, squad, new System.Numerics.Vector2(shop.Position.X, shop.Position.Z), 80)) return;
-                foreach (var id in squad.Members)
-                    if (world.Characters.TryResolveNext(id, out int slot)) StopWalk(world, slot);
-                VisitorsBuy(world, town, state, group, squad);
-            }
-            group.Shopped = true;
-            _dirty = true;
+            StepVisitorShopping(world, town, state, group, squad);
             return;
         }
         if (!group.StayedNight)
@@ -668,6 +852,19 @@ public sealed partial class FiefdomSystem
     /// </summary>
     void EndVisit(World world, SettlerGroup group, TownState state, string reason)
     {
+        if (_visitorShopPlans.Remove(group.Serial, out var aborted) && aborted.BoughtTotal > 0)
+        {
+            if (aborted.TouchedCounters) world.Machines.Touch();
+            string vname = _data.Db.Find(group.Template)?.Name ?? "travellers";
+            if (aborted.PlayerCutTotal > 0)
+                state.Tell(world.GameHours, aborted.BoughtTotal == 1,
+                    $"visitors ({vname}) bought 1 item for {aborted.SpentTotal} cats (your cut: {aborted.PlayerCutTotal} cats)",
+                    $"visitors ({vname}) bought {aborted.BoughtTotal} items for {aborted.SpentTotal} cats (your cut: {aborted.PlayerCutTotal} cats)");
+            else
+                state.Tell(world.GameHours, aborted.BoughtTotal == 1,
+                    $"visitors ({vname}) bought 1 item for {aborted.SpentTotal} cats",
+                    $"visitors ({vname}) bought {aborted.BoughtTotal} items for {aborted.SpentTotal} cats");
+        }
         if (PlatoonOf(world, group) is { State: PlatoonState.Loaded } p && world.Squads.Find(p.SquadId) is { } squad)
         {
             // Clear every visitor's order queue, wake sleepers, stand seated visitors, and stop any stuck UseBed walk before restoring their AI package.
@@ -680,7 +877,7 @@ public sealed partial class FiefdomSystem
                 TaskStart.End(world, slot, TaskEnd.Stopped);
             }
 
-            if (_ai is not null && group.Package.Length > 0 && _data.Db.Find(group.Package) is not null)
+            if ((group.Shopped || group.Trading) && _ai is not null && group.Package.Length > 0 && _data.Db.Find(group.Package) is not null)
             {
                 _ai.Inputs(world, [new ChangeAi(squad.Id, group.Package) { Tick = world.Tick }]);
                 Log($"group {group.Serial}: back on its own package {group.Package}, purse {squad.Money}");
@@ -695,9 +892,60 @@ public sealed partial class FiefdomSystem
     void StepTradingVisit(World world, PlayerTown town, TownState state, SettlerGroup group, Squad squad)
     {
         if (group.Shopped) return;
-        if (ShopBuilding(world, town) is { } shop)
+        var targetCounter = ActiveMerchantShops(world, town).Where(s => s.Stock.Items.Count > 0).Select(s => s.Site).FirstOrDefault()
+            ?? PublicCounters(world, town).Where(c => c.Stock.Items.Count > 0).Select(c => c.Site).FirstOrDefault();
+        if (targetCounter is not null)
         {
-            if (!Arrived(world, town, group, squad, new System.Numerics.Vector2(shop.Position.X, shop.Position.Z), 80)) return;
+            if (LeaderSlot(world, squad) is not { } leaderSlot) return;
+            var spot = CustomerCounterSpot(world, targetCounter);
+            var at = world.Characters.Next[leaderSlot].Position;
+            float horizontal = Vector2.Distance(new(at.X, at.Z), new(spot.X, spot.Z));
+            float dy = MathF.Abs(at.Y - spot.Y);
+            float heightLimit = SiteReach.HeightLimit(door: false, inBuilding: SiteReach.InBuilding(targetCounter));
+            if (horizontal > 45f || dy > heightLimit)
+            {
+                if (!OnOurWalk(world, leaderSlot))
+                {
+                    var cold = world.Characters.Cold(leaderSlot)!;
+                    if (!FreeToWalk(cold)) return;
+                    if (!_visitorShopPlans.TryGetValue(group.Serial, out var tplan))
+                        _visitorShopPlans[group.Serial] = tplan = new VisitorShopPlan();
+                    if (tplan.TradingTargetId != targetCounter.Id)
+                    {
+                        tplan.TradingTargetId = targetCounter.Id;
+                        tplan.BestDist3D = float.MaxValue;
+                        tplan.StalledWalks = 0;
+                    }
+                    float dist3D = Vector3.Distance(at, spot);
+                    if (tplan.BestDist3D == float.MaxValue || dist3D < tplan.BestDist3D - Progress)
+                    {
+                        tplan.BestDist3D = dist3D;
+                        tplan.StalledWalks = 0;
+                    }
+                    else
+                    {
+                        tplan.StalledWalks++;
+                    }
+                    if (tplan.StalledWalks < 8)
+                    {
+                        var leaderId = world.Characters.IdOf(leaderSlot);
+                        world.GiveOrder(leaderId, TaskType.MoveCusOrdered, point: spot);
+                        _walking.Add(leaderId);
+                        return;
+                    }
+                }
+                else
+                {
+                    return;
+                }
+            }
+            _visitorShopPlans.Remove(group.Serial);
+            foreach (var id in squad.Members)
+                if (world.Characters.TryResolveNext(id, out int slot)) StopWalk(world, slot);
+        }
+        else if (ShopBuilding(world, town) is { } shop)
+        {
+            if (!Arrived(world, town, group, squad, new Vector2(shop.Position.X, shop.Position.Z), 80)) return;
             foreach (var id in squad.Members)
                 if (world.Characters.TryResolveNext(id, out int slot)) StopWalk(world, slot);
         }
