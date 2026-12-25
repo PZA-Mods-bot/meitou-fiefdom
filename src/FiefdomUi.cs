@@ -179,6 +179,8 @@ sealed partial class FiefdomUi : IUiExtension
     static string s_raceSearch = "";
     static int s_raceFilter;
     static string s_stockSearch = "";
+    static string s_salesSearch = "";
+    static bool s_salesOpen;
     static string s_presetFeedback = "";
 
     static readonly string[] NewsCategoryLabels = ["All news", "Economy", "Defense", "Settlers", "Work", "Crime"];
@@ -191,6 +193,7 @@ sealed partial class FiefdomUi : IUiExtension
     /// </summary>
     static string s_workSearch = "";
     static int s_workFilter;
+    static bool s_showHiddenWork;
     static int s_workSort;
     static int s_workCat;
     static string? s_line;
@@ -428,7 +431,12 @@ sealed partial class FiefdomUi : IUiExtension
 
         if (view.Shops.TryGetValue(site, out var shop)) return [ShopButton(shop)];
         if (view.Beds.TryGetValue(site, out var bed)) return BedButtons(context, bed);
-        if (view.Marks.TryGetValue(site, out var mark)) return [MarkButton(context, site, mark)];
+        if (view.Marks.TryGetValue(site, out var mark))
+        {
+            if (mark == StorageMark.TownStock && !view.DisposalBoxes.Contains(site))
+                return [MarkButton(context, site, mark), NeverSellButton(context, site, view.NeverSellBoxes.Contains(site))];
+            return [MarkButton(context, site, mark)];
+        }
         if (view.CosmeticEligible.Contains(site))
         {
             bool marked = view.CosmeticPosts.Contains(site);
@@ -547,6 +555,8 @@ sealed partial class FiefdomUi : IUiExtension
     /// </summary>
     static UiBuildingAction MarkButton(UiBuildingContext context, string site, StorageMark mark)
     {
+        if (FiefdomSystem.View.DisposalBoxes.Contains(site))
+            return new UiBuildingAction("Storage: Disposal box (furnace)", "Marked as an Item Furnace disposal box (excluded from Town Stock). Change it under Disposal boxes on an Item Furnace work line.", static () => { });
         if (FiefdomSystem.View.InStorehouse.Contains(site))
             return new UiBuildingAction("Storage: Town stock (building)", "Every box in this building is town stock: change it on the building's own panel.", static () => { });
 
@@ -555,6 +565,17 @@ sealed partial class FiefdomUi : IUiExtension
             ? "Town stock: townspeople eat from it, fetch their machines' goods from it and put what they make in it; merchants stock their counters from it. Press to keep it for yourself."
             : "Kept for you: townspeople and guards never take from it or put anything in it. Press to make it town stock.";
         return new UiBuildingAction(FiefdomText.T($"Storage: {Names.Of(mark)}"), tip, () => context.Enqueue(new SetMark(site, next) { Tick = context.Tick }));
+    }
+
+    static UiBuildingAction NeverSellButton(UiBuildingContext context, string site, bool neverSell)
+    {
+        string tip = neverSell
+            ? "Never sell is On: cooks, workers, and porters can still use this container, and its items still count toward town reserves, but Buy town surplus, Caravan Traders, and outgoing surplus exports will never take from it. Press to allow selling surplus from it."
+            : "Never sell is Off: extra items in this container above town reserves may be sold by merchants or exported by caravans. Press to keep this container off sales and exports while leaving it usable by town workers.";
+        return new UiBuildingAction(
+            neverSell ? "Never sell: On" : "Never sell: Off",
+            tip,
+            () => context.Enqueue(new SetBoxNeverSell(site, !neverSell) { Tick = context.Tick }));
     }
 
     #endregion
@@ -969,7 +990,7 @@ sealed partial class FiefdomUi : IUiExtension
                     break;
                 }
                 activeDd.OnPick(town, value);
-                if (!activeDd.KeepOpenOnPick) CloseDropdown();
+                if (!activeDd.KeepOpenOnPick && ReferenceEquals(s_dropdown, activeDd)) CloseDropdown();
                 break;
             case "dd" when town is not null:
                 OpenFiefdomDropdown(town, value);
@@ -995,6 +1016,12 @@ sealed partial class FiefdomUi : IUiExtension
             case "work-filter":
                 s_workFilter = Math.Clamp(Number(value), 0, 2);
                 break;
+            case "work-show-hidden":
+                s_showHiddenWork = !s_showHiddenWork;
+                break;
+            case "hide-line" when town is not null && ActiveLine(town) is { } hideLine:
+                Send(new SetLineHidden(town.Number, hideLine.Key, !hideLine.Hidden) { Tick = 0 });
+                break;
             case "work-sort":
                 s_workSort = (s_workSort + 1) % 3;
                 break;
@@ -1008,6 +1035,7 @@ sealed partial class FiefdomUi : IUiExtension
                 else if (value == "news") s_newsSearch = "";
                 else if (value == "race") s_raceSearch = "";
                 else if (value == "stock") s_stockSearch = "";
+                else if (value == "sales") s_salesSearch = "";
                 else if (value == "dd" && s_dropdown is not null) s_dropdown.Query = "";
                 break;
             case "res-sub":
@@ -1038,6 +1066,19 @@ sealed partial class FiefdomUi : IUiExtension
             case "jump-tab":
                 if (value.Length > 0) SelectTab(value);
                 break;
+            case "sales-toggle":
+                s_salesOpen = !s_salesOpen;
+                break;
+            case "sales-clear" when town is not null:
+                Send(new ClearTraderSalesHistory(town.Number) { Tick = 0 });
+                break;
+            case "inc-cat" when town is not null:
+            {
+                var bit = (IncinerateCategory)Number(value);
+                var next = town.IncinerateCategories ^ bit;
+                Send(new SetIncinerateFilter(town.Number, next, town.IncinerateMaxGrade) { Tick = 0 });
+                break;
+            }
             case "work-idle" when town is not null:
                 Send(new PutIdleToWork(town.Number) { Tick = 0 });
                 break;
@@ -1084,7 +1125,7 @@ sealed partial class FiefdomUi : IUiExtension
                 break;
             case "set-places" when town is not null && ActiveLine(town) is { AllPlaces: >= 0 } limited:
             {
-                // "all" takes the limit off; a number at or past the furniture's places does too.
+                // "all" takes the limit off; a number at or past the line's places does too.
                 int want = value == "all" ? -1 : Number(value);
                 Send(new SetLinePlaces(town.Number, limited.Key, want < 0 || want >= limited.AllPlaces ? -1 : want) { Tick = 0 });
                 break;
@@ -1632,6 +1673,7 @@ sealed partial class FiefdomUi : IUiExtension
             else if (target == "news") s_newsSearch = raw;
             else if (target == "race") s_raceSearch = raw;
             else if (target == "stock") s_stockSearch = raw;
+            else if (target == "sales") s_salesSearch = raw;
             else if (target == "dd" && s_dropdown is not null) s_dropdown.Query = raw;
             return;
         }

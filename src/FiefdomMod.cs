@@ -48,6 +48,7 @@ public sealed class FiefdomMod : IMod
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.UnloadRow, "Clearing excess items");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.ButcherRow, "Butchering animals");
         context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.MusterRow, "Holding muster post");
+        context.AddJobType((Meitou.Data.Gameplay.Ai.TaskType)FiefdomSystem.IncinerateRow, "Incinerating items");
         context.AddSystem(FiefdomSystem.ModId, FiefdomSystem.Create, SystemAnchor.End);
         var viewCodec = new FiefdomViewCodec();
         if (MpBridge.Available)
@@ -1102,6 +1103,7 @@ public sealed class FiefdomMod : IMod
         var storage = new HashSet<string>(StringComparer.Ordinal);
         var counters = new HashSet<string>(StringComparer.Ordinal);
         var gates = new HashSet<string>(StringComparer.Ordinal);
+        var furnaces = new HashSet<string>(StringComparer.Ordinal);
         var cosmetic = new HashSet<string>(StringComparer.Ordinal);
         var seats = new HashSet<string>(StringComparer.Ordinal);
         var turrets = new HashSet<string>(StringComparer.Ordinal);
@@ -1109,11 +1111,12 @@ public sealed class FiefdomMod : IMod
         {
             var build = BuildingBuildData.From(record);
             if (CanTakeRules(build)) rules.Add(build.Id);
-            if (build.LinkType == 3) gates.Add(build.Id);
+            if (build.IsWallGate) gates.Add(build.Id);
             var machine = MachineData.From(db, record);
             if (machine is not null)
             {
                 if (machine.IsStorage) storage.Add(build.Id);
+                if (machine.IsFurnace) furnaces.Add(build.Id);
                 if (machine.Function == FiefdomSystem.ShopCounterFunction) counters.Add(build.Id);
                 if (machine.Function == 17) seats.Add(build.Id); // BF_CHAIR: stools, benches, chairs, sitting pillows (not thrones)
                 if (machine.Function == Meitou.Data.World.ObjectRanges.TurretFunction) turrets.Add(build.Id);
@@ -1130,6 +1133,7 @@ public sealed class FiefdomMod : IMod
         FiefdomSystem.StorageRecords = storage;
         FiefdomSystem.CounterRecords = counters;
         FiefdomSystem.GateRecords = gates;
+        FiefdomSystem.FurnaceRecords = furnaces;
         FiefdomSystem.CosmeticRecords = cosmetic;
         FiefdomSystem.SeatRecords = seats;
         FiefdomSystem.TurretRecords = turrets;

@@ -246,6 +246,7 @@ public sealed partial class FiefdomSystem
     public const string GuardGateTitleKey = "guard:gate";
     public const string StewardTitleKey = "steward";
     public const string CaptainTitleKey = "captain";
+    public const string FurnaceTitleKey = "furnace";
 
     /// <summary>Title key for a furniture work post (shared across all towns using the same building record and job offer).</summary>
     public static string RecordTitleKey(string record, int offer) => offer > 0 ? $"record:{record}:{offer}" : $"record:{record}";
@@ -465,6 +466,18 @@ public sealed partial class FiefdomSystem
     }
 
     /// <summary>
+    /// Formats a character name for display inside Fiefdom's own window lists using <see cref="ShownPlace.Window"/>, respecting per-title
+    /// place flags and Unintrusive Character Titles overrides. Uses this world's <see cref="_charTitles"/> so multi-world tests stay isolated.
+    /// </summary>
+    internal string WindowDisplayName(ulong lastingId, string rawName)
+    {
+        if (lastingId == 0 || _charTitles.Count == 0) return rawName;
+        if (!_charTitles.TryGetValue(lastingId, out var title) || title.IsEmpty) return rawName;
+        if (SuppressedByCustomTitle(lastingId, ShownPlace.Window)) return rawName;
+        return title.FormatAt(rawName, ShownPlace.Window) ?? rawName;
+    }
+
+    /// <summary>
     /// Returns the effective title for <paramref name="titleKey"/>: the saved override if present, else a custom job kind's registered default
     /// (if any), else empty.
     /// </summary>
@@ -543,7 +556,9 @@ public sealed partial class FiefdomSystem
         if (!string.IsNullOrEmpty(h.CustomKind)) return CustomTitleKey(h.CustomKind);
         if (h.Site.Length == 0) return null;
         if (world.Buildings.Find(h.Site) is { } site)
-            return h.Offer == 0 && CounterRecords.Contains(site.Record) ? CounterTitleKey : RecordTitleKey(site.Record, h.Offer);
+            return h.Offer == 0 && CounterRecords.Contains(site.Record) ? CounterTitleKey
+                : h.Offer == 0 && FurnaceRecords.Contains(site.Record) ? FurnaceTitleKey
+                : RecordTitleKey(site.Record, h.Offer);
         if (ProductionSystem.IsNatural(h.Site) && ProductionSystem.NaturalRecord(h.Site) is { } natRec)
             return RecordTitleKey(natRec, h.Offer);
         return null;

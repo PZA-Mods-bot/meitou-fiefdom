@@ -58,6 +58,7 @@ static class FiefdomCommandCodecs
         Reg<RemoveWorker>(ctx, "remove-worker", (w, c) => { w.Write(c.Town); w.Write(c.Line); }, (r, t) => new RemoveWorker(r.ReadInt32(), r.ReadString()) { Tick = t });
         Reg<SetLineHours>(ctx, "set-line-hours", (w, c) => { w.Write(c.Town); w.Write(c.Line); w.Write((byte)c.Hours); }, (r, t) => new SetLineHours(r.ReadInt32(), r.ReadString(), (Hours)r.ReadByte()) { Tick = t });
         Reg<SetLinePlaces>(ctx, "set-line-places", (w, c) => { w.Write(c.Town); w.Write(c.Line); w.Write(c.Places); }, (r, t) => new SetLinePlaces(r.ReadInt32(), r.ReadString(), r.ReadInt32()) { Tick = t });
+        Reg<SetLineHidden>(ctx, "set-line-hidden", (w, c) => { w.Write(c.Town); w.Write(c.Line); w.Write(c.Hidden); }, (r, t) => new SetLineHidden(r.ReadInt32(), r.ReadString(), r.ReadBoolean()) { Tick = t });
         Reg<PutIdleToWork>(ctx, "put-idle-to-work", (w, c) => w.Write(c.Town), (r, t) => new PutIdleToWork(r.ReadInt32()) { Tick = t });
         Reg<AssignPost>(ctx, "assign-post", (w, c) => { w.Write(c.Town); WriteC(w, c.Character); w.Write(c.Site); w.Write(c.Offer); }, (r, t) => new AssignPost(r.ReadInt32(), ReadC(r), r.ReadString(), r.ReadInt32()) { Tick = t });
         Reg<ClearPost>(ctx, "clear-post", (w, c) => { WriteC(w, c.Character); w.Write(c.LastingId); }, (r, t) => new ClearPost(ReadC(r)) { Tick = t, LastingId = r.ReadUInt64() });
@@ -86,6 +87,13 @@ static class FiefdomCommandCodecs
         // Traders, caravans, patrols, animals
         Reg<SetTraderDestination>(ctx, "set-trader-dest", (w, c) => { w.Write(c.Town); w.Write(c.Destination); }, (r, t) => new SetTraderDestination(r.ReadInt32(), r.ReadString()) { Tick = t });
         Reg<SetTraderGoods>(ctx, "set-trader-goods", (w, c) => { w.Write(c.Town); w.Write((int)c.Kind); w.Write(c.On); }, (r, t) => new SetTraderGoods(r.ReadInt32(), (Goods)r.ReadInt32(), r.ReadBoolean()) { Tick = t });
+        Reg<SetTraderQualityCap>(ctx, "set-trader-quality-cap", (w, c) => { w.Write(c.Town); w.Write(c.Armour); w.Write(c.MaxGrade); }, (r, t) => new SetTraderQualityCap(r.ReadInt32(), r.ReadBoolean(), r.ReadByte()) { Tick = t });
+        Reg<ClearTraderSalesHistory>(ctx, "clear-trader-sales", (w, c) => w.Write(c.Town), (r, t) => new ClearTraderSalesHistory(r.ReadInt32()) { Tick = t });
+        Reg<SetIncinerateFilter>(ctx, "set-incinerate-filter", (w, c) => { w.Write(c.Town); w.Write((byte)c.Categories); w.Write(c.MaxGrade); }, (r, t) => new SetIncinerateFilter(r.ReadInt32(), (IncinerateCategory)r.ReadByte(), r.ReadByte()) { Tick = t });
+        Reg<ToggleDisposalBox>(ctx, "toggle-disposal-box", (w, c) => { w.Write(c.Town); w.Write(c.BoxSiteId ?? ""); }, (r, t) => new ToggleDisposalBox(r.ReadInt32(), r.ReadString()) { Tick = t });
+        Reg<SetBoxNeverSell>(ctx, "set-box-never-sell", (w, c) => { w.Write(c.Site ?? ""); w.Write(c.NeverSell); }, (r, t) => new SetBoxNeverSell(r.ReadString(), r.ReadBoolean()) { Tick = t });
+        Reg<SetReserveFloor>(ctx, "set-reserve-floor", (w, c) => { w.Write(c.Town); w.Write(c.IsCategory); w.Write(c.Key ?? ""); w.Write(c.Floor); }, (r, t) => new SetReserveFloor(r.ReadInt32(), r.ReadBoolean(), r.ReadString(), r.ReadInt32()) { Tick = t });
+        Reg<SetPrisonerConvoyRules>(ctx, "set-prisoner-convoy-rules", (w, c) => { w.Write(c.Town); w.Write(c.MinBatch); w.Write(c.ForwardAll); }, (r, t) => new SetPrisonerConvoyRules(r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()) { Tick = t });
         Reg<SetGuardCaravan>(ctx, "set-guard-caravan", (w, c) => { w.Write(c.Town); WriteC(w, c.Guard); w.Write(c.Number); }, (r, t) => new SetGuardCaravan(r.ReadInt32(), ReadC(r), r.ReadInt32()) { Tick = t });
         Reg<ArrangeCaravans>(ctx, "arrange-caravans", (w, c) => w.Write(c.Town), (r, t) => new ArrangeCaravans(r.ReadInt32()) { Tick = t });
         Reg<SetCaravanApproved>(ctx, "set-caravan-approved", (w, c) => { w.Write(c.Town); w.Write(c.Number); w.Write(c.On); }, (r, t) => new SetCaravanApproved(r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()) { Tick = t });

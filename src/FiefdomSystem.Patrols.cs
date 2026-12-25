@@ -190,6 +190,20 @@ public sealed partial class FiefdomSystem
     int PatrolLeaderPlaces(string key) => Math.Max(1, ResidentsOf(key) / 10 + 1);
 
     /// <summary>
+    /// Effective road-patrol-leader capacity after applying any player-set <see cref="SetLinePlaces"/> cap.
+    /// </summary>
+    int EffectivePatrolLeaderPlaces(string key) =>
+        PlacesLimit(key, PatrolLeaderLine + key) is { } lim ? Math.Clamp(lim, 0, PatrolLeaderPlaces(key)) : PatrolLeaderPlaces(key);
+
+    /// <summary>
+    /// Total road patrol guard cap after applying any player-set <see cref="SetLinePlaces"/> cap clamped to <c>TownState.Cap</c>.
+    /// </summary>
+    int EffectiveRoadGuardPlaces(string key) =>
+        PlacesLimit(key, RoadGuardLine + key) is { } lim
+            ? Math.Clamp(lim, 0, Math.Max(0, TownOf(key).Cap))
+            : int.MaxValue;
+
+    /// <summary>
     /// A patrol is on duty: it has a leader and is anywhere but resting at home.
     /// </summary>
     bool OnDuty(Patrol p) => p.Leader != 0 && p.Stage != PatrolStage.Home;
@@ -446,7 +460,7 @@ public sealed partial class FiefdomSystem
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
                 if (id == 0 || _residents[id].Town != key || _patrolLeaders.ContainsKey(id) || (add.Character.IsNone && IsGuard(id))
                     || !EligibleForLine(world, key, add.Line, id)
-                    || _patrolLeaders.Count(t => t.Value == key) >= PatrolLeaderPlaces(key)) return true;
+                    || _patrolLeaders.Count(t => t.Value == key) >= EffectivePatrolLeaderPlaces(key)) return true;
                 if (RefusesJobForLowWage(world, key, id, isGuard: true, isMerchant: false, automatic: false, out string? plWhy))
                 {
                     if (plWhy is not null) PostFactionMessage(world, town.Owner, plWhy);
@@ -476,6 +490,7 @@ public sealed partial class FiefdomSystem
             case AddWorker add when add.Line.StartsWith(RoadGuardLine, StringComparison.Ordinal):
             {
                 if (world.Buildings.FindTown(add.Town) is not { } town || !IsFiefdom(world, town) || KeyOf(town) is not { } key) return true;
+                if (_roadGuards.Count(g => g.Value == key) >= EffectiveRoadGuardPlaces(key)) return true;
                 ulong id = add.Character.IsNone ? FirstEligibleIdle(world, key, add.Line) : ResidentLasting(world, add.Character);
                 if (id == 0 || _residents[id].Town != key || _roadGuards.ContainsKey(id) || (add.Character.IsNone && IsGuard(id))
                     || !EligibleForLine(world, key, add.Line, id)) return true;

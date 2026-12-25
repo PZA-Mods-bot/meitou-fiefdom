@@ -5261,3 +5261,357 @@ msgstr "{1}无法抵达{2}，且原聚落已消失"
 
 msgid "{1} could not find a road to {2} and their origin settlement is gone"
 msgstr "{1}找不到前往{2}的道路，且原聚落已消失"
+
+msgid "Incinerate unwanted items"
+msgstr "焚烧无用物品"
+
+msgid "Incinerating items"
+msgstr "正在焚烧物品"
+
+msgid "Emptying furnace"
+msgstr "正在清空熔炉"
+
+msgid "Furnace operator"
+msgstr "熔炉操作员"
+
+msgid "{1}: removed {2} Guard gate duty on a non-gate structure"
+msgstr "{1}：已从非城门建筑移除 {2} 项守门职责"
+
+msgid "Item furnace incineration disabled"
+msgstr "物品熔炉焚烧已关闭"
+
+msgid "Item furnace burns {1} up to {2}"
+msgstr "物品熔炉将焚烧 {1}（最高品质 {2}）"
+
+msgid "{1} marked as disposal box"
+msgstr "{1} 已标记为待焚烧废品箱"
+
+msgid "{1} is no longer a disposal box"
+msgstr "{1} 不再是待焚烧废品箱"
+
+msgid "{1} left the town guards: the new hours have no place for them"
+msgstr "{1} 离开了城镇守卫：新排班没有他的岗位"
+
+msgid "Hid job line: {1}"
+msgstr "已隐藏工作项：{1}"
+
+msgid "Restored job line: {1}"
+msgstr "已恢复工作项：{1}"
+
+msgid "{1} stepped off the {2} ({3})"
+msgstr "{1} 离开了 {2}（{3}）"
+
+msgid "Prisoner camp forwards all captives (min batch {1})"
+msgstr "囚犯营转运全部俘虏（最少 {1} 人一批）"
+
+msgid "Prisoner camp transfers on overflow (min batch {1})"
+msgstr "囚犯营仅在满员时转运（最少 {1} 人一批）"
+
+msgid "{1}{2}: Never sell turned {3}"
+msgstr "{1}{2}：禁止出售已{3}"
+
+msgid "on"
+msgstr "开启"
+
+msgid "off"
+msgstr "关闭"
+
+msgid "{1} reserve reset to automatic"
+msgstr "{1} 的保留量已重置为自动"
+
+msgid "{1} reserve floor set to {2}"
+msgstr "{1} 的最低保留量已设为 {2}"
+
+msgid "Caravan max armor export quality set to {1}"
+msgstr "商队导出护甲最高品质已设为 {1}"
+
+msgid "Caravan max weapon export quality set to {1}"
+msgstr "商队导出武器最高品质已设为 {1}"
+
+msgid "{1} departed empty to fetch needed supplies from {2}"
+msgstr "{1} 已空车前往 {2} 采购紧缺物资"
+
+msgid "Storage: Disposal box (furnace)"
+msgstr "存储：废品箱（熔炉）"
+
+msgid "Marked as an Item Furnace disposal box (excluded from Town Stock). Change it under Disposal boxes on an Item Furnace work line."
+msgstr "已标记为物品熔炉废品箱（不计入城镇库存）。可在物品熔炉工作项的废品箱选项中更改。"
+
+msgid "Never sell is On: cooks, workers, and porters can still use this container, and its items still count toward town reserves, but Buy town surplus, Caravan Traders, and outgoing surplus exports will never take from it. Press to allow selling surplus from it."
+msgstr "禁止出售已开启：厨师、工人和搬运工仍可使用此容器，其中物品也计入城镇保留量，但收购多余物资、商队交易和多余物资出口绝不会从中取货。点击可允许出售其中多余物品。"
+
+msgid "Never sell is Off: extra items in this container above town reserves may be sold by merchants or exported by caravans. Press to keep this container off sales and exports while leaving it usable by town workers."
+msgstr "禁止出售已关闭：高于城镇保留量的多余物品可能被商人收购或商队出口。点击可将此容器排除在出售与出口之外，同时仍供城镇工人使用。"
+
+msgid "Never sell: On"
+msgstr "禁止出售：开"
+
+msgid "Never sell: Off"
+msgstr "禁止出售：关"
+
+msgid "Max Incinerator Gear Quality"
+msgstr "熔炉焚烧装备最高品质"
+
+msgid "Lowest tier only"
+msgstr "仅限最低等级"
+
+msgid "Up to {1}"
+msgstr "最高至 {1}"
+
+msgid "Item Furnace Disposal Boxes"
+msgstr "物品熔炉废品箱"
+
+msgid "Disposal box (excluded from Town Stock)"
+msgstr "废品箱（不计入城镇库存）"
+
+msgid "Normal container"
+msgstr "普通容器"
+
+msgid "Category Reserve Floors"
+msgstr "分类保留下限"
+
+msgid "Floor: >= {1}"
+msgstr "下限：>= {1}"
+
+msgid "Auto (town needs)"
+msgstr "自动（按城镇需求）"
+
+msgid "Set Reserve Floor"
+msgstr "设置保留下限"
+
+msgid "Auto (use town needs)"
+msgstr "自动（使用城镇需求）"
+
+msgid "Clear custom minimum floor"
+msgstr "清除自定义保留下限"
+
+msgid "Set to {1}"
+msgstr "设为 {1}"
+
+msgid "Keep {1}"
+msgstr "保留 {1}"
+
+msgid "Never sell or export below {1}"
+msgstr "低于 {1} 时绝不出售或出口"
+
+msgid "Max Caravan Weapon Quality"
+msgstr "商队武器最高品质"
+
+msgid "All weapon grades allowed"
+msgstr "允许出口所有品质武器"
+
+msgid "Max Caravan Armor Quality"
+msgstr "商队护甲最高品质"
+
+msgid "All armor grades allowed"
+msgstr "允许出口所有品质护甲"
+
+msgid "Prisoner Camp Mode"
+msgstr "囚犯营模式"
+
+msgid "Overflow only"
+msgstr "仅满员转运"
+
+msgid "Overflow only v"
+msgstr "仅满员转运 v"
+
+msgid "Keep local cages until nearly full (<=1 free)"
+msgstr "留在本地笼中直到仅剩不超过1个空笼"
+
+msgid "Forward all captives"
+msgstr "转运全部俘虏"
+
+msgid "Continuously send eligible prisoners and slaves to camp"
+msgstr "持续将符合条件的囚犯和奴隶送往囚犯营"
+
+msgid "Prisoner Convoy Minimum Batch"
+msgstr "囚犯押运最少人数"
+
+msgid "{1} captive(s)"
+msgstr "{1} 名俘虏"
+
+msgid "{1} captive(s) v"
+msgstr "{1} 名俘虏 v"
+
+msgid "Depart as soon as 1 captive is ready"
+msgstr "只要有 1 名俘虏就立即出发"
+
+msgid "Wait for at least {1} captives and {2} free cages"
+msgstr "等待至少 {1} 名俘虏和 {2} 个空笼"
+
+msgid "Categories ({1}) v"
+msgstr "分类 ({1}) v"
+
+msgid "Category floors v"
+msgstr "分类下限 v"
+
+msgid "Edit minimum Town Stock reserve floors by pool or goods category"
+msgstr "按库存池或货物分类设置最低城镇保留量"
+
+msgid "FLOOR"
+msgstr "下限"
+
+msgid "Auto"
+msgstr "自动"
+
+msgid "Auto reserve: {1} | Custom floor: {2} | Never-sell boxes: {3}"
+msgstr "自动保留：{1} | 自定义下限：{2} | 禁止出售箱：{3}"
+
+msgid "Set custom minimum reserve floor for {1}"
+msgstr "设置自定义最低保留量：{1}"
+
+msgid "When local cages fill up (or always in dedicated mode), escort prisoners and slaves to this sister town whenever it has free cages."
+msgstr "当本地笼子快满时（或在全量转运模式下始终如此），只要该姐妹城镇有空笼，就将囚犯和奴隶押送过去。"
+
+msgid "Prisoner camp mode"
+msgstr "囚犯营模式"
+
+msgid "Overflow only waits until local cages are nearly full; Forward all sends eligible captives continuously."
+msgstr "仅满员转运会等到本地笼子快满；全量转运会持续送出符合条件的俘虏。"
+
+msgid "Forward all"
+msgstr "全部转运"
+
+msgid "Forward all v"
+msgstr "全部转运 v"
+
+msgid "Convoy minimum batch"
+msgstr "押运最少人数"
+
+msgid "Wait until at least this many eligible captives and free destination cages are ready before launching a prisoner convoy."
+msgstr "至少凑齐这么多名符合条件的俘虏和目的地空笼后才派出押运队。"
+
+msgid "Hidden ({1})"
+msgstr "已隐藏 ({1})"
+
+msgid "Hide hidden job lines again"
+msgstr "再次隐藏已隐藏的工作项"
+
+msgid "Show hidden job lines so you can restore them"
+msgstr "显示已隐藏的工作项以便恢复"
+
+msgid "Show job"
+msgstr "显示工作"
+
+msgid "Hide job"
+msgstr "隐藏工作"
+
+msgid "Restore this job line to the Work tab and allow automatic staffing again"
+msgstr "将此工作项恢复到工作页并重新允许自动补员"
+
+msgid "Hide this job line from the Work tab and pause automatic staffing for it"
+msgstr "从工作页隐藏此工作项并暂停自动补员"
+
+msgid "When On, this merchant buys extra items from Fiefdom Town stock (after town reserves and Never sell boxes are held back). Unstaffed base game Shop stock containers are separate."
+msgstr "开启后，该商人会从 Fiefdom 城镇库存收购多余物资（扣除保留量和禁止出售箱后）。无人看管的原版商店库存容器独立运作。"
+
+msgid "Max weapon: {1} v"
+msgstr "武器上限：{1} v"
+
+msgid "Maximum weapon/crossbow quality NPC caravan traders may export from Town Stock"
+msgstr "商队可从城镇库存出口的武器和弩最高品质"
+
+msgid "Max armor: {1} v"
+msgstr "护甲上限：{1} v"
+
+msgid "Maximum armor quality NPC caravan traders may export from Town Stock"
+msgstr "商队可从城镇库存出口的护甲最高品质"
+
+msgid "Places a shift: unlimited"
+msgstr "每班岗位数：不限"
+
+msgid "Sales history ({1}) {2}"
+msgstr "销售记录 ({1}) {2}"
+
+msgid "Clear history"
+msgstr "清空记录"
+
+msgid "No caravan sales recorded yet."
+msgstr "尚无商队销售记录。"
+
+msgid "No matching sales."
+msgstr "没有匹配的销售记录。"
+
+msgid "INCINERATOR FILTERS"
+msgstr "熔炉筛选"
+
+msgid "Empties finished Raw Iron first, then burns matching items from disposal boxes or loose ground. Food, kits, ammo, uniforms, and blueprints stay safe."
+msgstr "先清空成品生铁，再焚烧废品箱或地面上的匹配物品。食物、医疗与维修包、弹药、制服和蓝图都会安全保留。"
+
+msgid "Limbs"
+msgstr "义肢"
+
+msgid "Clutter"
+msgstr "杂物"
+
+msgid "Max quality:"
+msgstr "最高品质："
+
+msgid "Disposal boxes: none v"
+msgstr "废品箱：无 v"
+
+msgid "Disposal boxes: {1} selected v"
+msgstr "废品箱：已选 {1} 个 v"
+
+msgid "Designate containers excluded from normal Town Stock for burning"
+msgstr "指定不计入常规城镇库存的待焚烧容器"
+
+msgid "Rusted / Basic"
+msgstr "生锈 / 基础"
+
+msgid "Shoddy"
+msgstr "粗制"
+
+msgid "Standard"
+msgstr "标准"
+
+msgid "High"
+msgstr "高级"
+
+msgid "Specialist / Catun"
+msgstr "专家 / 卡顿"
+
+msgid "Masterwork / Edge"
+msgstr "杰作 / 刃锋"
+
+msgid "Rusted / Basic v"
+msgstr "生锈 / 基础 v"
+
+msgid "Shoddy v"
+msgstr "粗制 v"
+
+msgid "Standard v"
+msgstr "标准 v"
+
+msgid "High v"
+msgstr "高级 v"
+
+msgid "Specialist / Catun v"
+msgstr "专家 / 卡顿 v"
+
+msgid "Masterwork / Edge v"
+msgstr "杰作 / 刃锋 v"
+
+msgid "Food / Meals"
+msgstr "食物 / 餐食"
+
+msgid "First Aid Kits"
+msgstr "急救包"
+
+msgid "Robot Repair Kits"
+msgstr "机器人维修包"
+
+msgid "Item Furnace"
+msgstr "物品熔炉"
+
+msgid "{1}x {2}{3} · {4}c"
+msgstr "{1}x {2}{3} · {4}开币"
+
+msgid "{1} · {2}, {3} · D{4} {5}h"
+msgstr "{1} · {2}, {3} · 第{4}天 {5}时"
+
+msgid "hidden"
+msgstr "已隐藏"
+
+msgid "runs automatically"
+msgstr "自动运行"

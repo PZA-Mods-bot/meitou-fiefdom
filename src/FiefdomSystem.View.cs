@@ -48,9 +48,11 @@ public sealed record FiefdomView(
     static readonly IReadOnlyDictionary<int, HireTalkView> s_emptyHireTalks = new Dictionary<int, HireTalkView>();
     static readonly IReadOnlyDictionary<ulong, JobTitle> s_emptyCharTitles = new Dictionary<ulong, JobTitle>();
     static readonly IReadOnlySet<CharacterId> s_emptyMapHidden = new HashSet<CharacterId>();
+    static readonly IReadOnlyDictionary<CharacterId, int> s_emptyMapMobile = new Dictionary<CharacterId, int>();
 
     static readonly IReadOnlyDictionary<CharacterId, (int Town, string UniformKey, string JobLabel)> s_emptyCharJobUniforms =
         new Dictionary<CharacterId, (int, string, string)>();
+    static readonly IReadOnlySet<string> s_emptyDisposalBoxes = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>Owning faction index for each Fiefdom town number (for multiplayer faction filtering).</summary>
     public IReadOnlyDictionary<int, int> TownOwners { get; init; } = s_emptyOwners;
@@ -64,8 +66,17 @@ public sealed record FiefdomView(
     /// <summary>Unselected Fiefdom town residents, animals, and slaves to hide on the world map when the setting is on.</summary>
     public IReadOnlySet<CharacterId> MapHidden { get; init; } = s_emptyMapHidden;
 
+    /// <summary>Live mobile Fiefdom characters (patrols, caravans, pack/guard animals, convoys, relocating residents) mapped to owning faction index for cyan map dots.</summary>
+    public IReadOnlyDictionary<CharacterId, int> MapMobile { get; init; } = s_emptyMapMobile;
+
     /// <summary>Per-character job uniform targets for right-click menus (only characters holding a job; omitted when unassigned).</summary>
     public IReadOnlyDictionary<CharacterId, (int Town, string UniformKey, string JobLabel)> CharJobUniforms { get; init; } = s_emptyCharJobUniforms;
+
+    /// <summary>Building ids marked as Item Furnace disposal boxes (excluded from Town Stock).</summary>
+    public IReadOnlySet<string> DisposalBoxes { get; init; } = s_emptyDisposalBoxes;
+
+    /// <summary>Town Stock building ids marked Never sell (usable by workers, excluded from sales and exports).</summary>
+    public IReadOnlySet<string> NeverSellBoxes { get; init; } = s_emptyDisposalBoxes;
 
     /// <summary>
     /// Formats a whole number with ASCII comma thousands separators using <see cref="CultureInfo.InvariantCulture"/>, avoiding locale-specific
@@ -266,7 +277,43 @@ public sealed record TownView(
 
     /// <summary>Whether jailors automatically try to recruit unsentenced eligible caged prisoners.</summary>
     public bool RecruitPrisoners { get; init; }
+
+    /// <summary>Raw base name of the appointed town steward (without job title or personality suffix), for title editor previews.</summary>
+    public string StewardRawName { get; init; } = "";
+
+    /// <summary>Raw base name of the appointed guard captain (without job title or away suffix), for title editor previews.</summary>
+    public string CaptainRawName { get; init; } = "";
+
+    /// <summary>Itemized caravan sales completed at friendly NPC shops (most recent last, bounded to 60).</summary>
+    public IReadOnlyList<TownState.TraderSaleEntry> TraderSales { get; init; } = [];
+
+    /// <summary>Item categories permitted for town Item Furnace incineration.</summary>
+    public IncinerateCategory IncinerateCategories { get; init; }
+
+    /// <summary>Maximum gear quality bucket (0..5) allowed for town Item Furnace incineration.</summary>
+    public byte IncinerateMaxGrade { get; init; } = 1;
+
+    /// <summary>Storage containers eligible to be marked as disposal boxes (with current toggle state).</summary>
+    public IReadOnlyList<DisposalBoxOption> DisposalBoxes { get; init; } = [];
+
+    /// <summary>Custom per-pool/category minimum reserve floors in Town Stock.</summary>
+    public IReadOnlyDictionary<string, int> CategoryReserveFloors { get; init; } = new Dictionary<string, int>(StringComparer.Ordinal);
+
+    /// <summary>Maximum weapon/crossbow quality bucket (0..5) NPC caravan traders may export.</summary>
+    public byte TraderMaxWeaponGrade { get; init; } = 5;
+
+    /// <summary>Maximum armor quality bucket (0..5) NPC caravan traders may export.</summary>
+    public byte TraderMaxArmourGrade { get; init; } = 5;
+
+    /// <summary>Minimum captive headcount (1..16) required before a prisoner convoy departs.</summary>
+    public int PrisonerConvoyMinBatch { get; init; } = 1;
+
+    /// <summary>When true and an overflow prison camp is set, forward all eligible captives instead of waiting for cages to fill.</summary>
+    public bool ForwardAllPrisoners { get; init; }
 }
+
+/// <summary>One storage container in town selectable as an Item Furnace disposal box.</summary>
+public sealed record DisposalBoxOption(string SiteId, string Name, bool IsDisposal);
 
 /// <summary>
 /// One caught internal resident crime for the Residents -> Law sub-tab.
@@ -306,9 +353,12 @@ public sealed record WorkLine(string Key, string Name, string Where, PostKind Ki
     IReadOnlyList<string> Sites, Goods Sells)
 {
     /// <summary>
-    /// How many may work the line in all: twice the places when it keeps two shifts.
+    /// How many may work the line in all: twice the places when it keeps two shifts (except total-headcount lines or unlimited capacity).
     /// </summary>
-    public int Capacity => Hours == Hours.TwoShifts ? Places * 2 : Places;
+    public int Capacity =>
+        Places >= int.MaxValue / 2 ? int.MaxValue
+        : Hours == Hours.TwoShifts && Kind is not (PostKind.PatrolLeader or PostKind.RoadGuard or PostKind.CustomJob) ? Places * 2
+        : Places;
 
     /// <summary>
     /// For a guard line: whether its guards watch the gates (else they patrol).
@@ -363,6 +413,9 @@ public sealed record WorkLine(string Key, string Name, string Where, PostKind Ki
 
     /// <summary>Whether the player lowered this line's places (<see cref="Places"/> below <see cref="AllPlaces"/>, or set at it).</summary>
     public bool Limited { get; init; }
+
+    /// <summary>Whether the player hid this line from the Work tab (skipped by automatic staffing while hidden).</summary>
+    public bool Hidden { get; init; }
 
     /// <summary>
     /// For the caravan traders, caravan guards, pack animals and caravan guard animals lines: the town's caravans in number order.
@@ -431,6 +484,12 @@ public sealed record HolderLine(CharacterId Id, string Name, Shift Shift, bool E
     /// Captivity/presence status of this job holder (Normal, Enslaved, Captured, or Missing).
     /// </summary>
     public ResidentStatus Status { get; init; }
+
+    /// <summary>Raw base name without active job title formatting (empty when identical to <see cref="Name"/>).</summary>
+    public string RawName { get; init; } = "";
+
+    /// <summary>Raw base name falling back to <see cref="Name"/> when empty.</summary>
+    public string EffectiveRawName => RawName.Length > 0 ? RawName : Name;
 }
 
 /// <summary>
@@ -495,7 +554,14 @@ public sealed record RelocateTownOption(string Key, string Name, bool IsCityProp
 /// </summary>
 public sealed record PersonLine(CharacterId Id, string Name, string Post = "", bool FromPlayer = false, string Tag = "", bool TwoSexes = false, bool Female = false,
     ulong LastingId = 0, ResidentStatus Status = ResidentStatus.Normal, ResidentActivityKind ActivityKind = ResidentActivityKind.Idle, string Activity = "",
-    bool IsRobot = false, string RelocateTo = "");
+    bool IsRobot = false, string RelocateTo = "")
+{
+    /// <summary>Raw base name without active job title formatting (empty when identical to <see cref="Name"/>).</summary>
+    public string RawName { get; init; } = "";
+
+    /// <summary>Raw base name falling back to <see cref="Name"/> when empty.</summary>
+    public string EffectiveRawName => RawName.Length > 0 ? RawName : Name;
+}
 
 public sealed partial class FiefdomSystem
 {
@@ -521,6 +587,7 @@ public sealed partial class FiefdomSystem
     /// </summary>
     FiefdomView BuildView(World world)
     {
+        RebuildTitles(world);
         var towns = new HashSet<int>();
         var townOwners = new Dictionary<int, int>();
         var details = new Dictionary<int, TownView>();
@@ -555,7 +622,7 @@ public sealed partial class FiefdomSystem
             if (isCounter && site.Complete && !site.Destroyed)
             {
                 ulong? mid = MerchantOf(world, site.Id);
-                string? mname = mid is { } id && _residents.TryGetValue(id, out var r) ? r.Name : null;
+                string? mname = mid is { } id && _residents.TryGetValue(id, out var r) ? WindowDisplayName(id, r.Name) : null;
                 var shopSquad = ShopSquadOf(world, site.Id);
                 shops[site.Id] = new CounterShopView(site.Id, number, SellsAt(site.Id), BuysSurplusAt(site.Id), mname,
                     shopSquad?.Money ?? 0, shopSquad?.Shop?.Stock.Items.Count ?? 0);
@@ -575,11 +642,15 @@ public sealed partial class FiefdomSystem
 
         var inStorehouse = new HashSet<string>(StringComparer.Ordinal);
         var marks = EffectiveMarks(world, siteTown, inStorehouse);
-        RebuildTitles(world);
         var hireTalks = BuildHireTalkViews(world);
         var mapHidden = BuildMapHiddenSet(world);
+        var mapMobile = BuildMapMobileMap(world);
         var charJobUniforms = BuildCharJobUniforms(world);
-        if (IsUiSystem) MapHiddenCharacters = mapHidden;
+        if (IsUiSystem)
+        {
+            MapHiddenCharacters = mapHidden;
+            MapMobileCharacters = mapMobile;
+        }
         return new FiefdomView(towns, siteTown, new Dictionary<string, BuildingRule>(_rules), marks, inStorehouse, Count(siteTown, marks), details,
             ResidentIds(world), ReclaimableIds(world), areas, shops, SnapshotTitles(),
             new HashSet<string>(_cosmeticPosts, StringComparer.Ordinal), cosmeticEligible, hireTalks.GetValueOrDefault(0), SlaveIds(world), AnimalIds(world),
@@ -589,7 +660,10 @@ public sealed partial class FiefdomSystem
             HireTalks = hireTalks,
             CharTitles = _charTitles,
             MapHidden = mapHidden,
+            MapMobile = mapMobile,
             CharJobUniforms = charJobUniforms,
+            DisposalBoxes = new HashSet<string>(_disposalBoxes, StringComparer.Ordinal),
+            NeverSellBoxes = new HashSet<string>(_neverSellBoxes, StringComparer.Ordinal),
         };
     }
 
@@ -750,7 +824,7 @@ public sealed partial class FiefdomSystem
             return new RaceChoice(id, SettlerData.RaceName(id), SettlerData.GroupOf(id), mask == SexMask.Both, mask, SettlerData.HasTwoSexes(id));
         }).OrderBy(r => r.Group, StringComparer.Ordinal).ThenBy(r => r.Name, StringComparer.Ordinal).ToList();
 
-        string steward = "none", note = "Right-click one of the town's people and choose Make town steward.";
+        string steward = "none", stewardRaw = "", note = "Right-click one of the town's people and choose Make town steward.";
         var stewardId = CharacterId.None;
         if (state.Steward != 0)
         {
@@ -760,7 +834,8 @@ public sealed partial class FiefdomSystem
                 int personality = PersonalityOf(world, slot, cold);
                 bool here = StewardHere(world, town, state) is not null;
                 stewardId = c;
-                steward = FiefdomText.T($"{cold.Name} ({Steward.NameOf(personality)})");
+                stewardRaw = cold.Name;
+                steward = FiefdomText.T($"{WindowDisplayName(state.Steward, cold.Name)} ({Steward.NameOf(personality)})");
                 note = here ? FiefdomText.T($"{Steward.Describe(personality)} {Steward.DescribePrisoners(personality)}")
                     : "Away from town, down or unpaid: groups wait for your answer and prisoners for a sentence until they are back.";
             }
@@ -774,7 +849,7 @@ public sealed partial class FiefdomSystem
         var groups = new List<GroupLine>();
         foreach (var g in _groups.Values.Where(g => g.Town == state.Key)) groups.Add(GroupOf(world, town, state, g));
 
-        string captain = "none";
+        string captain = "none", captainRaw = "";
         var captainId = CharacterId.None;
         if (state.Captain != 0)
         {
@@ -782,7 +857,9 @@ public sealed partial class FiefdomSystem
             if (!cc.IsNone && world.Characters.TryResolveNext(cc, out int cslot) && world.Characters.Cold(cslot) is { } ccold)
             {
                 captainId = cc;
-                captain = CaptainHere(world, town, state) is not null ? ccold.Name : FiefdomText.T($"{ccold.Name} (away or down)");
+                captainRaw = ccold.Name;
+                string shownCaptain = WindowDisplayName(state.Captain, ccold.Name);
+                captain = CaptainHere(world, town, state) is not null ? shownCaptain : FiefdomText.T($"{shownCaptain} (away or down)");
             }
             else captain = "away";
         }
@@ -844,6 +921,20 @@ public sealed partial class FiefdomSystem
         string visitorNote = isCity
             ? "City locals and passing travelers shop at indoor public counters."
             : VisitorDrawSummary(world, town);
+        List<DisposalBoxOption> disposalOptions = [];
+        if (!isCity)
+        {
+            foreach (var (m, site) in GetWorldIndex(world).ForTown(town.Number).CompleteMachines)
+            {
+                if (!m.Data.IsStorage || IsArmory(site) || m.Data.ItemTypeLimit == Meitou.Data.Fcs.FcsRecordType.Building) continue;
+                disposalOptions.Add(new DisposalBoxOption(site.Id, EngineHooks.SiteDisplayName(site), IsDisposalBox(site.Id)));
+            }
+            disposalOptions.Sort(static (a, b) =>
+            {
+                int cmp = StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
+                return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.SiteId, b.SiteId);
+            });
+        }
         return new TownView(town.Number, town.Name, region?.Name ?? "unknown", state.Open, state.Cap, state.Pace, state.AllowHarmed,
             region is { Harms.Count: > 0 } ? string.Join(", ", region.Harms.Select(SettlerData.NameOf)) : "",
             races, steward, note, pull, reasons, NextGroupText(world, state, groups.Count > 0, homes.Count > 0, free, residents, pull, anyCandidate, wouldFitWithBeds), residents,
@@ -862,7 +953,7 @@ public sealed partial class FiefdomSystem
             NoStewardSentence = state.NoStewardSentence, Runaways = state.Runaways, FreeAfterDays = state.FreeAfterDays, Loot = state.Loot,
             Economy = BuildTownEconomyView(world, town, state),
             HealthAlerts = healthAlerts,
-            StockReserves = BuildStockReserveSummary(world, town, state, foodUnits, firstAidKits, robotKits, stockBoxes),
+            StockReserves = BuildStockReserveSummary(world, town, state),
             BuildingBoxes = BuildBuildingBoxSummaries(world, town),
             SisterTowns = sisterTowns,
             RelocateTowns = relocateTowns,
@@ -875,6 +966,17 @@ public sealed partial class FiefdomSystem
             CitySiteIndex = isCity ? CitySiteIndexOf(world, town.Number) : -1,
             StewardUniform = isCity ? "" : UniformNames(state.JobUniforms.GetValueOrDefault(StewardTitleKey)),
             RecruitPrisoners = !isCity && state.RecruitPrisoners,
+            StewardRawName = stewardRaw,
+            CaptainRawName = captainRaw,
+            TraderSales = [.. state.TraderSales],
+            IncinerateCategories = state.IncinerateCategories,
+            IncinerateMaxGrade = state.IncinerateMaxGrade,
+            DisposalBoxes = disposalOptions,
+            CategoryReserveFloors = new Dictionary<string, int>(state.CategoryReserveFloors, StringComparer.Ordinal),
+            TraderMaxWeaponGrade = state.TraderMaxWeaponGrade,
+            TraderMaxArmourGrade = state.TraderMaxArmourGrade,
+            PrisonerConvoyMinBatch = Math.Clamp(state.PrisonerConvoyMinBatch, 1, 16),
+            ForwardAllPrisoners = !isCity && state.ForwardAllPrisoners,
         };
     }
 
@@ -929,9 +1031,10 @@ public sealed partial class FiefdomSystem
         foreach (var site in bucket.CompleteSites)
         {
             if (world.Machines.Find(site.Id) is not { } m) continue;
-            bool haulable = ((m.Data.IsStorageBuilding || m.Data.IsFurnace) && m.Storage is not null)
+            bool haulable = (((m.Data.IsStorageBuilding || m.Data.IsFurnace) && m.Storage is not null)
                 || IsFillableWorkstation(m)
-                || (m.Data.IsAutomatic && m.Data.IsProducer);
+                || (m.Data.IsAutomatic && m.Data.IsProducer))
+                && !(m.Data.IsStorage && m.Data.ItemTypeLimit == Meitou.Data.Fcs.FcsRecordType.Building);
             if (!haulable) continue;
             string dedup = $"{(int)CustomDutyKind.HaulStorage}|{site.Id}|0";
             if (!seen.Add(dedup)) continue;
@@ -976,7 +1079,7 @@ public sealed partial class FiefdomSystem
         foreach (var p in PostsOf(world, town.Number))
         {
             if (isCity && p.Kind == PostKind.Turret) continue;
-            if (p.Kind is not (PostKind.Machine or PostKind.Turret or PostKind.Cosmetic or PostKind.Offer)) continue;
+            if (p.Kind is not (PostKind.Machine or PostKind.Turret or PostKind.Cosmetic or PostKind.Offer or PostKind.Furnace)) continue;
             list.Add(new CustomJobBaseline("post:" + p.Site.Id, $"Copy: {NameOf(p)}"));
         }
         foreach (var def in _customJobs.Values)
@@ -1000,7 +1103,7 @@ public sealed partial class FiefdomSystem
         {
             foreach (ulong rid in list)
                 if (_residents.TryGetValue(rid, out var r))
-                    owners.Add((rid, r.Name));
+                    owners.Add((rid, WindowDisplayName(rid, r.Name)));
         }
         return new BedView(site.Id, townNumber, EngineHooks.SiteDisplayName(site), buildingId, buildingName, isRepair,
             _forbiddenBeds.Contains(site.Id), owners);
@@ -1034,7 +1137,7 @@ public sealed partial class FiefdomSystem
             var c = world.LastingIds.Find(new LastingId(id));
             if (c.IsNone || !table.TryResolveNext(c, out int slot) || !table.Next[slot].Alive) continue;
             if (table.Cold(slot) is not { } cold || IsRobot(cold) || SquadRegistry.IsAnimal(cold)) continue;
-            list.Add((id, r.Name));
+            list.Add((id, WindowDisplayName(id, r.Name)));
         }
         list.Sort(static (a, b) =>
         {
@@ -1144,10 +1247,12 @@ public sealed partial class FiefdomSystem
                 var c = world.LastingIds.Find(new LastingId(id));
                 var pay = _pay.GetValueOrDefault(id);
                 var status = ResidentStatusOf(world, id, state.Key);
-                holders.Add(new HolderLine(c, _residents.TryGetValue(id, out var r) ? r.Name : "someone", h.Shift, pay?.Eating ?? false, pay?.Unpaid > 0)
+                string rawH = _residents.TryGetValue(id, out var r) ? r.Name : "someone";
+                holders.Add(new HolderLine(c, WindowDisplayName(id, rawH), h.Shift, pay?.Eating ?? false, pay?.Unpaid > 0)
                 {
                     LastingId = id,
                     Status = status,
+                    RawName = rawH,
                 });
             }
             string where = first.Parent is not null && FindParentSiteOrShell(world, first) is { } outer ? EngineHooks.InBuildingPhrase(outer) : "outside";
@@ -1156,8 +1261,12 @@ public sealed partial class FiefdomSystem
                 var sells = SellsAt(first.Id);
                 var shopSquad = ShopSquadOf(world, first.Id);
                 string name = $"{NameOf(posts[0])} ({GoodsSummary(sells)})";
-                lines.Add(new WorkLine(group.Key, name, where, PostKind.Counter, posts.Sum(p => p.Places), HoursOf(state.Key, group.Key), holders, sites, sells)
+                int allCounterPlaces = posts.Sum(p => p.Places);
+                int? counterLimit = PlacesLimit(state.Key, group.Key);
+                lines.Add(new WorkLine(group.Key, name, where, PostKind.Counter, Math.Min(allCounterPlaces, counterLimit ?? allCounterPlaces), HoursOf(state.Key, group.Key), holders, sites, sells)
                 {
+                    AllPlaces = allCounterPlaces,
+                    Limited = counterLimit is not null,
                     BuySurplus = BuysSurplusAt(first.Id),
                     Purse = shopSquad?.Money ?? 0,
                     StockCount = shopSquad?.Shop?.Stock.Items.Count ?? 0,
@@ -1189,7 +1298,9 @@ public sealed partial class FiefdomSystem
                         name = customNames.Count > 0 ? FiefdomText.T($"{baseLabel} x{posts.Count} ({string.Join(", ", customNames)})") : FiefdomText.T($"{baseLabel} x{posts.Count}");
                     }
                 }
-                string titleKey = custom is not null ? CustomTitleKey(custom.Id) : RecordTitleKey(first.Record, posts[0].Offer);
+                string titleKey = posts[0].Kind == PostKind.Furnace ? FurnaceTitleKey
+                    : custom is not null ? CustomTitleKey(custom.Id)
+                    : RecordTitleKey(first.Record, posts[0].Offer);
                 int allPlaces = posts.Sum(p => p.Places);
                 int? placesLimit = PlacesLimit(state.Key, group.Key);
                 lines.Add(new WorkLine(group.Key, name, where, posts[0].Kind, Math.Min(allPlaces, placesLimit ?? allPlaces),
@@ -1210,10 +1321,11 @@ public sealed partial class FiefdomSystem
             if (key == state.Key && _residents.TryGetValue(id, out var r))
             {
                 var c = world.LastingIds.Find(new LastingId(id));
-                runners.Add(new HolderLine(c, r.Name, Shift.Always, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
+                runners.Add(new HolderLine(c, WindowDisplayName(id, r.Name), Shift.Always, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
                 {
                     LastingId = id,
                     Status = ResidentStatusOf(world, id, state.Key),
+                    RawName = r.Name,
                 });
             }
         }
@@ -1240,10 +1352,11 @@ public sealed partial class FiefdomSystem
                 if (key == state.Key && _residents.TryGetValue(id, out var r))
                 {
                     var c = world.LastingIds.Find(new LastingId(id));
-                    jailors.Add(new HolderLine(c, r.Name, Shift.Always, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
+                    jailors.Add(new HolderLine(c, WindowDisplayName(id, r.Name), Shift.Always, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
                     {
                         LastingId = id,
                         Status = ResidentStatusOf(world, id, state.Key),
+                        RawName = r.Name,
                     });
                 }
             }
@@ -1267,7 +1380,7 @@ public sealed partial class FiefdomSystem
                 string destLabel = cv.Destination.Length > 0
                     ? ResolveDestinationLabel(world, town, cv.Destination)
                     : (state.TraderDestination.Length > 0 ? ResolveDestinationLabel(world, town, state.TraderDestination) : "Town default");
-                caravanLines.Add(new CaravanLine(cv.Number, cv.Leader != 0 && _residents.TryGetValue(cv.Leader, out var lr) ? lr.Name : "",
+                caravanLines.Add(new CaravanLine(cv.Number, cv.Leader != 0 && _residents.TryGetValue(cv.Leader, out var lr) ? WindowDisplayName(cv.Leader, lr.Name) : "",
                     cv.Members.Count, cv.Approved, cv.Leader != 0 ? TripStage(cv.Leader) : "",
                     CountInPool(cv.Animals, cv.Town, CaravanPool.PackAnimals), CountInPool(cv.Animals, cv.Town, CaravanPool.GuardAnimals))
                 {
@@ -1285,19 +1398,24 @@ public sealed partial class FiefdomSystem
             {
                 var c = world.LastingIds.Find(new LastingId(id));
                 var led = CaravanLedBy(id);
-                traders.Add(new HolderLine(c, r.Name, Shift.Always, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
+                traders.Add(new HolderLine(c, WindowDisplayName(id, r.Name), Shift.Always, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
                 {
                     Group = led?.Number ?? 0,
                     Approved = led?.Approved ?? false,
                     GroupSize = led?.Members.Count ?? 0,
                     LastingId = id,
                     Status = ResidentStatusOf(world, id, state.Key),
+                    RawName = r.Name,
                 });
             }
         }
-        lines.Add(new WorkLine(TraderLine + state.Key, "Caravan traders", "caravan runs", PostKind.Trader, TraderPlaces(state.Key), Hours.DayAndNight,
+        int allTraderPlaces = TraderPlaces(state.Key);
+        int? traderLim = PlacesLimit(state.Key, TraderLine + state.Key);
+        lines.Add(new WorkLine(TraderLine + state.Key, "Caravan traders", "caravan runs", PostKind.Trader, Math.Min(allTraderPlaces, traderLim ?? allTraderPlaces), Hours.DayAndNight,
             traders, [], state.TraderGoods)
         {
+            AllPlaces = allTraderPlaces,
+            Limited = traderLim is not null,
             Caravans = caravanLines,
             TitleKey = TraderTitleKey,
             UniformKey = TraderTitleKey,
@@ -1310,18 +1428,22 @@ public sealed partial class FiefdomSystem
             {
                 var c = world.LastingIds.Find(new LastingId(id));
                 var of = CaravanOfGuard(id);
-                caravanGuards.Add(new HolderLine(c, r.Name, Shift.Always, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
+                caravanGuards.Add(new HolderLine(c, WindowDisplayName(id, r.Name), Shift.Always, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
                 {
                     Group = of?.Number ?? 0,
                     Pinned = of?.Pinned.Contains(id) ?? _benchedGuards.Contains(id),
                     LastingId = id,
                     Status = ResidentStatusOf(world, id, state.Key),
+                    RawName = r.Name,
                 });
             }
         }
+        int? cgLim = PlacesLimit(state.Key, CaravanGuardLine + state.Key);
         lines.Add(new WorkLine(CaravanGuardLine + state.Key, "Caravan guards", "escorting traders", PostKind.CaravanGuard,
-            int.MaxValue, Hours.DayAndNight, caravanGuards, [], Goods.None)
+            cgLim is { } cgl ? Math.Clamp(cgl, 0, Math.Max(0, state.Cap)) : int.MaxValue, Hours.DayAndNight, caravanGuards, [], Goods.None)
         {
+            AllPlaces = Math.Max(1, state.Cap),
+            Limited = cgLim is not null,
             Caravans = caravanLines,
             TitleKey = CaravanGuardTitleKey,
             UniformKey = CaravanGuardTitleKey,
@@ -1344,7 +1466,7 @@ public sealed partial class FiefdomSystem
                         else
                             roadRegion = RegionNameAt(rp2);
                     }
-                    patrolLines.Add(new PatrolLine(pt.Number, pt.Leader != 0 && _residents.TryGetValue(pt.Leader, out var pr) ? pr.Name : "",
+                    patrolLines.Add(new PatrolLine(pt.Number, pt.Leader != 0 && _residents.TryGetValue(pt.Leader, out var pr) ? WindowDisplayName(pt.Leader, pr.Name) : "",
                         pt.Members.Count, pt.Road, roadName, PatrolStageText(pt, roadName))
                     {
                         Away = PatrolAway(world, pt, town),
@@ -1359,19 +1481,24 @@ public sealed partial class FiefdomSystem
                 {
                     var c = world.LastingIds.Find(new LastingId(id));
                     var led = PatrolLedBy(id);
-                    patrolLeaders.Add(new HolderLine(c, r.Name, Shift.Always, false,
+                    patrolLeaders.Add(new HolderLine(c, WindowDisplayName(id, r.Name), Shift.Always, false,
                         _pay.GetValueOrDefault(id)?.Unpaid > 0)
                     {
                         Group = led?.Number ?? 0,
                         GroupSize = led?.Members.Count ?? 0,
                         LastingId = id,
                         Status = ResidentStatusOf(world, id, state.Key),
+                        RawName = r.Name,
                     });
                 }
             }
-            lines.Add(new WorkLine(PatrolLeaderLine + state.Key, "Road patrol leaders", "road patrols", PostKind.PatrolLeader, PatrolLeaderPlaces(state.Key),
+            int allPatrolLeaderPlaces = PatrolLeaderPlaces(state.Key);
+            int? plLim = PlacesLimit(state.Key, PatrolLeaderLine + state.Key);
+            lines.Add(new WorkLine(PatrolLeaderLine + state.Key, "Road patrol leaders", "road patrols", PostKind.PatrolLeader, Math.Min(allPatrolLeaderPlaces, plLim ?? allPatrolLeaderPlaces),
                 PatrolHours(state.Key), patrolLeaders, [], Goods.None)
             {
+                AllPlaces = allPatrolLeaderPlaces,
+                Limited = plLim is not null,
                 Patrols = patrolLines,
                 PatrolsDefend = PatrolsDefend(state.Key),
                 TitleKey = PatrolLeaderTitleKey,
@@ -1385,18 +1512,22 @@ public sealed partial class FiefdomSystem
                 {
                     var c = world.LastingIds.Find(new LastingId(id));
                     var of = PatrolOfGuard(id);
-                    roadGuards.Add(new HolderLine(c, r.Name, Shift.Always, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
+                    roadGuards.Add(new HolderLine(c, WindowDisplayName(id, r.Name), Shift.Always, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
                     {
                         Group = of?.Number ?? 0,
                         Pinned = of?.Pinned.Contains(id) ?? _benchedRoadGuards.Contains(id),
                         LastingId = id,
                         Status = ResidentStatusOf(world, id, state.Key),
+                        RawName = r.Name,
                     });
                 }
             }
+            int? rgLim = PlacesLimit(state.Key, RoadGuardLine + state.Key);
             lines.Add(new WorkLine(RoadGuardLine + state.Key, "Road patrol guards", "walking the roads", PostKind.RoadGuard,
-                int.MaxValue, PatrolHours(state.Key), roadGuards, [], Goods.None)
+                rgLim is { } rgl ? Math.Clamp(rgl, 0, Math.Max(0, state.Cap)) : int.MaxValue, PatrolHours(state.Key), roadGuards, [], Goods.None)
             {
+                AllPlaces = Math.Max(1, state.Cap),
+                Limited = rgLim is not null,
                 Patrols = patrolLines,
                 TitleKey = RoadGuardTitleKey,
                 UniformKey = RoadGuardTitleKey,
@@ -1412,10 +1543,11 @@ public sealed partial class FiefdomSystem
                     if (key == state.Key && _residents.TryGetValue(id, out var r))
                     {
                         var c = world.LastingIds.Find(new LastingId(id));
-                        handlers.Add(new HolderLine(c, r.Name, Shift.Always, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
+                        handlers.Add(new HolderLine(c, WindowDisplayName(id, r.Name), Shift.Always, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
                         {
                             LastingId = id,
                             Status = ResidentStatusOf(world, id, state.Key),
+                            RawName = r.Name,
                         });
                     }
                 }
@@ -1487,10 +1619,12 @@ public sealed partial class FiefdomSystem
                 if (h.Town != state.Key || h.Site.Length != 0 || h.CustomKind != kind.Id) continue;
                 var c = world.LastingIds.Find(new LastingId(id));
                 var pay = _pay.GetValueOrDefault(id);
-                cholders.Add(new HolderLine(c, _residents.TryGetValue(id, out var r) ? r.Name : "someone", h.Shift, pay?.Eating ?? false, pay?.Unpaid > 0)
+                string rawCH = _residents.TryGetValue(id, out var r) ? r.Name : "someone";
+                cholders.Add(new HolderLine(c, WindowDisplayName(id, rawCH), h.Shift, pay?.Eating ?? false, pay?.Unpaid > 0)
                 {
                     LastingId = id,
                     Status = ResidentStatusOf(world, id, state.Key),
+                    RawName = rawCH,
                 });
             }
             string customKey = CustomTitleKey(kind.Id);
@@ -1528,15 +1662,19 @@ public sealed partial class FiefdomSystem
                     Hours.TwoShifts => myIdx % 2 == 0 ? Shift.Day : Shift.Night,
                     _ => Shift.Always,
                 };
-                patrolHolders.Add(new HolderLine(m, r.Name, shift, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
+                patrolHolders.Add(new HolderLine(m, WindowDisplayName(id, r.Name), shift, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
                 {
                     LastingId = id,
                     Status = ResidentStatusOf(world, id, state.Key),
+                    RawName = r.Name,
                 });
             }
+            int? pgLim = PlacesLimit(state.Key, patrolKey);
             lines.Add(new WorkLine(patrolKey, "Town guards", "patrolling the town", PostKind.Guard,
-                Math.Max(1, patrolHolders.Count), patrolHours, patrolHolders, [], Goods.None)
+                pgLim is { } pgl ? Math.Clamp(pgl, 0, Math.Max(0, state.Cap)) : int.MaxValue, patrolHours, patrolHolders, [], Goods.None)
             {
+                AllPlaces = Math.Max(1, state.Cap),
+                Limited = pgLim is not null,
                 TitleKey = GuardPatrolTitleKey,
                 UniformKey = GuardUniformKey,
                 Uniform = state.Uniform.Count == 0 ? "" : UniformNames(state),
@@ -1563,18 +1701,22 @@ public sealed partial class FiefdomSystem
                         Hours.TwoShifts => myIdx % 2 == 0 ? Shift.Day : Shift.Night,
                         _ => Shift.Always,
                     };
-                    gateHolders.Add(new HolderLine(m, r.Name, shift, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
+                    gateHolders.Add(new HolderLine(m, WindowDisplayName(id, r.Name), shift, false, _pay.GetValueOrDefault(id)?.Unpaid > 0)
                     {
                         LastingId = id,
                         Status = ResidentStatusOf(world, id, state.Key),
+                        RawName = r.Name,
                     });
                 }
                 string gateUniformText = state.JobUniforms.TryGetValue(GateGuardUniformKey, out var gateUniformEntries) && gateUniformEntries.Count > 0
                     ? UniformNames(gateUniformEntries)
                     : (state.Uniform.Count == 0 ? "" : UniformNames(state));
+                int? gateLim = PlacesLimit(state.Key, gateKey);
                 lines.Add(new WorkLine(gateKey, "Gate guards", EngineHooks.SiteDisplayName(gate), PostKind.GateGuard,
-                    GuardsPerGate, gateHours, gateHolders, [gate.Id], Goods.None)
+                    EffectiveGatePlaces(state.Key, gate.Id), gateHours, gateHolders, [gate.Id], Goods.None)
                 {
+                    AllPlaces = GuardsPerGate,
+                    Limited = gateLim is not null,
                     Gate = true,
                     TitleKey = GuardGateTitleKey,
                     UniformKey = GateGuardUniformKey,
@@ -1593,10 +1735,11 @@ public sealed partial class FiefdomSystem
                 if (jid != def.Id || !_residents.TryGetValue(cid, out var r)) continue;
                 var m = world.LastingIds.Find(new LastingId(cid));
                 var pay = _pay.GetValueOrDefault(cid);
-                holders.Add(new HolderLine(m, r.Name, CustomJobShiftOf(def, cid), pay?.Eating ?? false, pay?.Unpaid > 0)
+                holders.Add(new HolderLine(m, WindowDisplayName(cid, r.Name), CustomJobShiftOf(def, cid), pay?.Eating ?? false, pay?.Unpaid > 0)
                 {
                     LastingId = cid,
                     Status = ResidentStatusOf(world, cid, state.Key),
+                    RawName = r.Name,
                 });
             }
             string where = def.Duties.Count == 0 ? "no duties yet"
@@ -1611,13 +1754,16 @@ public sealed partial class FiefdomSystem
                 CustomJob = MakeCustomJobView(world, def),
             });
         }
-        if (_lineSexRules.Count > 0)
+        if (_lineSexRules.Count > 0 || state.HiddenLines.Count > 0)
         {
             for (int i = 0; i < lines.Count; i++)
             {
-                if (lines[i].Kind is PostKind.AnimalRole or PostKind.AnimalOffer) continue;
-                var sr = LineSexRuleOf(state.Key, lines[i].Key);
-                if (sr != WorkSexRule.Anyone) lines[i] = lines[i] with { SexRule = sr };
+                bool hidden = state.HiddenLines.Contains(lines[i].Key);
+                var sr = lines[i].Kind is PostKind.AnimalRole or PostKind.AnimalOffer
+                    ? WorkSexRule.Anyone
+                    : LineSexRuleOf(state.Key, lines[i].Key);
+                if (hidden || sr != WorkSexRule.Anyone)
+                    lines[i] = lines[i] with { SexRule = sr, Hidden = hidden };
             }
         }
         return lines;
@@ -1727,7 +1873,10 @@ public sealed partial class FiefdomSystem
             string relocateTo = _relocations.TryGetValue(id, out var rel)
                 ? (rel.Returning ? (FindTown(world, rel.OriginTown)?.Name ?? rel.OriginTown) : (FindTown(world, rel.DestTown)?.Name ?? rel.DestTown))
                 : "";
-            people.Add(new PersonLine(c, r.Name, post, r.FromPlayer, tag, two, female, id, status, actKind, actText, isRobot, relocateTo));
+            people.Add(new PersonLine(c, WindowDisplayName(id, r.Name), post, r.FromPlayer, tag, two, female, id, status, actKind, actText, isRobot, relocateTo)
+            {
+                RawName = r.Name,
+            });
         }
         return people;
     }
@@ -1745,7 +1894,11 @@ public sealed partial class FiefdomSystem
             {
                 if (!post.HeldBy(h)) continue;
                 var c = world.LastingIds.Find(new LastingId(id));
-                if (!c.IsNone) holders.Add(new HolderLine(c, _residents.TryGetValue(id, out var r) ? r.Name : "someone", h.Shift));
+                if (!c.IsNone)
+                {
+                    string rawPH = _residents.TryGetValue(id, out var r) ? r.Name : "someone";
+                    holders.Add(new HolderLine(c, WindowDisplayName(id, rawPH), h.Shift) { LastingId = id, RawName = rawPH });
+                }
             }
             string name = post.Site.Parent is not null && FindParentSiteOrShell(world, post.Site) is { } outer ? $"{NameOf(post)} {EngineHooks.InBuildingPhrase(outer)}" : NameOf(post);
             lines.Add(new PostLine(post.Site.Id, name, post.Kind, post.Places, holders,
@@ -1762,7 +1915,7 @@ public sealed partial class FiefdomSystem
             if (!c.IsNone)
             {
                 var (tag, two, female) = ResidentTagOf(world, c);
-                unposted.Add(new PersonLine(c, r.Name, "", false, tag, two, female, id, ResidentStatus.Normal));
+                unposted.Add(new PersonLine(c, WindowDisplayName(id, r.Name), "", false, tag, two, female, id, ResidentStatus.Normal) { RawName = r.Name });
             }
         }
         return lines;
@@ -1859,6 +2012,11 @@ public sealed partial class FiefdomSystem
         {
             if (world.Buildings.Find(id) is not { } site || !StorageRecords.Contains(site.Record)) continue;
 
+            if (IsDisposalBox(id))
+            {
+                marks[id] = StorageMark.KeepForMe;
+                continue;
+            }
             bool stored = (site.Parent is { } parent && (_rules.GetValueOrDefault(parent) & BuildingRule.TownStock) != 0)
                 || (ResolveCanonicalParentKey(world, site) is { } canon && (_rules.GetValueOrDefault(canon) & BuildingRule.TownStock) != 0);
             if (stored) inStorehouse.Add(id);

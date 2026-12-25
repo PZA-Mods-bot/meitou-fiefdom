@@ -194,6 +194,7 @@ public sealed partial class FiefdomSystem
     {
         foreach (var site in GetWorldIndex(world).ForTown(townNumber).CompleteSites)
         {
+            if (site.Carried is not null) continue;
             if (ownerFaction is { } f && site.Owner != f) continue;
             bool any = false;
             foreach (var fix in world.Fixtures.OfBuilding(site.Id))

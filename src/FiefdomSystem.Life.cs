@@ -517,7 +517,7 @@ public sealed partial class FiefdomSystem
     void AssignMusterPost(World world, CharacterId m, int slot, CharacterCold cold, string townKey, Vector3 spot, float outYaw)
     {
         ulong glid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
-        WakeForDuty(world, m, slot, cold, glid, clearPatrolWalk: true);
+        WakeForDuty(world, m, slot, cold, glid, clearPatrolWalk: true, allowWakeHealing: true);
         if (glid != 0)
         {
             _patrolWalks.Remove(glid);
@@ -644,7 +644,8 @@ public sealed partial class FiefdomSystem
                 var cold = held.Cold(s)!;
                 ulong lid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
                 if (cold.InCombat || cold.Medical is { Incapacitated: true } || cold.IsImprisoned || !cold.CarriedBy.IsNone
-                    || held.Next[s].Task == (byte)CharacterTask.Treat || _hunts.ContainsKey(g) || (lid != 0 && _bedHealing.ContainsKey(lid)))
+                    || held.Next[s].Task == (byte)CharacterTask.Treat || _hunts.ContainsKey(g)
+                    || (lid != 0 && _bedHealing.ContainsKey(lid) && TooHurtToMuster(cold)))
                     continue;
 
                 if (_musterActive.TryGetValue(g, out var post))
@@ -667,7 +668,8 @@ public sealed partial class FiefdomSystem
                 if (held.Cold(s) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false } cold || cold.Faction != town.Owner)
                     continue;
                 ulong glid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
-                if (!cold.CarriedBy.IsNone || held.Next[s].Task == (byte)CharacterTask.Treat || _hunts.ContainsKey(m) || (glid != 0 && _bedHealing.ContainsKey(glid)))
+                if (!cold.CarriedBy.IsNone || held.Next[s].Task == (byte)CharacterTask.Treat || _hunts.ContainsKey(m)
+                    || (glid != 0 && _bedHealing.ContainsKey(glid) && TooHurtToMuster(cold)))
                     continue;
                 if (glid != 0 && FiefdomApi.DecisionHooks.Length > 0)
                 {
@@ -748,11 +750,12 @@ public sealed partial class FiefdomSystem
                     continue;
                 }
                 ulong glid = cold.LastingId.IsNone ? 0 : cold.LastingId.Value;
+                bool tooHurtInBed = glid != 0 && _bedHealing.ContainsKey(glid) && TooHurtToMuster(cold);
                 if (cold.InCombat || cold.IsImprisoned || !cold.CarriedBy.IsNone
                     || charTable.Next[s].Task == (byte)CharacterTask.Treat || _hunts.ContainsKey(m)
-                    || (glid != 0 && _bedHealing.ContainsKey(glid)))
+                    || tooHurtInBed)
                 {
-                    (left ??= []).Add($"{cold.Name} ({(cold.InCombat ? "fighting" : cold.IsImprisoned ? "caged" : !cold.CarriedBy.IsNone ? "carried" : (glid != 0 && _bedHealing.ContainsKey(glid)) ? "healing" : "busy")})");
+                    (left ??= []).Add($"{cold.Name} ({(cold.InCombat ? "fighting" : cold.IsImprisoned ? "caged" : !cold.CarriedBy.IsNone ? "carried" : tooHurtInBed ? "badly hurt" : "busy")})");
                     continue;
                 }
                 if (glid != 0 && FiefdomApi.DecisionHooks.Length > 0)
@@ -784,6 +787,7 @@ public sealed partial class FiefdomSystem
                 var rcid = world.LastingIds.Find(new LastingId(rlid));
                 if (rcid.IsNone || !charTable.TryResolveNext(rcid, out int rs) || !charTable.Next[rs].Alive) continue;
                 if (charTable.Cold(rs) is not { Medical: { Dead: false, Incapacitated: false }, InCombat: false, IsImprisoned: false } rcold || rcold.Faction != town.Owner) continue;
+                if (_bedHealing.ContainsKey(rlid) && TooHurtToMuster(rcold)) continue;
                 if (!InTown(charTable.Next[rs].Position, town)) continue;
                 if (answer == MusterAnswer.Join)
                 {
@@ -839,7 +843,7 @@ public sealed partial class FiefdomSystem
                 return DecisionCheck.No("unavailable");
             if (!cold.CarriedBy.IsNone || table.Next[slot].Task == (byte)CharacterTask.Treat)
                 return DecisionCheck.No("busy");
-            if (!cold.LastingId.IsNone && system._bedHealing.ContainsKey(cold.LastingId.Value))
+            if (!cold.LastingId.IsNone && system._bedHealing.ContainsKey(cold.LastingId.Value) && TooHurtToMuster(cold))
                 return DecisionCheck.No("bed healing");
             var id = table.IdOf(slot);
             if (system._hunts.ContainsKey(id) || !system._musterActive.TryGetValue(id, out var post)

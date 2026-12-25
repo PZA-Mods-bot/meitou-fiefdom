@@ -159,10 +159,16 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     }
 
     /// <summary>
-    /// Live Fiefdom residents, animals and town slaves' <see cref="CharacterId"/>s, for lock-free reads on the host thread by the world map marker
-    /// filter (<c>UiRegistration.AddMapMarkerFilter</c>).
+    /// Live Fiefdom residents, animals and town slaves' <see cref="CharacterId"/>s (excluding mobile patrols, caravans, convoys, and relocating
+    /// residents) whose map pins hide when <see cref="FiefdomSettings.HideSettlersOnMap"/> is enabled.
     /// </summary>
     internal static volatile HashSet<CharacterId> MapHiddenCharacters = [];
+
+    /// <summary>
+    /// Live mobile Fiefdom characters (patrols, caravans, pack/guard animals, prisoner convoy escorts, in-transit captives, and relocating
+    /// residents) mapped to their owning faction index, drawn in bright cyan on the world map regardless of resident hiding.
+    /// </summary>
+    internal static volatile Dictionary<CharacterId, int> MapMobileCharacters = [];
 
     /// <summary>
     /// Immediately adds <paramref name="lastingId"/> to <see cref="_keepDitch"/> so a newly assigned trader never gets hijacked by resource ditching
@@ -243,7 +249,7 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     /// </summary>
     void BuildStores(World world, bool rebuildBoxes = true)
     {
-        if (_traders.Count == 0 && _traderTrips.Count == 0 && _rounds.Count == 0 && _jailorRounds.Count == 0 && _handlerRounds.Count == 0 && _unloadRounds.Count == 0 && _butcherRounds.Count == 0 && _carrying.Count == 0)
+        if (_traders.Count == 0 && _traderTrips.Count == 0 && _rounds.Count == 0 && _jailorRounds.Count == 0 && _handlerRounds.Count == 0 && _unloadRounds.Count == 0 && _butcherRounds.Count == 0 && _incinerateRounds.Count == 0 && _carrying.Count == 0)
         {
             if (_keepDitch.Count > 0) _keepDitch = [];
         }
@@ -263,6 +269,8 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
             foreach (ulong id in _unloadRounds.Keys)
                 if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) keep.Add(c);
             foreach (ulong id in _butcherRounds.Keys)
+                if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) keep.Add(c);
+            foreach (ulong id in _incinerateRounds.Keys)
                 if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) keep.Add(c);
             foreach (var (id, goods) in _carrying)
             {
@@ -289,16 +297,19 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
             _townSlaveOwners = slaveOwners;
         }
 
-        // Only publish world-map marker hiding from the active UI world when multiple World instances exist.
+        // Only publish world-map marker hiding and cyan mobile tracking from the active UI world when multiple World instances exist.
         if (IsUiSystem)
         {
-            if (_residents.Count == 0 && _animals.Count == 0 && _slaves.Count == 0)
+            if (_residents.Count == 0 && _animals.Count == 0 && _slaves.Count == 0
+                && _prisonerConvoys.Count == 0 && _relocations.Count == 0)
             {
                 if (MapHiddenCharacters.Count > 0) MapHiddenCharacters = [];
+                if (MapMobileCharacters.Count > 0) MapMobileCharacters = [];
             }
             else
             {
                 MapHiddenCharacters = BuildMapHiddenSet(world);
+                MapMobileCharacters = BuildMapMobileMap(world);
             }
         }
 
@@ -322,9 +333,68 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     }
 
     /// <summary>
-    /// Builds the current set of living, non-captive Fiefdom town residents, town animals, and town slaves whose map pins hide when
-    /// <see cref="FiefdomSettings.HideSettlersOnMap"/> is enabled. Enslaved, imprisoned, or carried residents stay visible so the player can find
-    /// and rescue them.
+    /// Whether <paramref name="lastingId"/> belongs to a mobile team (road patrol, caravan trader/guard, pack/caravan-guard animal, active
+    /// prisoner convoy escort, in-transit captive, or relocating resident) that stays visible on the world map as a cyan dot.
+    /// </summary>
+    bool IsMobileMapCharacter(ulong lastingId) =>
+        _patrolLeaders.ContainsKey(lastingId)
+        || _roadGuards.ContainsKey(lastingId)
+        || _traders.ContainsKey(lastingId)
+        || _caravanGuards.ContainsKey(lastingId)
+        || (_animals.TryGetValue(lastingId, out var a) && a.Role is AnimalRole.Pack or AnimalRole.CaravanGuard)
+        || (_activeConvoyEscorts.Count > 0 && _activeConvoyEscorts.Contains(lastingId))
+        || (_activeConvoyAnimals.Count > 0 && _activeConvoyAnimals.Contains(lastingId))
+        || IsCaptiveInTransit(lastingId)
+        || _relocations.ContainsKey(lastingId);
+
+    /// <summary>
+    /// Maps every live mobile Fiefdom character (patrols, caravans, pack/caravan-guard animals, prisoner convoy escorts, in-transit captives,
+    /// and relocating residents) to its owning town's faction index for cyan world-map highlighting.
+    /// </summary>
+    internal Dictionary<CharacterId, int> BuildMapMobileMap(World world)
+    {
+        if (_patrolLeaders.Count == 0 && _roadGuards.Count == 0 && _traders.Count == 0 && _caravanGuards.Count == 0
+            && _animals.Count == 0 && _activeConvoyEscorts.Count == 0 && _activeConvoyAnimals.Count == 0 && _inTransitCaptives.Count == 0 && _relocations.Count == 0)
+            return [];
+
+        var map = new Dictionary<CharacterId, int>();
+        var ownerByTown = new Dictionary<string, int>(StringComparer.Ordinal);
+        int OwnerOfTown(string townKey)
+        {
+            if (ownerByTown.TryGetValue(townKey, out int cached)) return cached;
+            int owner = FindTown(world, townKey)?.Owner ?? -1;
+            ownerByTown[townKey] = owner;
+            return owner;
+        }
+
+        void AddMobile(ulong id, string townKey)
+        {
+            int owner = OwnerOfTown(townKey);
+            if (owner < 0) return;
+            if (world.LastingIds.Find(new LastingId(id)) is not { IsNone: false } c) return;
+            map[c] = owner;
+        }
+
+        foreach (var (id, tk) in _patrolLeaders) AddMobile(id, tk);
+        foreach (var (id, tk) in _roadGuards) AddMobile(id, tk);
+        foreach (var (id, tk) in _traders) AddMobile(id, tk);
+        foreach (var (id, tk) in _caravanGuards) AddMobile(id, tk);
+        foreach (var (id, a) in _animals)
+            if (a.Role is AnimalRole.Pack or AnimalRole.CaravanGuard) AddMobile(id, a.Town);
+        foreach (ulong id in _activeConvoyEscorts)
+            if (_residents.TryGetValue(id, out var res)) AddMobile(id, res.Town);
+        foreach (ulong id in _activeConvoyAnimals)
+            if (_animals.TryGetValue(id, out var ca)) AddMobile(id, ca.Town);
+        foreach (var cv in _prisonerConvoys.Values)
+            foreach (var cap in cv.Captives)
+                if (cap.CaptiveId != 0 && !cap.Delivered) AddMobile(cap.CaptiveId, cv.OriginTown);
+        foreach (var (id, rel) in _relocations) AddMobile(id, rel.OriginTown);
+        return map;
+    }
+
+    /// <summary>
+    /// Builds the current set of living, non-captive, non-mobile Fiefdom town residents, town animals, and town slaves whose map pins hide when
+    /// <see cref="FiefdomSettings.HideSettlersOnMap"/> is enabled. Enslaved, imprisoned, carried, and mobile residents stay visible.
     /// </summary>
     internal HashSet<CharacterId> BuildMapHiddenSet(World world)
     {
@@ -334,6 +404,7 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
         var chars = world.Characters;
         foreach (ulong id in _residents.Keys)
         {
+            if (IsMobileMapCharacter(id)) continue;
             if (world.LastingIds.Find(new LastingId(id)) is not { IsNone: false } c) continue;
             if (chars.TryResolveNext(c, out int rslot) && chars.Cold(rslot) is { } rcold
                 && (rcold.SlaveState > 0 || rcold.IsImprisoned || !rcold.CarriedBy.IsNone))
@@ -341,9 +412,9 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
             hidden.Add(c);
         }
         foreach (ulong id in _animals.Keys)
-            if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) hidden.Add(c);
+            if (!IsMobileMapCharacter(id) && world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) hidden.Add(c);
         foreach (ulong id in _slaves.Keys)
-            if (world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) hidden.Add(c);
+            if (!IsMobileMapCharacter(id) && world.LastingIds.Find(new LastingId(id)) is { IsNone: false } c) hidden.Add(c);
         return hidden;
     }
 
@@ -429,7 +500,8 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
 
         foreach (var (m, site) in GetWorldIndex(world).HumanStorageMachines)
         {
-            boxes[site.Id] = IsTownStock(world, site) || customHaulSites.Contains(site.Id) ? TownOf(world, site) : 0;
+            boxes[site.Id] = IsDisposalBox(site.Id) ? 0
+                : (IsTownStock(world, site) || customHaulSites.Contains(site.Id) ? TownOf(world, site) : 0);
             if (!IsArmory(site) && (m.Data.StorageLimit.Count > 0 || m.Data.ItemTypeLimit != FcsRecordType.Item))
                 specialized.Add(site.Id);
         }
@@ -440,9 +512,10 @@ public sealed partial class FiefdomSystem : IStorageFilter, IStoragePriority, ID
     /// Whether a box is town stock: marked so, or standing in a building whose boxes are all town stock.
     /// </summary>
     bool IsTownStock(World world, BuildSite box) =>
-        _marks.GetValueOrDefault(box.Id) == StorageMark.TownStock
-        || (box.Parent is { } parent && (_rules.GetValueOrDefault(parent) & BuildingRule.TownStock) != 0)
-        || (ResolveCanonicalParentKey(world, box) is { } canon && (_rules.GetValueOrDefault(canon) & BuildingRule.TownStock) != 0);
+        !IsDisposalBox(box.Id)
+        && (_marks.GetValueOrDefault(box.Id) == StorageMark.TownStock
+            || (box.Parent is { } parent && (_rules.GetValueOrDefault(parent) & BuildingRule.TownStock) != 0)
+            || (ResolveCanonicalParentKey(world, box) is { } canon && (_rules.GetValueOrDefault(canon) & BuildingRule.TownStock) != 0));
 
     /// <summary>
     /// Tells each Fiefdom town that has townspeople but no town stock box that its people take nothing from the player's kept boxes, unless its

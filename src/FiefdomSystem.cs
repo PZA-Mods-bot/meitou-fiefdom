@@ -68,7 +68,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// The save data's format number. Each format adds to the one before and older ones still load; FEATURES.md "How it is built" lists what
     /// each adds.
     /// </summary>
-    internal const int SaveVersion = 45;
+    internal const int SaveVersion = 46;
 
     /// <summary>
     /// How often, in ticks, simulation pruning runs and the view is rebuilt while the Town window is open (or in multiplayer).
@@ -127,9 +127,14 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     public static IReadOnlySet<string> CounterRecords { get; set; } = new HashSet<string>();
 
     /// <summary>
-    /// The BUILDING records that are wall gates (link type 3).
+    /// The BUILDING records that are real wall gates (<c>is wall gate</c>).
     /// </summary>
     public static IReadOnlySet<string> GateRecords { get; set; } = new HashSet<string>();
+
+    /// <summary>
+    /// The BUILDING records that are item furnaces (function 14 with output).
+    /// </summary>
+    public static IReadOnlySet<string> FurnaceRecords { get; set; } = new HashSet<string>();
 
     /// <summary>
     /// Each building's rules, by building id (only buildings with some).
@@ -293,7 +298,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
                 default:
                     if (!ApplyCrimeCommand(world, command) && !ApplyBedCommand(world, command) && !ApplyActionCommand(world, command)
                         && !ApplyStorageBatchCommand(world, command) && !ApplyCaravanRouteCommand(world, command)
-                        && !ApplyPrisonerConvoyCommand(world, command))
+                        && !ApplyPrisonerConvoyCommand(world, command) && !ApplyIncineratorCommand(world, command))
                         ApplyCustomJobCommand(world, command);
                     break;
             }
@@ -365,6 +370,11 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         rules = command.On ? rules | command.Rule : rules & ~command.Rule;
         if (rules == BuildingRule.None) _rules.Remove(site.Id);
         else _rules[site.Id] = rules;
+        if (!command.On && command.Rule == BuildingRule.TownStock)
+        {
+            int townNum = TownOf(world, site);
+            if (townNum > 0) PruneNeverSellBoxesOutsideTownStock(world, townNum);
+        }
         _dirty = true;
     }
 
@@ -373,9 +383,13 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     /// </summary>
     void Apply(World world, SetMark command)
     {
-        if (OwnedInTown(world, command.Site) is not { } site || !StorageRecords.Contains(site.Record)) return;
+        if (OwnedInTown(world, command.Site) is not { } site || !StorageRecords.Contains(site.Record) || IsDisposalBox(site.Id)) return;
 
-        if (command.Mark == StorageMark.KeepForMe) _marks.Remove(site.Id);
+        if (command.Mark == StorageMark.KeepForMe)
+        {
+            _marks.Remove(site.Id);
+            _neverSellBoxes.Remove(site.Id);
+        }
         else _marks[site.Id] = command.Mark;
         _dirty = true;
     }
@@ -588,6 +602,15 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         foreach (string id in _cosmeticPosts.Where(id => world.Buildings.Find(id) is null).ToList()) _cosmeticPosts.Remove(id);
         PruneBeds(world);
         PruneCustomJobs(world);
+        if (_visitorShopPlans.Count > 0)
+            foreach (int serial in _visitorShopPlans.Keys.Where(s => !_groups.ContainsKey(s)).ToList())
+                _visitorShopPlans.Remove(serial);
+        if (_disposalBoxes.Count > 0)
+            foreach (string id in _disposalBoxes.Where(id => world.Buildings.Find(id) is not { } dbs || IsArmory(dbs)).ToList())
+                _disposalBoxes.Remove(id);
+        if (_neverSellBoxes.Count > 0)
+            foreach (string id in _neverSellBoxes.Where(id => world.Buildings.Find(id) is not { } nsb || IsArmory(nsb) || IsDisposalBox(nsb.Id) || !IsTownStock(world, nsb)).ToList())
+                _neverSellBoxes.Remove(id);
     }
 
     bool IsInactiveCityBuildingKey(World world, string buildingId)
@@ -639,6 +662,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         if (fromSave)
         {
             MigrateLocalizedLineKeys(world);
+            CleanNonGateGuards(world);
             ClearMusterRowsOnLoad(world);
             AdoptReloadedBedHealers(world, clearPending: false);
             RecoverOrphanedTownAnimals(world);
@@ -881,6 +905,27 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         WriteCityProperties(w);
         WriteRecruitTries(w);
         WriteRelocations(w);
+        w.Write(_hijackedHaulRecords.Count);
+        foreach (string rec in _hijackedHaulRecords) w.Write(rec);
+        w.Write(_visitorShopPlans.Count);
+        foreach (var (serial, plan) in _visitorShopPlans)
+        {
+            w.Write(serial);
+            w.Write(plan.CounterIds.Count);
+            foreach (string cid in plan.CounterIds) w.Write(cid);
+            w.Write(plan.NextIndex);
+            w.Write(plan.BoughtTotal);
+            w.Write(plan.SpentTotal);
+            w.Write(plan.PlayerCutTotal);
+            w.Write(plan.TouchedCounters);
+            w.Write(plan.StalledWalks);
+            w.Write(plan.BestDist3D);
+            w.Write(plan.TradingTargetId);
+        }
+        w.Write(_disposalBoxes.Count);
+        foreach (string db in _disposalBoxes) w.Write(db);
+        w.Write(_neverSellBoxes.Count);
+        foreach (string ns in _neverSellBoxes) w.Write(ns);
     }
 
     /// <summary>
@@ -891,6 +936,10 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
     {
         using var r = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
         ClearTransientRuntimeState();
+        _hijackedHaulRecords.Clear();
+        _visitorShopPlans.Clear();
+        _disposalBoxes.Clear();
+        _neverSellBoxes.Clear();
         _rules.Clear();
         _marks.Clear();
         _towns.Clear();
@@ -924,6 +973,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         if (IsUiSystem)
         {
             MapHiddenCharacters = [];
+            MapMobileCharacters = [];
             s_charTitles = [];
             View = FiefdomView.Empty;
             Interlocked.CompareExchange(ref s_uiSystem, null, this);
@@ -1107,7 +1157,7 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         if (version >= 41)
             for (int n = r.ReadInt32(); n > 0; n--) _pendingDismiss.Add(r.ReadUInt64());
         if (version >= 42)
-            ReadPrisonerConvoys(r);
+            ReadPrisonerConvoys(r, version);
         if (version >= 43)
             ReadLocalLife(r);
         if (version >= 44)
@@ -1116,6 +1166,27 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         {
             ReadRecruitTries(r);
             ReadRelocations(r);
+        }
+        if (version >= 46)
+        {
+            for (int n = r.ReadInt32(); n > 0; n--) _hijackedHaulRecords.Add(r.ReadString());
+            for (int n = r.ReadInt32(); n > 0; n--)
+            {
+                int serial = r.ReadInt32();
+                var plan = new VisitorShopPlan();
+                for (int c = r.ReadInt32(); c > 0; c--) plan.CounterIds.Add(r.ReadString());
+                plan.NextIndex = r.ReadInt32();
+                plan.BoughtTotal = r.ReadInt32();
+                plan.SpentTotal = r.ReadInt64();
+                plan.PlayerCutTotal = r.ReadInt64();
+                plan.TouchedCounters = r.ReadBoolean();
+                plan.StalledWalks = r.ReadInt32();
+                plan.BestDist3D = r.ReadSingle();
+                plan.TradingTargetId = r.ReadString();
+                _visitorShopPlans[serial] = plan;
+            }
+            for (int n = r.ReadInt32(); n > 0; n--) _disposalBoxes.Add(r.ReadString());
+            for (int n = r.ReadInt32(); n > 0; n--) _neverSellBoxes.Add(r.ReadString());
         }
         _dirty = true;
     }
@@ -1327,6 +1398,27 @@ public sealed partial class FiefdomSystem : ITickSystem, IPausedCommandHandler, 
         HashCityProperties(ref hasher);
         HashRecruitTries(ref hasher);
         HashRelocations(ref hasher);
+        hasher.Add(_hijackedHaulRecords.Count + 1400);
+        foreach (string rec in _hijackedHaulRecords) hasher.Add(Rng.StableHash(rec) + 1401);
+        hasher.Add(_visitorShopPlans.Count + 1410);
+        foreach (var (serial, plan) in _visitorShopPlans)
+        {
+            hasher.Add(serial + 1411);
+            hasher.Add(plan.CounterIds.Count);
+            foreach (string cid in plan.CounterIds) hasher.Add(Rng.StableHash(cid) + 1413);
+            hasher.Add(plan.NextIndex);
+            hasher.Add(plan.BoughtTotal);
+            hasher.Add(plan.SpentTotal);
+            hasher.Add(plan.PlayerCutTotal);
+            hasher.Add(plan.TouchedCounters);
+            hasher.Add(plan.StalledWalks);
+            hasher.Add(float.IsFinite(plan.BestDist3D) ? plan.BestDist3D : -1f);
+            hasher.Add(Rng.StableHash(plan.TradingTargetId) + 1417);
+        }
+        hasher.Add(_disposalBoxes.Count + 1423);
+        foreach (string db in _disposalBoxes) hasher.Add(Rng.StableHash(db) + 1427);
+        hasher.Add(_neverSellBoxes.Count + 1429);
+        foreach (string ns in _neverSellBoxes) hasher.Add(Rng.StableHash(ns) + 1433);
     }
 
     #endregion

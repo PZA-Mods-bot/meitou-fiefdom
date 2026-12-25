@@ -212,8 +212,19 @@ sealed partial class FiefdomUi
             string ovLabel = town.OverflowPrisonerTownName.Length > 0 ? town.OverflowPrisonerTownName : "None";
             AddTogglePolicyRow("pol-overflow-prison", "policy-overflow-prison-lbl", "policy-overflow-prison",
                 "Overflow prison camp",
-                "When local cages fill up, escort excess prisoners and slaves to this sister town whenever it has free cages.",
+                "When local cages fill up (or always in dedicated mode), escort prisoners and slaves to this sister town whenever it has free cages.",
                 FitText(ovLabel + " v", 124f, SmallButtonScale), town.OverflowPrisonerTown.Length > 0, "dd:overflow-prison", 136f);
+            if (town.OverflowPrisonerTown.Length > 0)
+            {
+                AddTogglePolicyRow("pol-prison-mode", "policy-prison-mode-lbl", "policy-prison-mode",
+                    "Prisoner camp mode",
+                    "Overflow only waits until local cages are nearly full; Forward all sends eligible captives continuously.",
+                    (town.ForwardAllPrisoners ? "Forward all" : "Overflow only") + " v", town.ForwardAllPrisoners, "dd:prison-camp-mode", 136f);
+                AddTogglePolicyRow("pol-prison-batch", "policy-prison-batch-lbl", "policy-prison-batch",
+                    "Convoy minimum batch",
+                    "Wait until at least this many eligible captives and free destination cages are ready before launching a prisoner convoy.",
+                    FiefdomText.T($"{town.PrisonerConvoyMinBatch} captive(s) v"), town.PrisonerConvoyMinBatch > 1, "dd:prison-convoy-batch", 136f);
+            }
         }
 
         if (lawShown)
